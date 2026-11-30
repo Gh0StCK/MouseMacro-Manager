@@ -117,6 +117,18 @@ if about_pos >= 0:
           "About dialog unexpectedly has an action button")
 check("launch" not in version.lower(), "Unexpected version format")
 
+# Updating from an older release must install newly introduced source assets.
+# The old updater copied only its original hard-coded list. The new launcher
+# triggers the updated updater again if the new src and web assets are absent.
+launcher = (root / "Start_MouseMacro.ahk").read_text(encoding="utf-8-sig")
+for required in ["src\\LegacyGui.ahk", "src\\Recording.ahk",
+                 "src\\MacroEditor.ahk", "src\\Playback.ahk",
+                 "src\\Storage.ahk", "src\\WebViewHost.ahk",
+                 "src\\WebActions.ahk", "web\\app.js", "web\\styles.css"]:
+    check(required in launcher, "Launcher does not verify a new asset: " + required)
+check("if needsRepair" in launcher and 'Update_MouseMacro.cmd' in launcher,
+      "Launcher does not repair installs from older updater versions")
+
 # User data must not be part of the updater's replaceable files.
 for private_file in ("MouseMacro.ini", "MouseMacro_Images", "Backups"):
     check(private_file not in re.search(r"\$files\s*=\s*@\(([^\n]+)", ps1).group(1),
