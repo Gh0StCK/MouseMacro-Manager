@@ -69,7 +69,7 @@ check("d.type==='capturedHotkey'" in js,
 check('case "picker":' in ahk, "Hotkey picker state not managed by AHK")
 check('ShowKeyPicker("Выбери клавишу для нового действия", 0)' in ahk,
       "Ctrl+Alt+R entry path no longer opens hotkey picker")
-check("function keyModal(mode)" in html,
+check("function keyModal(mode)" in js,
       "Shared HTML key picker no longer exists")
 
 # Mouse side-button capture must survive focus loss while selecting a hotkey.
