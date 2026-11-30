@@ -1,14 +1,23 @@
 {
-  "version": "0.1.0-preview.13",
+  "version": "0.1.0-preview.14",
   "channel": "updates",
   "files": {
-    "MouseMacro_WebView.ahk": "6c8767ca79ffb58c5be586fa673a9b9fd015816fdbb3bb57321c4ff89b636680",
+    "MouseMacro_WebView.ahk": "c7d9aeaf793536df7488d5599e9399b72b607efa373214a26e8baeb3c8558018",
     "Start_MouseMacro.ahk": "c1986e4afe0a154f7a31cee4e22ab3138a04fd9675bf116530694e1c4fff2006",
-    "web/index.html": "e77555b105ce418d7ec460517d758305076c8c100bb0ad064066f7d2f3196c71",
+    "web/index.html": "48a68f6e24b53564d4c005deb6c1518a77c98586c7c7432ee9b098e2efa82bce",
     "README.txt": "ec21151b0b58503ee06e160f8b66ea05f8b27c260a9c829ffd819f484063f6d4",
     "TEST_REPORT.txt": "22954338f201fa1b792f8e9b1c1e66c484e5c40d7674700f9ed25ed327a6ecc7",
     "Update_MouseMacro.cmd": "830e272a6a66f9628c6e05a4d13741ee9a24a569f16065f70771c1de59d4b929",
-    "Update_MouseMacro.ps1": "089ecf09f931e5ef5e23a067bb43d6cac08edf29762f4b8434c6db7d6c2d5d3e",
-    "VERSION.txt": "2b8ab020723b927481f0f83e06c5d043c9488f9651ca3370565e251132e5ad07"
+    "Update_MouseMacro.ps1": "e01adb950a43ca0d6c459964dcbf45a6d66f598e7341ca4364fd771ac85be140",
+    "VERSION.txt": "aab93706a7e1745be5c6aede5906c582dbc17d4496e1565fda824bb82d00873c",
+    "src/LegacyGui.ahk": "6d17615cdea3ffc06ae92e29a5e7867011f232a54dfaf47e3c8f37ae4b8f47b9",
+    "src/Recording.ahk": "e6a676e8dacc4dc4b9fd77981ce941342e6b4e4f8448e66f4055588caf626e74",
+    "src/MacroEditor.ahk": "9b29e399629c89de202c87b0b8c58502b6faa579232e2b05ce101693297fc19e",
+    "src/Playback.ahk": "d8f5ac059efbf2f76ec3f65446ce158ce033e13e1e904255373d9661bac762f3",
+    "src/Storage.ahk": "5075bfebcd4fc5737358ba26dcf8d53aee4af89cf0503e31ae01c25454e31419",
+    "src/WebViewHost.ahk": "8fa69c04254ad57e4d45a9bccaf094e2ecffcf9f1812b151277172023f80ccdf",
+    "src/WebActions.ahk": "e7c0bce659e0c047dd3ed7071313ae622d8efe8ba201dca51a1a237b55334ecd",
+    "web/styles.css": "d7739b7243e5ffa81332d449932026ac515b58d7eb08d6195d937b0a2fcd2ab7",
+    "web/app.js": "13b2970ea9086192caec0da1b60556d7fb0fb47c464f83ac830348c86e6e2e39"
   }
 }
