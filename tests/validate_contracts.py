@@ -13,7 +13,16 @@ import sys
 
 root = Path(__file__).resolve().parents[1]
 html = (root / "web/index.html").read_text(encoding="utf-8-sig")
-ahk = (root / "MouseMacro_WebView.ahk").read_text(encoding="utf-8-sig")
+js = (root / "web/app.js").read_text(encoding="utf-8-sig")
+css = (root / "web/styles.css").read_text(encoding="utf-8-sig")
+entry = (root / "MouseMacro_WebView.ahk").read_text(encoding="utf-8-sig")
+modules = ["LegacyGui.ahk", "Recording.ahk", "MacroEditor.ahk", "Playback.ahk",
+           "Storage.ahk", "WebViewHost.ahk", "WebActions.ahk"]
+ahk = entry + "\n"
+for module in modules:
+    path = root / "src" / module
+    if path.is_file():
+        ahk += path.read_text(encoding="utf-8-sig") + "\n"
 ps1 = (root / "Update_MouseMacro.ps1").read_text(encoding="utf-8-sig")
 manifest = (root / "update.json").read_text(encoding="utf-8-sig")
 version = (root / "VERSION.txt").read_text(encoding="utf-8-sig").strip()
@@ -23,18 +32,23 @@ def check(condition, detail):
     if not condition:
         errors.append(detail)
 
-# There is one inline JS application script, and its syntax must be valid.
-scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html, re.S | re.I)
-check(len(scripts) == 1, "Expected exactly one application script")
+# Assert the complete module layout is shipped with the application.
+for module in modules:
+    check((root / "src" / module).is_file(), "AHK module missing: " + module)
+    check("#Include src" + chr(92) + module in entry, "AHK include missing: " + module)
+check('<link rel="stylesheet" href="styles.css">' in html, "External CSS is not loaded")
+check('<script src="app.js"></script>' in html, "External JavaScript is not loaded")
+check("<style>" not in html and "<script>" not in html, "Inline web assets remain")
+check(":root" in css and len(css) > 1000, "CSS asset is empty")
 node = shutil.which("node")
 check(bool(node), "Node.js is needed for JavaScript syntax checking")
-if node and len(scripts) == 1:
-    result = subprocess.run([node, "--check", "-"], input=scripts[0], text=True,
-                            encoding="utf-8", capture_output=True, timeout=20)
+if node:
+    result = subprocess.run([node, "--check", "web/app.js"], cwd=root,
+                            text=True, encoding="utf-8", capture_output=True, timeout=20)
     check(result.returncode == 0, "JavaScript syntax: " + result.stderr.strip())
 
 # Every HTML-to-AHK bridge call must be handled by the command dispatcher.
-calls = set(re.findall(r"\bcall\(\s*['\"]([A-Za-z]\w*)['\"]", html))
+calls = set(re.findall(r"\bcall\(\s*['\"]([A-Za-z]\w*)['\"]", js))
 start = ahk.find("WebAction(view, command")
 end = ahk.find("\nWebEditClick(", start)
 check(start >= 0 and end > start, "WebAction dispatcher not found")
@@ -48,14 +62,14 @@ check("picker.AddHotkey(" not in ahk,
 show_picker = re.search(r"ShowKeyPicker\(title, targetId, initialKey := \"\"\)\s*\{(.*?)\n\}", ahk, re.S)
 check(bool(show_picker) and "openHotkeyPicker" in show_picker.group(1),
       "Native entry points not routed to HTML hotkey picker")
-check("d.type==='openHotkeyPicker'" in html and "keyModal(mode)" in html,
+check("d.type==='openHotkeyPicker'" in js and "keyModal(mode)" in js,
       "WebView is missing native-to-HTML hotkey-picker message handler")
-check("d.type==='capturedHotkey'" in html,
+check("d.type==='capturedHotkey'" in js,
       "Mouse buttons are not forwarded to the picker")
 check('case "picker":' in ahk, "Hotkey picker state not managed by AHK")
 check('ShowKeyPicker("Выбери клавишу для нового действия", 0)' in ahk,
       "Ctrl+Alt+R entry path no longer opens hotkey picker")
-check("function keyModal(mode)" in html,
+check("function keyModal(mode)" in js,
       "Shared HTML key picker no longer exists")
 
 # Mouse side-button capture must survive focus loss while selecting a hotkey.
@@ -67,11 +81,11 @@ if picker_hotkeys:
               "Picker cannot capture " + button)
 check("WebWindowIsActive() && !PickerOpen" in ahk,
       "Foreground mouse handler must exclude active hotkey picker")
-check("window.addEventListener('mouseup',suppressMouseNavigation,true)" in html
-      and "window.addEventListener('auxclick',suppressMouseNavigation,true)" in html,
+check("window.addEventListener('mouseup',suppressMouseNavigation,true)" in js
+      and "window.addEventListener('auxclick',suppressMouseNavigation,true)" in js,
       "Browser side-button navigation not suppressed during key capture")
-check("window.removeEventListener('mouseup',keyMouseReleaseListener,true)" in html
-      and "window.removeEventListener('auxclick',keyMouseReleaseListener,true)" in html,
+check("window.removeEventListener('mouseup',keyMouseReleaseListener,true)" in js
+      and "window.removeEventListener('auxclick',keyMouseReleaseListener,true)" in js,
       "Mouse capture listeners are not removed after key selection")
 
 # Mouse-bound playback must not freeze physical cursor movement.
@@ -96,10 +110,10 @@ check("CancelPendingPlayback()" in ahk,
 
 # The route to updates must be unique; About is informational.
 check(html.count('data-action="checkUpdate"') == 1, "Duplicate update menu entry")
-about_pos = html.find("if(action==='about')")
+about_pos = js.find("if(action==='about')")
 check(about_pos >= 0, "About dialog missing")
 if about_pos >= 0:
-    check("noOK:true" in html[about_pos:about_pos+450],
+    check("noOK:true" in js[about_pos:about_pos+450],
           "About dialog unexpectedly has an action button")
 check("launch" not in version.lower(), "Unexpected version format")
 
@@ -114,6 +128,11 @@ check(data.get("channel") == "updates", "Unexpected update channel")
 check(data.get("version") == version, "VERSION.txt differs from update.json")
 expected_files = data.get("files", {})
 check(len(expected_files) >= 6, "Missing update manifest file entries")
+file_list = re.search(r"\$files\s*=\s*@\(([^\n]+)", ps1)
+check(bool(file_list), "Updater file list missing")
+if file_list:
+    packaged_files = set(re.findall(r"'([^']+)'", file_list.group(1)))
+    check(packaged_files == set(expected_files), "Updater and manifest file list differ")
 for relative_path, expected_hash in expected_files.items():
     source_file = root / relative_path
     check(source_file.is_file(), "Update manifest references missing file: " + relative_path)

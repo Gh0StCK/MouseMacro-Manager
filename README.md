@@ -19,13 +19,25 @@ A local mouse macro manager for Windows, built with **AutoHotkey v2** and a **We
 
 ## Project files
 
-- `MouseMacro_WebView.ahk` — input recording, playback, and WebView2 integration.
+- `MouseMacro_WebView.ahk` — entry point, global state and hotkeys.
+- `src/Recording.ahk` — mouse event capture with timings.
+- `src/Playback.ahk` — playback, F9 and input protection.
+- `src/Storage.ahk` — backwards-compatible INI serialization.
+- `src/MacroEditor.ahk` — macro and step editing.
+- `src/LegacyGui.ahk` — hidden native GUI compatibility adapter.
+- `src/WebViewHost.ahk` / `src/WebActions.ahk` — WebView2 integration and command bridge.
+- `web/index.html`, `web/styles.css`, `web/app.js` — separate HTML, CSS, JavaScript.
 - `Start_MouseMacro.ahk` — initial WebViewToo setup and application launcher.
-- `web/index.html` — HTML/CSS/JavaScript user interface.
 - `Update_MouseMacro.ps1` and `Update_MouseMacro.cmd` — local update utilities.
 - `update.json` and `VERSION.txt` — update channel manifest and version information.
 
 **Do not commit** `MouseMacro.ini` or `MouseMacro_Images/`. They may contain personal macro actions and local file paths. Both are excluded by `.gitignore`.
+
+## Architecture and migration safety
+
+The existing AHK functions and JavaScript behavior were moved into responsibility-based modules without changing timing, hotkeys, INI format, or playback logic. The hidden native GUI remains as a compatibility adapter because editor state still uses its list controls. Removing that dependency is a separate behavior-changing project needing Windows UI tests.
+
+The updater installs each new module and UI asset with checksum verification, while preserving `MouseMacro.ini` and `MouseMacro_Images/`.
 
 ## Project status
 
