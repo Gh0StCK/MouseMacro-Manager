@@ -12,6 +12,33 @@ if !FileExist(engine) {
     ExitApp()
 }
 
+; Earlier updater versions copied only the old fixed file list.
+; If an existing installation upgraded from preview.13, run the new updater
+; once more to install these newly modularized files before starting AHK.
+requiredFiles := [
+    "src\LegacyGui.ahk", "src\Recording.ahk", "src\MacroEditor.ahk",
+    "src\Playback.ahk", "src\Storage.ahk", "src\WebViewHost.ahk",
+    "src\WebActions.ahk", "web\styles.css", "web\app.js"
+]
+needsRepair := false
+for relativePath in requiredFiles {
+    if !FileExist(A_ScriptDir "\" relativePath) {
+        needsRepair := true
+        break
+    }
+}
+if needsRepair {
+    updater := A_ScriptDir "\Update_MouseMacro.cmd"
+    if !FileExist(updater) || !FileExist(A_ScriptDir "\Update_MouseMacro.ps1") {
+        MsgBox("Не хватает файлов программы. Запусти Update_MouseMacro.cmd из полного архива новой версии.", "MouseMacro", "Icon!")
+        ExitApp()
+    }
+    try Run('"' A_ComSpec '" /c ""' updater '""', A_ScriptDir)
+    catch as err
+        MsgBox("Не удалось восстановить файлы программы:`n" err.Message, "MouseMacro", "Icon!")
+    ExitApp()
+}
+
 lib := A_ScriptDir "\Lib\WebViewToo.ahk"
 loader := A_ScriptDir "\Lib\64bit\WebView2Loader.dll"
 if !FileExist(lib) || !FileExist(loader) {
