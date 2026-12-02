@@ -7,7 +7,9 @@ Notable changes are listed by preview version. The dates below refer to the reco
 - Remove hidden duplicate native GUI and unused native editor dialogs.
 - Store step selection and status as plain data instead of hidden Windows controls.
 - Preserve legacy image-click records but remove unreachable execution/editor code.
-- Enforce the total step limit when appending a recording.
+- Enforce the total step limit when appending a recording and the macro count limit for new and copied macros.
+- Correct the playback status if F9 is pressed during the final click.
+- Exercise edit, duplicate, move, remove, undo and INI persistence on isolated temporary data.
 - Check image preview file size before loading it.
 - Add native selection regression checks; preserve package file names and macro format.
 

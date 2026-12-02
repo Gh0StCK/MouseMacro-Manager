@@ -50,12 +50,8 @@ ButtonLabel(button) {
 }
 
 GetSelected() {
-    global Macros, SelectedId
-    for macro in Macros {
-        if (macro.id = SelectedId)
-            return macro
-    }
-    return ""
+    global SelectedId
+    return FindById(SelectedId)
 }
 
 FindById(id) {
@@ -99,6 +95,8 @@ CopyMacro(id, key) {
     original := FindById(id)
     if !IsObject(original)
         return
+    if (Macros.Length >= 1000)
+        return WebReport(UiText("Достигнут предел 1000 макросов.", "The 1,000-macro limit was reached."))
     copiedEvents := CloneMacroSteps(original.events)
     copy := {id: NextId, name: original.name UiText(" (копия)", " (copy)"), key: key,
         repeat: (HasProp(original, "repeat") ? original.repeat : 1), events: copiedEvents}
@@ -280,20 +278,6 @@ GetTemplateSize(path) {
     } finally {
         DllCall("DeleteObject", "Ptr", hBitmap)
     }
-}
-
-SelectAllSteps(*) {
-    global IsRecording, IsPlaying, PickerOpen, StatusText
-    if (IsRecording || IsPlaying || PickerOpen)
-        return
-    macro := GetSelected()
-    if !IsObject(macro)
-        return
-    rows := []
-    Loop macro.events.Length
-        rows.Push(A_Index)
-    SetSelectedRows(rows)
-    StatusText := UiText("Выделены все шаги. Нажми «Изменить паузы», чтобы установить общую задержку.", "All steps selected. Click Edit delays to set a common delay.")
 }
 
 RemoveStep(*) {

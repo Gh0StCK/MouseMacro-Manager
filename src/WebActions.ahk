@@ -112,8 +112,6 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
             case "editClick":
                 if !IsRecording && !IsPlaying && !PickerOpen
                     WebEditClick(String(a), String(b), String(c), String(d), String(e))
-            case "selectAll":
-                SelectAllSteps()
             case "deleteStep":
                 RemoveStep()
             case "duplicateStep":
@@ -142,7 +140,7 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                 }
             case "imageSave":
                 if !IsRecording && !IsPlaying && !PickerOpen
-                    WebSaveImage(String(a), String(b), String(c), String(d), String(e), String(f), String(g))
+                    WebSaveImage(String(a), String(b), String(c), String(d), String(e), String(f))
             case "testImage":
                 ; Do not hide WebView during a synchronous JS-to-AHK callback.
                 ; Schedule the probe immediately after the bridge call returns.
@@ -217,7 +215,7 @@ WebSetDelay(value) {
     WebReport(saved ? UiText("Задержка обновлена для ", "Delay updated for ") rows.Length UiText(" шаг(ов).", " step(s).") : UiText("Паузы не изменены: сохранение INI не удалось.", "Delays unchanged: could not save INI."))
 }
 
-WebSaveImage(kind, rawPath, timeoutRaw, variationRaw, mouseButton, delayRaw, editRowRaw) {
+WebSaveImage(kind, rawPath, timeoutRaw, variationRaw, delayRaw, editRowRaw) {
     global WebGui
     macro := GetSelected()
     if !IsObject(macro)

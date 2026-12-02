@@ -107,6 +107,7 @@ PlayById(id, *) {
             try SendEvent("{" heldButton " up}")
         try MouseMove(startX, startY, 0)
         ReleaseMouseGuard()
+        wasStopped := wasStopped || StopRequested
         IsPlaying := false
         StopRequested := false
 

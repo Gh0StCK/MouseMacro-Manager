@@ -1,8 +1,9 @@
 BeginNewRecording(key) {
     global WebGui
-    global Draft, NextId, IsRecording, LastRecordedAt, StatusText
+    global Draft, NextId, IsRecording, LastRecordedAt, StatusText, Macros
     global RecordingTargetId, RecordingAfterStep
-    global PickerOpen
+    if (Macros.Length >= 1000)
+        return WebReport(UiText("Достигнут предел 1000 макросов.", "The 1,000-macro limit was reached."))
     if !CheckKey(key)
         return
     candidate := {id: NextId, name: UiText("Действие ", "Macro ") NextId, key: key, repeat: 1, events: []}
@@ -57,6 +58,11 @@ AddStepsToSelected(*) {
     WinMinimize("ahk_id " WebGui.Hwnd)
 }
 
+RemainingRecordingSteps(targetId) {
+    existing := targetId ? FindById(targetId) : ""
+    return IsObject(existing) ? Max(0, 10000 - existing.events.Length) : 10000
+}
+
 RecordClick(button) {
     global WebGui
     global IsRecording, IsPlaying, Draft, LastRecordedAt, RecordingTargetId
@@ -84,8 +90,7 @@ RecordClick(button) {
     else
         Draft.events.Push({delay: delay, button: button, x: x, y: y})
     LastRecordedAt := now
-    existing := RecordingTargetId ? FindById(RecordingTargetId) : ""
-    maxNewSteps := IsObject(existing) ? 10000 - existing.events.Length : 10000
+    maxNewSteps := RemainingRecordingSteps(RecordingTargetId)
     if (Draft.events.Length >= maxNewSteps) {
         Critical("Off")
         FinishRecording()
