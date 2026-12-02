@@ -4,7 +4,7 @@
 
 A local mouse macro recorder and manager for Windows, built with AutoHotkey v2 and WebView2. Record mouse actions, edit their timing, and replay them with a configurable hotkey.
 
-**Current preview:** `0.1.0-preview.14` · [Download ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) · [Changelog](CHANGELOG.md) · [Russian user guide](README.txt)
+**Current preview:** `0.1.0-preview.15` · [Download ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) · [Changelog](CHANGELOG.md) · [Russian user guide](README.txt)
 
 ## Features
 
@@ -24,7 +24,7 @@ A local mouse macro recorder and manager for Windows, built with AutoHotkey v2 a
 3. Select a hotkey, record mouse actions, and save the macro.
 4. Use the assigned hotkey or the Play button to run it. Press **F9** to stop.
 
-The interface is in Russian. `Ctrl+Alt+R` starts or saves recording; `Ctrl+Alt+Esc` cancels recording. Assigned global hotkeys intercept their usual actions in other applications.
+Choose Russian or English using the language selector at the upper-right of the menu bar. Your choice is saved locally in `MouseMacro.settings.ini` and restored at startup; macro names and data remain unchanged. `Ctrl+Alt+R` starts or saves recording; `Ctrl+Alt+Esc` cancels recording. Assigned global hotkeys intercept their usual actions in other applications.
 
 ## Updates and local data
 

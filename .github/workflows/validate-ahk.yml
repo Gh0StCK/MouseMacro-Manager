@@ -9,6 +9,7 @@ on:
 jobs:
   validate:
     runs-on: windows-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -49,7 +50,12 @@ jobs:
           $exe = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP\ahk" -Filter AutoHotkey64.exe -Recurse | Select-Object -First 1
           if (-not $exe) { throw 'AutoHotkey64.exe not found' }
           $errPath = Join-Path $env:RUNNER_TEMP 'ahk_errors.txt'
-          $p = Start-Process -FilePath $exe.FullName -ArgumentList @('/ErrorStdOut=UTF-8', '/Validate', "`"$env:GITHUB_WORKSPACE\MouseMacro_WebView.ahk`"") -Wait -PassThru -RedirectStandardError $errPath
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList @('/ErrorStdOut=UTF-8', '/Validate', "`"$env:GITHUB_WORKSPACE\MouseMacro_WebView.ahk`"") -PassThru -RedirectStandardError $errPath
+          if (-not $p.WaitForExit(30000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            if (Test-Path $errPath) { Get-Content $errPath | ForEach-Object { Write-Host $_ } }
+            throw 'AHK syntax validation timed out after 30 seconds.'
+          }
           if (Test-Path $errPath) { Get-Content $errPath | ForEach-Object { Write-Host $_ } }
           Write-Host "AHK validator exit code: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { throw "AHK syntax validation failed with exit code $($p.ExitCode)" }
@@ -76,6 +82,10 @@ jobs:
           $exe = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP\ahk" -Filter AutoHotkey64.exe -Recurse | Select-Object -First 1
           $stderr = Join-Path $env:RUNNER_TEMP 'version_test_errors.txt'
           $script = Join-Path $env:GITHUB_WORKSPACE 'MouseMacro_WebView.ahk'
-          $p = Start-Process -FilePath $exe.FullName -ArgumentList @('/ErrorStdOut=UTF-8', "`"$script`"", '--test-versions') -Wait -PassThru -RedirectStandardError $stderr
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList @('/ErrorStdOut=UTF-8', "`"$script`"", '--test-versions') -PassThru -RedirectStandardError $stderr
+          if (-not $p.WaitForExit(15000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            throw 'Version regression tests timed out after 15 seconds.'
+          }
           if (Test-Path $stderr) { Get-Content $stderr | ForEach-Object { Write-Host $_ } }
           if ($p.ExitCode -ne 0) { throw "Version regression tests failed: $($p.ExitCode)" }

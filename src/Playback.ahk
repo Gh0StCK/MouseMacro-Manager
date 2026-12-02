@@ -10,9 +10,9 @@ PlayById(id, *) {
     ; non-destructive migration, but never execute an unsupported click action.
     for event in macro.events {
         if (StepKind(event) = "image_click") {
-            MsgBox("Этот макрос содержит устаревший шаг «Клик по изображению».`n" 
-                . "Функция удалена: удали этот шаг и замени обычным кликом. `n" 
-                . "Исходные данные сохранены в MouseMacro.ini.", "MouseMacro", "Icon!")
+            MsgBox(UiText("Этот макрос содержит устаревший шаг «Клик по изображению».`n", "This macro contains an obsolete Image click step.`n") 
+                . UiText("Функция удалена: удали этот шаг и замени обычным кликом. `n", "This feature was removed. Delete the step and replace it with a normal click. `n") 
+                . UiText("Исходные данные сохранены в MouseMacro.ini.", "Original data is preserved in MouseMacro.ini."), "MouseMacro", "Icon!")
             return
         }
     }
@@ -20,7 +20,7 @@ PlayById(id, *) {
     ; Validate image file references before blocking physical mouse input.
     for event in macro.events {
         if ((StepKind(event) = "image_click" || StepKind(event) = "wait_image") && !FileExist(ResolveTemplatePath(event.image))) {
-            MsgBox("Не найден файл образца:`n" event.image "`n`nПроверь папку MouseMacro_Images.", "MouseMacro", "Icon!")
+            MsgBox(UiText("Не найден файл образца:`n", "Template file not found:`n") event.image UiText("`n`nПроверь папку MouseMacro_Images.", "`n`nCheck the MouseMacro_Images folder."), "MouseMacro", "Icon!")
             return
         }
     }
@@ -37,7 +37,7 @@ PlayById(id, *) {
     StopRequested := false
     UpdateButtons()
     repeatCount := HasProp(macro, "repeat") ? macro.repeat : 1
-    StatusText.Text := "Выполняется: " macro.name " — повторов: " repeatCount "; F9 для остановки."
+    StatusText.Text := UiText("Выполняется: ", "Playing: ") macro.name UiText(" — повторов: ", " — repeats: ") repeatCount UiText("; F9 для остановки.", "; F9 to stop.")
     targetTick := A_TickCount
     wasStopped := false
     errorText := ""
@@ -79,7 +79,7 @@ PlayById(id, *) {
                     }
                     if !found {
                         if (kind = "wait_image") {
-                            stopReason := "Изображение не появилось за " event.timeout " мс: " event.image
+                            stopReason := UiText("Изображение не появилось за ", "Image did not appear within ") event.timeout UiText(" мс: ", " ms: ") event.image
                             wasStopped := true
                             break
                         }
@@ -130,27 +130,27 @@ PlayById(id, *) {
         StopRequested := false
         UpdateButtons()
         if (errorText != "")
-            StatusText.Text := "Ошибка воспроизведения: " errorText
+            StatusText.Text := UiText("Ошибка воспроизведения: ", "Playback error: ") errorText
         else if (stopReason != "")
             StatusText.Text := stopReason
         else
-            StatusText.Text := wasStopped ? "Воспроизведение остановлено." : "Воспроизведение завершено: " macro.name
+            StatusText.Text := wasStopped ? UiText("Воспроизведение остановлено.", "Playback stopped.") : UiText("Воспроизведение завершено: ", "Playback completed: ") macro.name
     }
     if (errorText != "")
-        MsgBox("Воспроизведение прервано:`n" errorText, "MouseMacro", "Icon!")
+        MsgBox(UiText("Воспроизведение прервано:`n", "Playback interrupted:`n") errorText, "MouseMacro", "Icon!")
 }
 
 FindImageWithTimeout(event, &foundX, &foundY) {
     global StopRequested
     path := ResolveTemplatePath(event.image)
     if !FileExist(path)
-        throw Error("Отсутствует образец изображения: " path)
+        throw Error(UiText("Отсутствует образец изображения: ", "Image template missing: ") path)
     left := SysGet(76)   ; SM_XVIRTUALSCREEN (may be negative)
     top := SysGet(77)    ; SM_YVIRTUALSCREEN
     width := SysGet(78)  ; SM_CXVIRTUALSCREEN
     height := SysGet(79) ; SM_CYVIRTUALSCREEN
     if (width < 1 || height < 1)
-        throw Error("Не удалось определить размеры рабочего стола.")
+        throw Error(UiText("Не удалось определить размеры рабочего стола.", "Could not determine desktop dimensions."))
     imageSize := GetTemplateSize(path)
     if (imageSize.w > width || imageSize.h > height)
         return false
@@ -182,7 +182,7 @@ StartMouseGuard() {
         errCode := A_LastError
         CallbackFree(MouseGuardCallback)
         MouseGuardCallback := 0
-        throw Error("Не удалось включить защиту мыши (код Windows " errCode ").")
+        throw Error(UiText("Не удалось включить защиту мыши (код Windows ", "Could not enable mouse protection (Windows code ") errCode ").")
     }
     MouseGuardActive := true
 }
@@ -240,7 +240,7 @@ QueuePlaybackAfterRelease(id) {
     global PendingPlaybackId, PendingPlaybackDeadline, StatusText
     PendingPlaybackId := id
     PendingPlaybackDeadline := A_TickCount + 5000
-    StatusText.Text := "Отпусти кнопку мыши для запуска макроса. F9 — отмена."
+    StatusText.Text := UiText("Отпусти кнопку мыши для запуска макроса. F9 — отмена.", "Release the mouse button to start the macro. F9 — cancel.")
     SetTimer(PlayPendingAfterRelease, 20)
 }
 
@@ -258,7 +258,7 @@ PlayPendingAfterRelease(*) {
     }
     if (A_TickCount > PendingPlaybackDeadline) {
         CancelPendingPlayback()
-        StatusText.Text := "Запуск отменён: кнопка мыши не была отпущена."
+        StatusText.Text := UiText("Запуск отменён: кнопка мыши не была отпущена.", "Start canceled: mouse button was not released.")
         return
     }
     if PhysicalMouseButtonHeld()

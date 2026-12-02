@@ -3,7 +3,7 @@ TrySaveAll() {
         SaveAll()
         return true
     } catch as err {
-        MsgBox("Не удалось сохранить макросы на диск:`n" err.Message, "MouseMacro", "Icon!")
+        MsgBox(UiText("Не удалось сохранить макросы на диск:`n", "Could not save macros to disk:`n") err.Message, "MouseMacro", "Icon!")
         return false
     }
 }
@@ -55,14 +55,14 @@ LoadAll() {
     }
     count := SafeNonnegativeInt(countText, 0)
     if (count > 1000) {
-        MsgBox("В файле настроек слишком много макросов.", "MouseMacro")
+        MsgBox(UiText("В файле настроек слишком много макросов.", "Too many macros in the settings file."), "MouseMacro")
         return
     }
     maxId := 0
     Loop count {
         section := "Macro" A_Index
         id := SafeNonnegativeInt(IniRead(IniPath, section, "Id", "0"), 0)
-        name := IniRead(IniPath, section, "Name", "Действие " A_Index)
+        name := IniRead(IniPath, section, "Name", UiText("Действие ", "Macro ") A_Index)
         key := Trim(IniRead(IniPath, section, "Hotkey", ""))
         total := SafeNonnegativeInt(IniRead(IniPath, section, "StepCount", "0"), 0)
         repeats := SafeNonnegativeInt(IniRead(IniPath, section, "Repeat", "1"), 1)
@@ -99,7 +99,7 @@ ImportLegacyMacro() {
     key := Trim(IniRead(IniPath, "Settings", "PlaybackHotkey", "F8"))
     if (key = "" || StrLower(key) = "f9" || StrLower(key) = "^!r" || StrLower(key) = "^!esc")
         key := "F8"
-    macro := {id: 1, name: "Импортированный макрос", key: key, repeat: 1, events: []}
+    macro := {id: 1, name: UiText("Импортированный макрос", "Imported macro"), key: key, repeat: 1, events: []}
     Loop count {
         encoded := IniRead(IniPath, "Events", A_Index, "")
         event := ParseStep(encoded)
@@ -111,7 +111,7 @@ ImportLegacyMacro() {
     try {
         Hotkey(key, PlayById.Bind(1), "On")
     } catch as err {
-        MsgBox("Старый макрос найден, но горячая клавиша недоступна:`n" err.Message, "MouseMacro")
+        MsgBox(UiText("Старый макрос найден, но горячая клавиша недоступна:`n", "Legacy macro found, but its hotkey is unavailable:`n") err.Message, "MouseMacro")
         return
     }
     Macros.Push(macro)
@@ -120,7 +120,7 @@ ImportLegacyMacro() {
         FileCopy(IniPath, IniPath ".legacy.bak", true)
         SaveAll()
     } catch as err {
-        MsgBox("Старый макрос импортирован в память, но не сохранён.`n" err.Message, "MouseMacro")
+        MsgBox(UiText("Старый макрос импортирован в память, но не сохранён.`n", "Legacy macro imported into memory but not saved.`n") err.Message, "MouseMacro")
     }
 }
 

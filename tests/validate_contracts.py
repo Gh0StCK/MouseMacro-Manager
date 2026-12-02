@@ -47,6 +47,42 @@ if node:
                             text=True, encoding="utf-8", capture_output=True, timeout=20)
     check(result.returncode == 0, "JavaScript syntax: " + result.stderr.strip())
 
+
+# RU/EN localization: verify both dictionaries and protect user-supplied values.
+check('id="interface-language"' in html and 'value="ru"' in html and 'value="en"' in html,
+      "Missing bilingual language selector")
+check("call('setLanguage',next)" in js and 'case "setLanguage":' in ahk,
+      "Language selector is not connected to the native host")
+check("applyInterfaceLanguage(S.language)" in js and 'WebJsonQuote(AppLanguage)' in ahk,
+      "Selected language is not sent to the WebView")
+check('MouseMacro.settings.ini' in entry and 'ReadInterfaceLanguage(InterfaceSettingsPath)' in entry,
+      "Language setting is not loaded from a separate local file")
+check('WriteInterfaceLanguage(InterfaceSettingsPath, language)' in ahk,
+      "Language setting is not persisted")
+check("MouseMacro.settings.ini" in (root / ".gitignore").read_text(encoding="utf-8-sig"),
+      "Local interface settings are not ignored by Git")
+translations = re.search(r"// BEGIN UI TRANSLATIONS\n(.*?)\n// END UI TRANSLATIONS", js, re.S)
+check(bool(translations), "Missing testable UI localization functions")
+if node and translations:
+    runtime_test = """
+for (const ru of Object.keys(EN)) {
+    if (tr(ru) !== ru) throw Error('Russian translation changed: ' + ru);
+}
+interfaceLanguage = 'en';
+for (const [ru, en] of Object.entries(EN)) {
+    if (tr(ru) !== en) throw Error('English translation mismatch: ' + ru);
+}
+const userValue = 'Макрос / Изображение.png';
+if (loc`<p>Шагов: ${userValue} мс</p>` !== '<p>Steps: Макрос / Изображение.png ms</p>')
+    throw Error('Localization changed user data');
+interfaceLanguage = 'ru';
+if (loc`<p>Шагов: ${userValue} мс</p>` !== '<p>Шагов: Макрос / Изображение.png мс</p>')
+    throw Error('Switching back to Russian failed');
+"""
+    result = subprocess.run([node, "-e", translations.group(1) + "\n" + runtime_test],
+                            cwd=root, text=True, encoding="utf-8", capture_output=True, timeout=20)
+    check(result.returncode == 0, "RU/EN runtime tests: " + result.stderr.strip())
+
 # Every HTML-to-AHK bridge call must be handled by the command dispatcher.
 calls = set(re.findall(r"\bcall\(\s*['\"]([A-Za-z]\w*)['\"]", js))
 start = ahk.find("WebAction(view, command")
@@ -67,7 +103,7 @@ check("d.type==='openHotkeyPicker'" in js and "keyModal(mode)" in js,
 check("d.type==='capturedHotkey'" in js,
       "Mouse buttons are not forwarded to the picker")
 check('case "picker":' in ahk, "Hotkey picker state not managed by AHK")
-check('ShowKeyPicker("Выбери клавишу для нового действия", 0)' in ahk,
+check('ShowKeyPicker(UiText("Выбери клавишу для нового действия", "Choose a hotkey for the new macro"), 0)' in ahk,
       "Ctrl+Alt+R entry path no longer opens hotkey picker")
 check("function keyModal(mode)" in js,
       "Shared HTML key picker no longer exists")
@@ -130,7 +166,7 @@ check("if needsRepair" in launcher and 'Update_MouseMacro.cmd' in launcher,
       "Launcher does not repair installs from older updater versions")
 
 # User data must not be part of the updater's replaceable files.
-for private_file in ("MouseMacro.ini", "MouseMacro_Images", "Backups"):
+for private_file in ("MouseMacro.ini", "MouseMacro.settings.ini", "MouseMacro_Images", "Backups"):
     check(private_file not in re.search(r"\$files\s*=\s*@\(([^\n]+)", ps1).group(1),
           "Updater targets user data: " + private_file)
 check("Get-FileHash -Algorithm SHA256" in ps1, "Update verification missing")
