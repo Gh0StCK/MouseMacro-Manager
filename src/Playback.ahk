@@ -10,8 +10,8 @@ PlayById(id, *) {
     ; non-destructive migration, but never execute an unsupported click action.
     for event in macro.events {
         if (StepKind(event) = "image_click") {
-            MsgBox(UiText("Этот макрос содержит устаревший шаг «Клик по изображению».`n", "This macro contains an obsolete Image click step.`n") 
-                . UiText("Функция удалена: удали этот шаг и замени обычным кликом. `n", "This feature was removed. Delete the step and replace it with a normal click. `n") 
+            MsgBox(UiText("Этот макрос содержит устаревший шаг «Клик по изображению».`n", "This macro contains an obsolete Image click step.`n")
+                . UiText("Функция удалена: удали этот шаг и замени обычным кликом. `n", "This feature was removed. Delete the step and replace it with a normal click. `n")
                 . UiText("Исходные данные сохранены в MouseMacro.ini.", "Original data is preserved in MouseMacro.ini."), "MouseMacro", "Icon!")
             return
         }
@@ -19,7 +19,7 @@ PlayById(id, *) {
 
     ; Validate image file references before blocking physical mouse input.
     for event in macro.events {
-        if ((StepKind(event) = "image_click" || StepKind(event) = "wait_image") && !FileExist(ResolveTemplatePath(event.image))) {
+        if (StepKind(event) = "wait_image" && !FileExist(ResolveTemplatePath(event.image))) {
             MsgBox(UiText("Не найден файл образца:`n", "Template file not found:`n") event.image UiText("`n`nПроверь папку MouseMacro_Images.", "`n`nCheck the MouseMacro_Images folder."), "MouseMacro", "Icon!")
             return
         }
@@ -35,15 +35,13 @@ PlayById(id, *) {
     MouseGetPos(&startX, &startY)
     IsPlaying := true
     StopRequested := false
-    UpdateButtons()
+
     repeatCount := HasProp(macro, "repeat") ? macro.repeat : 1
-    StatusText.Text := UiText("Выполняется: ", "Playing: ") macro.name UiText(" — повторов: ", " — repeats: ") repeatCount UiText("; F9 для остановки.", "; F9 to stop.")
-    targetTick := A_TickCount
+    StatusText := UiText("Выполняется: ", "Playing: ") macro.name UiText(" — повторов: ", " — repeats: ") repeatCount UiText("; F9 для остановки.", "; F9 to stop.")
     wasStopped := false
     errorText := ""
     stopReason := ""
     heldButton := ""
-    imageSizes := Map()
 
     try {
         ; Block physical mouse input during playback, while allowing injected
@@ -67,46 +65,29 @@ PlayById(id, *) {
                     SendEvent("{" event.button "}")
                     continue
                 }
-                if (kind = "click") {
-                    clickX := event.x
-                    clickY := event.y
-                    clickButton := event.button
-                } else {
+                if (kind = "wait_image") {
                     found := FindImageWithTimeout(event, &foundX, &foundY)
                     if StopRequested {
                         wasStopped := true
                         break
                     }
                     if !found {
-                        if (kind = "wait_image") {
-                            stopReason := UiText("Изображение не появилось за ", "Image did not appear within ") event.timeout UiText(" мс: ", " ms: ") event.image
-                            wasStopped := true
-                            break
-                        }
-                        ; Conditional click: no match means no click, not a blind click.
-                        targetTick := A_TickCount
-                        continue
+                        stopReason := UiText("Изображение не появилось за ", "Image did not appear within ") event.timeout UiText(" мс: ", " ms: ") event.image
+                        wasStopped := true
+                        break
                     }
-                    if (kind = "wait_image") {
-                        targetTick := A_TickCount
-                        continue
-                    }
-                    imagePath := ResolveTemplatePath(event.image)
-                    if !imageSizes.Has(imagePath)
-                        imageSizes[imagePath] := GetTemplateSize(imagePath)
-                    size := imageSizes[imagePath]
-                    clickX := foundX + Floor(size.w / 2)
-                    clickY := foundY + Floor(size.h / 2)
-                    clickButton := event.button
+                    targetTick := A_TickCount
+                    continue
                 }
+                clickX := event.x
+                clickY := event.y
+                clickButton := event.button
                 MouseMove(clickX, clickY, 0)
                 heldButton := clickButton
                 SendEvent("{" heldButton " down}")
                 Sleep(50)
                 SendEvent("{" heldButton " up}")
                 heldButton := ""
-                if (kind != "click")
-                    targetTick := A_TickCount
             }
             if (wasStopped || StopRequested)
                 break
@@ -128,13 +109,13 @@ PlayById(id, *) {
         ReleaseMouseGuard()
         IsPlaying := false
         StopRequested := false
-        UpdateButtons()
+
         if (errorText != "")
-            StatusText.Text := UiText("Ошибка воспроизведения: ", "Playback error: ") errorText
+            StatusText := UiText("Ошибка воспроизведения: ", "Playback error: ") errorText
         else if (stopReason != "")
-            StatusText.Text := stopReason
+            StatusText := stopReason
         else
-            StatusText.Text := wasStopped ? UiText("Воспроизведение остановлено.", "Playback stopped.") : UiText("Воспроизведение завершено: ", "Playback completed: ") macro.name
+            StatusText := wasStopped ? UiText("Воспроизведение остановлено.", "Playback stopped.") : UiText("Воспроизведение завершено: ", "Playback completed: ") macro.name
     }
     if (errorText != "")
         MsgBox(UiText("Воспроизведение прервано:`n", "Playback interrupted:`n") errorText, "MouseMacro", "Icon!")
@@ -240,7 +221,7 @@ QueuePlaybackAfterRelease(id) {
     global PendingPlaybackId, PendingPlaybackDeadline, StatusText
     PendingPlaybackId := id
     PendingPlaybackDeadline := A_TickCount + 5000
-    StatusText.Text := UiText("Отпусти кнопку мыши для запуска макроса. F9 — отмена.", "Release the mouse button to start the macro. F9 — cancel.")
+    StatusText := UiText("Отпусти кнопку мыши для запуска макроса. F9 — отмена.", "Release the mouse button to start the macro. F9 — cancel.")
     SetTimer(PlayPendingAfterRelease, 20)
 }
 
@@ -258,7 +239,7 @@ PlayPendingAfterRelease(*) {
     }
     if (A_TickCount > PendingPlaybackDeadline) {
         CancelPendingPlayback()
-        StatusText.Text := UiText("Запуск отменён: кнопка мыши не была отпущена.", "Start canceled: mouse button was not released.")
+        StatusText := UiText("Запуск отменён: кнопка мыши не была отпущена.", "Start canceled: mouse button was not released.")
         return
     }
     if PhysicalMouseButtonHeld()

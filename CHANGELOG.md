@@ -2,6 +2,15 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.17 — 2026-12-02
+
+- Remove hidden duplicate native GUI and unused native editor dialogs.
+- Store step selection and status as plain data instead of hidden Windows controls.
+- Preserve legacy image-click records but remove unreachable execution/editor code.
+- Enforce the total step limit when appending a recording.
+- Check image preview file size before loading it.
+- Add native selection regression checks; preserve package file names and macro format.
+
 ## 0.1.0-preview.16 — 2026-12-02
 
 - Fix untranslated macro-step heading and localize launcher/updater messages.

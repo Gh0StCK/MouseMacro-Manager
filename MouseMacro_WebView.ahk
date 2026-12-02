@@ -31,7 +31,6 @@ global StopRequested := false
 global PendingPlaybackId := 0
 global PendingPlaybackDeadline := 0
 global PickerOpen := false
-global RefreshingList := false
 global LastRecordedAt := 0
 global MouseGuardHook := 0
 global MouseGuardCallback := 0
@@ -39,38 +38,8 @@ global MouseGuardActive := false
 ; Give the active application time to register the final mouse-up before restoring cursor.
 global CursorRestoreDelayMs := 50
 
-global MainGui := ""
-global MacroLV := ""
-global StepLV := ""
 global StatusText := ""
-global BtnStart := ""
-global BtnStop := ""
-global BtnPlay := ""
-global BtnRename := ""
-global BtnRekey := ""
-global BtnDelete := ""
-global BtnDelay := ""
-global BtnRemoveStep := ""
-global BtnAddSteps := ""
-global BtnSelectAllSteps := ""
-global BtnImageClick := ""
-global BtnWaitImage := ""
-global BtnConfigureImage := ""
-global BtnRepeat := ""
-global MacroPanelTitle := ""
-global TitleText := ""
-global MacroInfoText := ""
-global SelectionSummaryText := ""
-global AddStepMenu := ""
-global RecordMenu := ""
-global BtnRecordDropdown := ""
-global BtnCopy := ""
-global BtnMoveUp := ""
-global BtnMoveDown := ""
-global RepeatEdit := ""
-global RepeatSpin := ""
-global UpdatingRepeat := false
-global PendingCopyId := 0
+global SelectedRows := []
 global WebGui := ""
 global WebLastState := ""
 global WebDataRevision := 0
@@ -127,11 +96,6 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
     cloned[2].x := 900
     if (original[1].delay != 250 || original[2].x != 4)
         throw Error("Cloned steps unexpectedly mutated source data.")
-    ; Every entry point must use the same HTML picker mode.
-    if (PickerModeForTarget(0) != "new"
-        || PickerModeForTarget(-1) != "copy"
-        || PickerModeForTarget(42) != "rekey")
-        throw Error("Hotkey-picker routing returned an incorrect mode.")
     ; Mouse buttons and their modifier combinations must be valid macro hotkeys.
     for key in ["XButton1", "XButton2", "MButton", "^XButton1", "!XButton2", "+MButton", "F6", "Numpad1"] {
         if !CheckKey(key)
@@ -180,7 +144,26 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
     SelectedId := 0
     if (WebDataSnapshot().key = firstSnapshot.key || InStr(WebDataSnapshot().json, '"n":1'))
         throw Error("Changing macro selection did not refresh table snapshot.")
+    ; Plain editor selection is sorted, unique and bounded by the current macro.
+    Macros[1].events.Push({delay: 20, button: "RButton", x: 2, y: 3})
+    SelectedId := 42
+    SetSelectedRows([2, 1, 2, 0, 3])
+    selected := SelectedStepRows()
+    if (selected.Length != 2 || selected[1] != 1 || selected[2] != 2)
+        throw Error("Invalid selection normalization.")
+    selected[1] := 999
+    if (SelectedStepRows()[1] != 1)
+        throw Error("Selection snapshot is not independent.")
+    SetSelectedRow(2)
+    if (SelectedStepRows().Length != 1 || SelectedStepRows()[1] != 2)
+        throw Error("Single selection failed.")
+    RefreshSteps()
+    if SelectedStepRows().Length
+        throw Error("Refresh did not clear obsolete selection.")
     Macros := []
+    RefreshList()
+    if SelectedId
+        throw Error("Empty macro list retained an invalid selection.")
 
     ; F9 must cancel a macro scheduled to start after a mouse-button release.
     PendingPlaybackId := 42
@@ -198,7 +181,8 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
 OnExit(ReleaseMouseGuard)
 AppLanguage := ReadInterfaceLanguage(InterfaceSettingsPath)
 LoadAll()
-BuildGui()
+StatusText := UiText("Готово", "Ready")
+RefreshList()
 SetupTray()
 InitWebInterface()
 

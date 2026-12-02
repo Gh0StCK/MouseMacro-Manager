@@ -1,6 +1,6 @@
 WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g := "", h := "") {
-    global SelectedId, Macros, MacroLV, StepLV, StatusText
-    global IsRecording, IsPlaying, PickerOpen, PendingCopyId, WebGui, WebLastState
+    global SelectedId, Macros, StatusText
+    global IsRecording, IsPlaying, PickerOpen, WebGui, WebLastState
     try {
         switch command {
             case "setLanguage":
@@ -22,26 +22,17 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                 if !IsObject(FindById(id))
                     return
                 SelectedId := id
-                for index, macro in Macros {
-                    if (macro.id = id) {
-                        MacroLV.Modify(0, "-Select")
-                        MacroLV.Modify(index, "Select Focus Vis")
-                        break
-                    }
-                }
                 RefreshSteps()
             case "selectSteps":
-                StepLV.Modify(0, "-Select")
+                rows := []
                 for val in StrSplit(String(a), ",") {
-                    if (val ~= "^\d+$" && Integer(val) >= 1 && Integer(val) <= StepLV.GetCount())
-                        StepLV.Modify(Integer(val), "Select")
+                    if (val ~= "^\d+$")
+                        rows.Push(Integer(val))
                 }
+                SetSelectedRows(rows)
             case "startRecording":
-                if !IsRecording && !IsPlaying && !PickerOpen {
-                    if !CheckKey(String(a))
-                        return
+                if !IsRecording && !IsPlaying && !PickerOpen
                     BeginNewRecording(String(a))
-                }
             case "finishRecording":
                 FinishRecording()
             case "cancelRecording":
@@ -72,10 +63,8 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                 if !IsRecording && !IsPlaying && !PickerOpen && CheckKey(String(a), SelectedId)
                     ApplyNewKey(SelectedId, String(a))
             case "copy":
-                if !IsRecording && !IsPlaying && !PickerOpen && CheckKey(String(a)) {
-                    PendingCopyId := SelectedId
-                    CommitCopy(String(a))
-                }
+                if !IsRecording && !IsPlaying && !PickerOpen && CheckKey(String(a))
+                    CopyMacro(SelectedId, String(a))
             case "deleteMacro":
                 if !IsRecording && !IsPlaying && !PickerOpen {
                     macro := GetSelected()
@@ -170,7 +159,7 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
 }
 
 WebEditClick(rowRaw, xRaw, yRaw, buttonRaw, delayRaw) {
-    global StepLV, WebGui
+    global WebGui
     macro := GetSelected()
     if !IsObject(macro)
         return
@@ -196,17 +185,17 @@ WebEditClick(rowRaw, xRaw, yRaw, buttonRaw, delayRaw) {
         macro.events[row] := {delay: Integer(delayRaw), button: buttonRaw,
             x: Integer(xRaw), y: Integer(yRaw)}
     if !CommitStepChange(macro, before) {
-        StepLV.Modify(row, "Select Focus Vis")
+        SetSelectedRow(row)
         return WebReport(UiText("Изменение не сохранено; прежние значения восстановлены.", "Change not saved; previous values restored."))
     }
     RefreshSteps()
-    StepLV.Modify(row, "Select Focus Vis")
+    SetSelectedRow(row)
     WebReport(UiText("Шаг №", "Step #") row UiText(" обновлён: ", " updated: ") buttonRaw " (" xRaw ", " yRaw UiText("), пауза ", "), delay ") delayRaw UiText(" мс.", " ms."))
     try WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
 }
 
 WebSetDelay(value) {
-    global StepLV
+
     macro := GetSelected()
     if !IsObject(macro)
         return
@@ -214,10 +203,7 @@ WebSetDelay(value) {
         WebReport(UiText("Пауза должна быть числом от 0 до 600000 мс.", "Delay must be a number from 0 to 600000 ms."))
         return
     }
-    rows := []
-    row := 0
-    while (row := StepLV.GetNext(row))
-        rows.Push(row)
+    rows := SelectedStepRows()
     if (rows.Length = 0) {
         WebReport(UiText("Сначала выдели один или несколько шагов.", "Select one or more steps first."))
         return
@@ -227,13 +213,12 @@ WebSetDelay(value) {
         macro.events[row].delay := Integer(value)
     saved := CommitStepChange(macro, before)
     RefreshSteps()
-    for row in rows
-        StepLV.Modify(row, "Select")
+    SetSelectedRows(rows)
     WebReport(saved ? UiText("Задержка обновлена для ", "Delay updated for ") rows.Length UiText(" шаг(ов).", " step(s).") : UiText("Паузы не изменены: сохранение INI не удалось.", "Delays unchanged: could not save INI."))
 }
 
 WebSaveImage(kind, rawPath, timeoutRaw, variationRaw, mouseButton, delayRaw, editRowRaw) {
-    global StepLV, WebGui
+    global WebGui
     macro := GetSelected()
     if !IsObject(macro)
         return
@@ -266,8 +251,9 @@ WebSaveImage(kind, rawPath, timeoutRaw, variationRaw, mouseButton, delayRaw, edi
     if !row {
         if (macro.events.Length >= 10000)
             return WebReport(UiText("Нельзя добавить шаг: достигнут предел 10000 шагов.", "Cannot add a step: the 10,000-step limit was reached."))
-        selectedRow := StepLV.GetNext()
-        if (selectedRow && StepLV.GetNext(selectedRow))
+        rows := SelectedStepRows()
+        selectedRow := rows.Length ? rows[1] : 0
+        if (rows.Length > 1)
             return WebReport(UiText("Для вставки выбери один шаг или сними выделение.", "Select one step for insertion or clear the selection."))
     }
     if row {
@@ -280,8 +266,6 @@ WebSaveImage(kind, rawPath, timeoutRaw, variationRaw, mouseButton, delayRaw, edi
     }
     before := CloneMacroSteps(macro.events)
     action := {type: kind, image: stored, timeout: Integer(timeoutRaw), variation: Integer(variationRaw), delay: Integer(delayRaw)}
-    if (kind = "image_click")
-        action.button := InStr("|LButton|RButton|MButton|", "|" mouseButton "|") ? mouseButton : "LButton"
     if row {
         macro.events[row] := action
     } else {
@@ -290,7 +274,7 @@ WebSaveImage(kind, rawPath, timeoutRaw, variationRaw, mouseButton, delayRaw, edi
     }
     saved := CommitStepChange(macro, before)
     RefreshList(macro.id)
-    StepLV.Modify(Min(row, macro.events.Length), "Select Focus Vis")
+    SetSelectedRow(Min(row, macro.events.Length))
     WebReport(saved ? UiText("Шаг ожидания изображения сохранён.", "Wait for image step saved.") : UiText("Шаг не изменён: сохранить INI не удалось.", "Step unchanged: could not save INI."))
     if saved
         try WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
@@ -334,8 +318,10 @@ WebTestImage(rawPath, rawVariation) {
 WebImageDataUri(path) {
     SplitPath(path, , , &ext)
     format := StrLower(ext) = "png" ? "image/png" : (StrLower(ext) = "bmp" ? "image/bmp" : "image/jpeg")
+    ; Check the size before reading a potentially huge file into memory.
+    if FileGetSize(path) > 1500000
+        return ""
     bytes := FileRead(path, "RAW")
-    ; Preview cap protects the bridge from enormous multi-megabyte resources.
     if bytes.Size > 1500000
         return ""
     flags := 0x40000001 ; CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF

@@ -4,7 +4,7 @@
 
 A local mouse macro recorder and manager for Windows, built with AutoHotkey v2 and WebView2. Record mouse actions, edit their timing, and replay them with a configurable hotkey.
 
-**Current preview:** `0.1.0-preview.16` · [Download ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) · [Changelog](CHANGELOG.md) · [Russian user guide](README.txt)
+**Current preview:** `0.1.0-preview.17` · [Download ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) · [Changelog](CHANGELOG.md) · [Russian user guide](README.txt)
 
 ## Features
 
@@ -45,7 +45,7 @@ Your macros are saved in `MouseMacro.ini`; image templates are stored in `MouseM
 | `Update_MouseMacro.ps1`, `Update_MouseMacro.cmd` | Update utilities |
 | `update.json`, `VERSION.txt` | Update manifest and version |
 
-The hidden native AHK GUI is retained as a compatibility adapter for the editor. It must not be removed without testing the resulting state-management changes.
+WebView2 is the only application UI. Macro and step selection and status are kept in plain AHK data; the historical `src/LegacyGui.ahk` filename is retained only for updater compatibility.
 
 ## Testing and limitations
 
