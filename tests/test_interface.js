@@ -11,7 +11,7 @@ function element(selector) {
     if (!nodes.has(selector)) nodes.set(selector, {
         textContent: '', innerHTML: '', value: '', dataset: {}, style: {},
         classList: {toggle() {}, add() {}, remove() {}, contains() {return false;}},
-        addEventListener() {}, querySelectorAll() {return [];},
+        addEventListener() {}, setAttribute() {}, querySelectorAll() {return [];},
     });
     return nodes.get(selector);
 }
@@ -46,4 +46,23 @@ assert.equal(element('#step-title').textContent, 'Шаги макроса: Ма�
 assert.equal(staticNode.nodeValue, 'Справка');
 assert.match(element('#step-list').innerHTML, /50 мс/);
 assert.equal(document.documentElement.lang, 'ru');
-console.log('RU/EN renderer and table caching passed.');
+run("S.durationMs=12500; S.canUndo=true; render();");
+assert.equal(element('#step-selection').textContent,'Выделено: 1');
+assert.match(element('#step-duration').textContent,/12,5/);
+assert.equal(run("actionHint('deleteStep', selectedMacro(), false).disabled"),true);
+assert.equal(run("actionHint('moveUp', selectedMacro(), false).disabled"),true);
+assert.equal(run("actionHint('undoStep', selectedMacro(), false).disabled"),false);
+run("S.recording=true; operationProgress={recorded:12}; render();");
+assert.equal(element('#progress-label').textContent,'Записано действий: 12');
+assert.equal(element('#progress-bar').hidden,true);
+assert.equal(run("actionHint('new', selectedMacro(), true).disabled"),true);
+assert.equal(run("actionHint('finish', selectedMacro(), true).disabled"),false);
+run("S.recording=false; S.playing=true; operationProgress={playing:true,name:'Тест',repeat:2,repeats:5,step:3,steps:10,completed:2}; applyInterfaceLanguage('en'); render();");
+assert.equal(element('#progress-bar').value,12);
+assert.equal(element('#progress-bar').max,50);
+assert.match(element('#progress-label').textContent,/Тест.*Repeat 2 of 5.*Step 3 of 10/);
+run("S.playing=false; S.durationMs=-1; render(); toast('Saved','success');");
+assert.equal(element('#operation-progress').hidden,true);
+assert.match(element('#step-duration').textContent,/Depends on image search/);
+assert.equal(element('#toast').dataset.level,'success');
+console.log('RU/EN renderer, cache, action availability and progress passed.');

@@ -37,6 +37,8 @@ global MouseGuardCallback := 0
 global MouseGuardActive := false
 ; Give the active application time to register the final mouse-up before restoring cursor.
 global CursorRestoreDelayMs := 50
+global ClickHoldMs := 50
+global PlaybackProgress := ""
 
 global StatusText := ""
 global SelectedRows := []
@@ -124,6 +126,15 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             AppLanguage := "ru"
             try FileDelete(languageTestPath)
         }
+
+        ; Duration uses the playback scheduler's click hold and overlapping delays.
+        durationMacro := {repeat: 2, events: [{delay: 10, button: "LButton", x: 1, y: 1},
+            {delay: 20, button: "RButton", x: 2, y: 2}, {type: "wheel", delay: 200, button: "WheelUp", x: 0, y: 0}]}
+        if (EstimatePlaybackMs(durationMacro) != 510)
+            throw Error("Playback duration estimate failed.")
+        durationMacro.events.Push(ParseStep("W|0|1000|0|template.png"))
+        if (EstimatePlaybackMs(durationMacro) != -1)
+            throw Error("Image-dependent duration must not be presented as fixed.")
 
         ; Cached table data must be refreshed after a model edit or language change.
         Macros := [{id: 42, name: "Макрос", key: "F8", repeat: 1, events: [{delay: 10, button: "LButton", x: 1, y: 2}]}]

@@ -1,5 +1,5 @@
 PlayById(id, *) {
-    global IsRecording, IsPlaying, StopRequested, PickerOpen, StatusText, CursorRestoreDelayMs
+    global IsRecording, IsPlaying, StopRequested, PickerOpen, StatusText, CursorRestoreDelayMs, ClickHoldMs, PlaybackProgress
     if (IsRecording || IsPlaying || PickerOpen)
         return
     macro := FindById(id)
@@ -37,6 +37,7 @@ PlayById(id, *) {
     StopRequested := false
 
     repeatCount := HasProp(macro, "repeat") ? macro.repeat : 1
+    PlaybackProgress := {name: macro.name, repeat: 1, repeats: repeatCount, step: 1, steps: macro.events.Length, completed: 0}
     StatusText := UiText("Выполняется: ", "Playing: ") macro.name UiText(" — повторов: ", " — repeats: ") repeatCount UiText("; F9 для остановки.", "; F9 to stop.")
     wasStopped := false
     errorText := ""
@@ -48,8 +49,11 @@ PlayById(id, *) {
         ; macro events and keyboard shortcuts (including emergency F9).
         StartMouseGuard()
         Loop repeatCount {
+            PlaybackProgress.repeat := A_Index
+            PlaybackProgress.completed := 0
             targetTick := A_TickCount
-            for event in macro.events {
+            for stepIndex, event in macro.events {
+                PlaybackProgress.step := stepIndex
                 targetTick += event.delay
                 while (!StopRequested && A_TickCount < targetTick)
                     Sleep(Min(10, targetTick - A_TickCount))
@@ -63,6 +67,7 @@ PlayById(id, *) {
                     ; The next event keeps its own recorded delay.
                     MouseMove(event.x, event.y, 0)
                     SendEvent("{" event.button "}")
+                    PlaybackProgress.completed := stepIndex
                     continue
                 }
                 if (kind = "wait_image") {
@@ -77,6 +82,7 @@ PlayById(id, *) {
                         break
                     }
                     targetTick := A_TickCount
+                    PlaybackProgress.completed := stepIndex
                     continue
                 }
                 clickX := event.x
@@ -85,9 +91,10 @@ PlayById(id, *) {
                 MouseMove(clickX, clickY, 0)
                 heldButton := clickButton
                 SendEvent("{" heldButton " down}")
-                Sleep(50)
+                Sleep(ClickHoldMs)
                 SendEvent("{" heldButton " up}")
                 heldButton := ""
+                PlaybackProgress.completed := stepIndex
             }
             if (wasStopped || StopRequested)
                 break
@@ -109,6 +116,7 @@ PlayById(id, *) {
         ReleaseMouseGuard()
         wasStopped := wasStopped || StopRequested
         IsPlaying := false
+        PlaybackProgress := ""
         StopRequested := false
 
         if (errorText != "")

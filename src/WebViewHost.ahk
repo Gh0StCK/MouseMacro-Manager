@@ -103,6 +103,22 @@ InvalidateWebData() {
     WebDataRevision += 1
 }
 
+EstimatePlaybackMs(macro) {
+    global ClickHoldMs, CursorRestoreDelayMs
+    if !IsObject(macro)
+        return 0
+    due := 0
+    elapsed := 0
+    for event in macro.events {
+        kind := StepKind(event)
+        if (kind != "click" && kind != "wheel")
+            return -1
+        due += event.delay
+        elapsed := Max(elapsed, due) + (kind = "click" ? ClickHoldMs : 0)
+    }
+    return elapsed * macro.repeat + CursorRestoreDelayMs
+}
+
 WebDataSnapshot() {
     global Macros, SelectedId, AppLanguage, WebDataRevision
     static cachedKey := "", cachedData := ""
@@ -145,7 +161,7 @@ WebDataSnapshot() {
                 . ',"delay":' event.delay ',' extra '}'
         }
     }
-    result .= "]"
+    result .= '],"durationMs":' EstimatePlaybackMs(macro)
     cachedData := result
     cachedKey := key
     return {key: key, json: result}
@@ -153,10 +169,18 @@ WebDataSnapshot() {
 
 PublishWebState(*) {
     global WebGui, WebLastState, Macros, SelectedId, IsRecording, IsPlaying
-    global StatusText, AppLanguage
+    global StatusText, AppLanguage, StepUndoHistory
     if !IsObject(WebGui)
         return
     tables := WebDataSnapshot()
+    canUndo := false
+    for change in StepUndoHistory {
+        if IsObject(FindById(change.id)) {
+            canUndo := true
+            break
+        }
+    }
+    force := WebLastState = ""
     result := '{"type":"state","selected":' SelectedId
         . ',"recording":' (IsRecording ? 'true' : 'false')
         . ',"playing":' (IsPlaying ? 'true' : 'false')
@@ -164,6 +188,7 @@ PublishWebState(*) {
         . ',"version":' WebJsonQuote(AppVersion())
         . ',"language":' WebJsonQuote(AppLanguage)
         . ',"dataKey":' WebJsonQuote(tables.key)
+        . ',"canUndo":' (canUndo ? 'true' : 'false')
     header := result
     result := ',"rows":['
     for index, row in SelectedStepRows()
@@ -171,18 +196,41 @@ PublishWebState(*) {
     result .= ']}'
     ; Compare the small mutable portion before concatenating cached table JSON.
     stateKey := header result
-    if (stateKey = WebLastState)
+    if (stateKey != WebLastState) {
+        try {
+            WebGui.PostWebMessageAsJson(header tables.json result)
+            WebLastState := stateKey
+        }
+    }
+    PublishWebProgress(force)
+}
+
+// Small progress-only messages avoid resending the full macro table during playback.
+PublishWebProgress(force := false) {
+    global WebGui, IsRecording, Draft, IsPlaying, PlaybackProgress
+    static last := ""
+    json := '{"type":"progress"'
+    if (IsRecording && IsObject(Draft))
+        json .= ',"recorded":' Draft.events.Length
+    else if (IsPlaying && IsObject(PlaybackProgress)) {
+        p := PlaybackProgress
+        json .= ',"playing":true,"name":' WebJsonQuote(p.name)
+            . ',"repeat":' p.repeat ',"repeats":' p.repeats
+            . ',"step":' p.step ',"steps":' p.steps ',"completed":' p.completed
+    }
+    json .= '}'
+    if (!force && json = last)
         return
     try {
-        WebGui.PostWebMessageAsJson(header tables.json result)
-        WebLastState := stateKey
+        WebGui.PostWebMessageAsJson(json)
+        last := json
     }
 }
 
-WebReport(message) {
+WebReport(message, level := "warning") {
     global WebGui, StatusText
     StatusText := message
-    try WebGui.PostWebMessageAsJson('{"type":"toast","text":' WebJsonQuote(message) '}')
+    try WebGui.PostWebMessageAsJson('{"type":"toast","text":' WebJsonQuote(message) ',"level":' WebJsonQuote(level) '}')
 }
 
 NormalizeAppVersion(version) {

@@ -2,6 +2,14 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.18 — 2026-12-02
+
+- Consolidate interface styling, increase table text size, improve contrast, spacing and small-window layout.
+- Add full-text hints, context-aware button availability, keyboard row navigation and improved modal focus.
+- Show selected-step counts, approximate duration, recording count and playback step/repeat progress.
+- Use small progress-only messages instead of resending macro tables on each progress update.
+- Distinguish success, warning, error and informational notifications; retain Russian and English support.
+
 ## 0.1.0-preview.17 — 2026-12-02
 
 - Remove hidden duplicate native GUI and unused native editor dialogs.
