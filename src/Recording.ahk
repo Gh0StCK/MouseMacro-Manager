@@ -3,7 +3,7 @@ BeginNewRecording(key) {
     global Draft, NextId, IsRecording, LastRecordedAt, StatusText, Macros
     global RecordingTargetId, RecordingAfterStep
     if (Macros.Length >= 1000)
-        return WebReport(UiText("Достигнут предел 1000 макросов.", "The 1,000-macro limit was reached."))
+        return WebReport(UiText("Достигнут предел 1000 макросов.", "The 1,000-macro limit was reached."), "warning")
     if !CheckKey(key)
         return
     candidate := {id: NextId, name: UiText("Действие ", "Macro ") NextId, key: key, repeat: 1, events: []}
@@ -36,7 +36,7 @@ AddStepsToSelected(*) {
         return
 
     if (macro.events.Length >= 10000) {
-        WebReport(UiText("Достигнут предел 10000 шагов.", "The 10,000-step limit was reached."))
+        WebReport(UiText("Достигнут предел 10000 шагов.", "The 10,000-step limit was reached."), "warning")
         return
     }
 

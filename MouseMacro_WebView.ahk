@@ -27,6 +27,7 @@ global RecordingAfterStep := 0
 global SelectedId := 0
 global IsRecording := false
 global IsPlaying := false
+global PlaybackProgress := ""
 global StopRequested := false
 global PendingPlaybackId := 0
 global PendingPlaybackDeadline := 0

@@ -40,6 +40,10 @@ jobs:
         shell: pwsh
         run: python tests/validate_contracts.py
 
+      - name: Check responsive layout in installed Chromium
+        shell: pwsh
+        run: node tests/test_browser_layout.js
+
       - name: Verify exact downloadable update ZIP against SHA-256 manifest
         shell: pwsh
         run: python tests/validate_contracts.py --check-package

@@ -96,7 +96,7 @@ CopyMacro(id, key) {
     if !IsObject(original)
         return
     if (Macros.Length >= 1000)
-        return WebReport(UiText("Достигнут предел 1000 макросов.", "The 1,000-macro limit was reached."))
+        return WebReport(UiText("Достигнут предел 1000 макросов.", "The 1,000-macro limit was reached."), "warning")
     copiedEvents := CloneMacroSteps(original.events)
     copy := {id: NextId, name: original.name UiText(" (копия)", " (copy)"), key: key,
         repeat: (HasProp(original, "repeat") ? original.repeat : 1), events: copiedEvents}
@@ -160,17 +160,17 @@ UndoStepChange(*) {
         if !TrySaveAll() {
             macro.events := current
             RefreshSteps()
-            WebReport(UiText("Не удалось отменить действие: сохранение INI завершилось ошибкой.", "Could not undo the action: INI save failed."))
+            WebReport(UiText("Не удалось отменить действие: сохранение INI завершилось ошибкой.", "Could not undo the action: INI save failed."), "error")
             return
         }
         StepUndoHistory.Pop()
         SelectedId := macro.id
         RefreshList(macro.id)
         SetSelectedRow(1)
-        WebReport(UiText("Последнее изменение шагов отменено.", "Last step edit undone."))
+        WebReport(UiText("Последнее изменение шагов отменено.", "Last step edit undone."), "success")
         return
     }
-    WebReport(UiText("Нет изменений шагов для отмены.", "No step edits to undo."))
+    WebReport(UiText("Нет изменений шагов для отмены.", "No step edits to undo."), "warning")
 }
 
 DuplicateSelectedSteps(*) {
@@ -182,11 +182,11 @@ DuplicateSelectedSteps(*) {
         return
     rows := SelectedStepRows()
     if !rows.Length {
-        WebReport(UiText("Сначала выдели один или несколько шагов для дублирования.", "Select one or more steps to duplicate first."))
+        WebReport(UiText("Сначала выдели один или несколько шагов для дублирования.", "Select one or more steps to duplicate first."), "warning")
         return
     }
     if (macro.events.Length + rows.Length > 10000) {
-        WebReport(UiText("Превышено ограничение 10000 шагов на макрос.", "The 10,000-step limit per macro was exceeded."))
+        WebReport(UiText("Превышено ограничение 10000 шагов на макрос.", "The 10,000-step limit per macro was exceeded."), "warning")
         return
     }
     before := CloneMacroSteps(macro.events)
@@ -196,7 +196,7 @@ DuplicateSelectedSteps(*) {
         insertion += 1
     }
     if !CommitStepChange(macro, before) {
-        WebReport(UiText("Не удалось сохранить копии шагов. Изменения отменены.", "Could not save duplicate steps. Changes reverted."))
+        WebReport(UiText("Не удалось сохранить копии шагов. Изменения отменены.", "Could not save duplicate steps. Changes reverted."), "error")
         return
     }
     RefreshList(macro.id)
@@ -204,7 +204,7 @@ DuplicateSelectedSteps(*) {
     Loop rows.Length
         copies.Push(rows[rows.Length] + A_Index)
     SetSelectedRows(copies)
-    WebReport(UiText("Дублировано шагов: ", "Duplicated steps: ") rows.Length UiText(". Копии добавлены после последнего выделенного шага.", ". Copies inserted after the last selected step."))
+    WebReport(UiText("Дублировано шагов: ", "Duplicated steps: ") rows.Length UiText(". Копии добавлены после последнего выделенного шага.", ". Copies inserted after the last selected step."), "success")
 }
 
 MoveStep(direction) {
