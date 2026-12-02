@@ -40,65 +40,65 @@ BuildGui() {
 
     ; Native Windows controls are intentional: this light GUI follows the
     ; updated mockup without shipping a custom renderer or other dependencies.
-    MainGui := Gui("-Resize", "MouseMacro — менеджер действий")
+    MainGui := Gui("-Resize", UiText("MouseMacro — менеджер действий", "MouseMacro — macro manager"))
     MainGui.BackColor := "F5F7FA"
     MainGui.SetFont("s9 c17212C", "Segoe UI")
 
     fileMenu := Menu()
-    fileMenu.Add("Новая запись", (*) => StartRecordingPrompt())
-    fileMenu.Add("Сохранить запись", (*) => FinishRecording())
-    fileMenu.Add("Отменить запись", (*) => CancelRecording())
+    fileMenu.Add(UiText("Новая запись", "New recording"), (*) => StartRecordingPrompt())
+    fileMenu.Add(UiText("Сохранить запись", "Save recording"), (*) => FinishRecording())
+    fileMenu.Add(UiText("Отменить запись", "Cancel recording"), (*) => CancelRecording())
     fileMenu.Add()
-    fileMenu.Add("Выход", (*) => ExitManager())
+    fileMenu.Add(UiText("Выход", "Exit"), (*) => ExitManager())
 
     macroMenu := Menu()
-    macroMenu.Add("Воспроизвести", (*) => PlaySelected())
-    macroMenu.Add("Переименовать", (*) => RenameSelected())
-    macroMenu.Add("Изменить горячую клавишу", (*) => RebindSelected())
-    macroMenu.Add("Копировать макрос", (*) => CopySelected())
-    macroMenu.Add("Удалить макрос", (*) => DeleteSelected())
+    macroMenu.Add(UiText("Воспроизвести", "Play"), (*) => PlaySelected())
+    macroMenu.Add(UiText("Переименовать", "Rename"), (*) => RenameSelected())
+    macroMenu.Add(UiText("Изменить горячую клавишу", "Change hotkey"), (*) => RebindSelected())
+    macroMenu.Add(UiText("Копировать макрос", "Copy macro"), (*) => CopySelected())
+    macroMenu.Add(UiText("Удалить макрос", "Delete macro"), (*) => DeleteSelected())
 
     AddStepMenu := Menu()
-    AddStepMenu.Add("Добавить записанные клики", (*) => AddStepsToSelected())
-    AddStepMenu.Add("Ожидание изображения...", (*) => OpenImageEditor("wait_image"))
+    AddStepMenu.Add(UiText("Добавить записанные клики", "Add recorded clicks"), (*) => AddStepsToSelected())
+    AddStepMenu.Add(UiText("Ожидание изображения...", "Wait for image..."), (*) => OpenImageEditor("wait_image"))
 
     serviceMenu := Menu()
-    serviceMenu.Add("Добавить шаг...", (*) => ShowAddStepMenu())
-    serviceMenu.Add("Изменить паузы...", (*) => EditDelay())
-    serviceMenu.Add("Выделить все шаги", (*) => SelectAllSteps())
-    serviceMenu.Add("Шаг вверх", (*) => MoveStep(-1))
-    serviceMenu.Add("Шаг вниз", (*) => MoveStep(1))
-    serviceMenu.Add("Настроить изображение...", (*) => EditImageStep())
+    serviceMenu.Add(UiText("Добавить шаг...", "Add step..."), (*) => ShowAddStepMenu())
+    serviceMenu.Add(UiText("Изменить паузы...", "Edit delays..."), (*) => EditDelay())
+    serviceMenu.Add(UiText("Выделить все шаги", "Select all steps"), (*) => SelectAllSteps())
+    serviceMenu.Add(UiText("Шаг вверх", "Move step up"), (*) => MoveStep(-1))
+    serviceMenu.Add(UiText("Шаг вниз", "Move step down"), (*) => MoveStep(1))
+    serviceMenu.Add(UiText("Настроить изображение...", "Configure image..."), (*) => EditImageStep())
 
     helpMenu := Menu()
-    helpMenu.Add("Управление и подсказки", (*) => ShowHelp())
+    helpMenu.Add(UiText("Управление и подсказки", "Controls and tips"), (*) => ShowHelp())
     bar := MenuBar()
-    bar.Add("Файл", fileMenu)
-    bar.Add("Макрос", macroMenu)
-    bar.Add("Сервис", serviceMenu)
-    bar.Add("Справка", helpMenu)
+    bar.Add(UiText("Файл", "File"), fileMenu)
+    bar.Add(UiText("Макрос", "Macro"), macroMenu)
+    bar.Add(UiText("Сервис", "Tools"), serviceMenu)
+    bar.Add(UiText("Справка", "Help"), helpMenu)
     MainGui.MenuBar := bar
 
     ; Toolbar: a compact 1:1 structural match for the reference.
     MainGui.AddText("x0 y0 w800 h51 BackgroundECF0F5")
-    BtnStart := MainGui.AddButton("x14 y11 w131 h28", "🔴 Новая запись")
+    BtnStart := MainGui.AddButton("x14 y11 w131 h28", UiText("🔴 Новая запись", "🔴 New recording"))
     BtnRecordDropdown := MainGui.AddButton("x145 y11 w25 h28", "▾")
-    BtnPlay := MainGui.AddButton("x182 y11 w126 h28", "▶ Воспроизвести")
+    BtnPlay := MainGui.AddButton("x182 y11 w126 h28", UiText("▶ Воспроизвести", "▶ Play"))
     MainGui.AddText("x321 y14 w1 h21 BackgroundCBD2DD")
-    BtnRename := MainGui.AddButton("x332 y11 w116 h28", "✎ Переименовать")
-    BtnRekey := MainGui.AddButton("x457 y11 w133 h28", "⌨ Сменить клавишу")
-    MainGui.AddText("x604 y18 w70 h18 BackgroundTrans", "Повторы:")
+    BtnRename := MainGui.AddButton("x332 y11 w116 h28", UiText("✎ Переименовать", "✎ Rename"))
+    BtnRekey := MainGui.AddButton("x457 y11 w133 h28", UiText("⌨ Сменить клавишу", "⌨ Change hotkey"))
+    MainGui.AddText("x604 y18 w70 h18 BackgroundTrans", UiText("Повторы:", "Repeats:"))
     RepeatEdit := MainGui.AddEdit("x668 y12 w59 h25 Number Right", "1")
     RepeatSpin := MainGui.AddUpDown("Range1-1000", 1)
     BtnRepeat := RepeatSpin
-    BtnStop := MainGui.AddButton("x0 y0 w1 h1 Hidden", "Сохранить запись")
+    BtnStop := MainGui.AddButton("x0 y0 w1 h1 Hidden", UiText("Сохранить запись", "Save recording"))
 
     RecordMenu := Menu()
-    RecordMenu.Add("Новая запись", (*) => StartRecordingPrompt())
-    RecordMenu.Add("Добавить клики в выбранный макрос", (*) => AddStepsToSelected())
+    RecordMenu.Add(UiText("Новая запись", "New recording"), (*) => StartRecordingPrompt())
+    RecordMenu.Add(UiText("Добавить клики в выбранный макрос", "Add clicks to selected macro"), (*) => AddStepsToSelected())
     RecordMenu.Add()
-    RecordMenu.Add("Остановить и сохранить запись", (*) => FinishRecording())
-    RecordMenu.Add("Отменить запись", (*) => CancelRecording())
+    RecordMenu.Add(UiText("Остановить и сохранить запись", "Stop and save recording"), (*) => FinishRecording())
+    RecordMenu.Add(UiText("Отменить запись", "Cancel recording"), (*) => CancelRecording())
 
     BtnStart.OnEvent("Click", (*) => StartRecordingPrompt())
     BtnRecordDropdown.OnEvent("Click", (*) => RecordMenu.Show())
@@ -111,18 +111,18 @@ BuildGui() {
 
     ; Left side: saved macros and exactly three practical actions.
     MainGui.SetFont("s9 bold c19283A", "Segoe UI")
-    MacroPanelTitle := MainGui.AddText("x14 y65 w265 h20 BackgroundTrans", "Макросы (0)")
+    MacroPanelTitle := MainGui.AddText("x14 y65 w265 h20 BackgroundTrans", UiText("Макросы (0)", "Macros (0)"))
     MainGui.SetFont("s9 c17212C", "Segoe UI")
-    MacroLV := MainGui.AddListView("x14 y89 w283 h176 Grid -Multi NoSortHdr LV0x10000 BackgroundFFFFFF c142238", ["Название", "Клавиша", "Шагов"])
+    MacroLV := MainGui.AddListView("x14 y89 w283 h176 Grid -Multi NoSortHdr LV0x10000 BackgroundFFFFFF c142238", [UiText("Название", "Name"), UiText("Клавиша", "Hotkey"), UiText("Шагов", "Steps")])
     MacroLV.ModifyCol(1, 158)
     MacroLV.ModifyCol(2, 72)
     MacroLV.ModifyCol(3, 50)
     MacroLV.OnEvent("ItemSelect", OnMacroSelected)
     MacroLV.OnEvent("DoubleClick", (*) => RenameSelected())
     TryStyleList(MacroLV)
-    BtnMacroNew := MainGui.AddButton("x14 y276 w87 h27", "+ Добавить")
-    BtnCopy := MainGui.AddButton("x108 y276 w87 h27", "⧉ Копировать")
-    BtnDelete := MainGui.AddButton("x202 y276 w95 h27", "✕ Удалить")
+    BtnMacroNew := MainGui.AddButton("x14 y276 w87 h27", UiText("+ Добавить", "+ Add"))
+    BtnCopy := MainGui.AddButton("x108 y276 w87 h27", UiText("⧉ Копировать", "⧉ Copy"))
+    BtnDelete := MainGui.AddButton("x202 y276 w95 h27", UiText("✕ Удалить", "✕ Delete"))
     BtnMacroNew.OnEvent("Click", (*) => StartRecordingPrompt())
     BtnCopy.OnEvent("Click", (*) => CopySelected())
     BtnDelete.OnEvent("Click", (*) => DeleteSelected())
@@ -130,10 +130,10 @@ BuildGui() {
     ; Right side: actions, timing, and reorder arrows.
     MainGui.AddText("x314 y61 w1 h247 BackgroundD5DCE6")
     MainGui.SetFont("s9 bold c19283A", "Segoe UI")
-    TitleText := MainGui.AddText("x327 y65 w440 h20 BackgroundTrans", "Шаги макроса: выбери макрос")
+    TitleText := MainGui.AddText("x327 y65 w440 h20 BackgroundTrans", UiText("Шаги макроса: выбери макрос", "Macro steps: select a macro"))
     MainGui.SetFont("s9 c17212C", "Segoe UI")
     MacroInfoText := MainGui.AddText("x327 y0 w1 h1 Hidden", "")
-    StepLV := MainGui.AddListView("x327 y89 w438 h176 Grid NoSortHdr LV0x10000 BackgroundFFFFFF c142238", ["№", "Действие", "Пауза перед"])
+    StepLV := MainGui.AddListView("x327 y89 w438 h176 Grid NoSortHdr LV0x10000 BackgroundFFFFFF c142238", ["№", UiText("Действие", "Action"), UiText("Пауза перед", "Delay before")])
     StepLV.ModifyCol(1, 38)
     StepLV.ModifyCol(2, 288)
     StepLV.ModifyCol(3, 108)
@@ -144,12 +144,12 @@ BuildGui() {
     BtnMoveUp.OnEvent("Click", (*) => MoveStep(-1))
     BtnMoveDown.OnEvent("Click", (*) => MoveStep(1))
 
-    BtnAddSteps := MainGui.AddButton("x327 y276 w133 h27", "➤ Добавить клики")
-    BtnWaitImage := MainGui.AddButton("x635 y276 w161 h27", "◷ Ждать изображение...")
-    BtnDelay := MainGui.AddButton("x327 y310 w140 h27", "◷ Изменить паузы...")
-    BtnRemoveStep := MainGui.AddButton("x476 y310 w114 h27", "✕ Удалить шаг")
-    BtnSelectAllSteps := MainGui.AddButton("x598 y310 w88 h27", "Все шаги")
-    BtnConfigureImage := MainGui.AddButton("x693 y310 w103 h27", "Настроить...")
+    BtnAddSteps := MainGui.AddButton("x327 y276 w133 h27", UiText("➤ Добавить клики", "➤ Add clicks"))
+    BtnWaitImage := MainGui.AddButton("x635 y276 w161 h27", UiText("◷ Ждать изображение...", "◷ Wait for image..."))
+    BtnDelay := MainGui.AddButton("x327 y310 w140 h27", UiText("◷ Изменить паузы...", "◷ Edit delays..."))
+    BtnRemoveStep := MainGui.AddButton("x476 y310 w114 h27", UiText("✕ Удалить шаг", "✕ Delete step"))
+    BtnSelectAllSteps := MainGui.AddButton("x598 y310 w88 h27", UiText("Все шаги", "All steps"))
+    BtnConfigureImage := MainGui.AddButton("x693 y310 w103 h27", UiText("Настроить...", "Configure..."))
     BtnAddSteps.OnEvent("Click", (*) => AddStepsToSelected())
     BtnWaitImage.OnEvent("Click", (*) => OpenImageEditor("wait_image"))
     BtnDelay.OnEvent("Click", (*) => EditDelay())
@@ -161,8 +161,8 @@ BuildGui() {
     ; Status bar: keep the existing status messages from the playback engine.
     MainGui.AddText("x0 y348 w800 h1 BackgroundD0D7E1")
     MainGui.AddText("x15 y359 w15 h20 c2DA44E BackgroundTrans", "●")
-    StatusText := MainGui.AddText("x34 y358 w605 h23 BackgroundTrans", "Готово")
-    MainGui.AddText("x645 y358 w145 h23 Right c5B6678 BackgroundTrans", "F9 — остановить")
+    StatusText := MainGui.AddText("x34 y358 w605 h23 BackgroundTrans", UiText("Готово", "Ready"))
+    MainGui.AddText("x645 y358 w145 h23 Right c5B6678 BackgroundTrans", UiText("F9 — остановить", "F9 — stop"))
 
     MainGui.OnEvent("Close", OnWindowClose)
     RefreshList()
@@ -172,12 +172,12 @@ BuildGui() {
 }
 
 ShowHelp(*) {
-    MsgBox("Запись: Ctrl+Alt+R — начать/сохранить, Ctrl+Alt+Esc — отменить.`n"
-        . "F9 — аварийная остановка макроса.`n`n"
-        . "Щёлкай по строкам с Ctrl или Shift, чтобы выбрать несколько шагов; кнопка «Все шаги» выделяет все.`n"
-        . "«Клик по изображению» ищет образец и нажимает на него, «Ждать изображение» ожидает появления образца.`n"
-        . "Все макросы хранятся в MouseMacro.ini рядом со скриптом.",
-        "MouseMacro — справка", "Iconi")
+    MsgBox(UiText("Запись: Ctrl+Alt+R — начать/сохранить, Ctrl+Alt+Esc — отменить.`n", "Recording: Ctrl+Alt+R to start/save, Ctrl+Alt+Esc to cancel.`n")
+        . UiText("F9 — аварийная остановка макроса.`n`n", "F9 — emergency stop.`n`n")
+        . UiText("Щёлкай по строкам с Ctrl или Shift, чтобы выбрать несколько шагов; кнопка «Все шаги» выделяет все.`n", "Use Ctrl or Shift to select multiple rows; All steps selects every step.`n")
+        . UiText("«Клик по изображению» ищет образец и нажимает на него, «Ждать изображение» ожидает появления образца.`n", "Wait for image waits for the template to appear.`n")
+        . UiText("Все макросы хранятся в MouseMacro.ini рядом со скриптом.", "All macros are stored in MouseMacro.ini next to the script."),
+        UiText("MouseMacro — справка", "MouseMacro — help"), "Iconi")
 }
 
 ShowAddStepMenu(*) {
@@ -204,7 +204,7 @@ OnRepeatChanged(ctrl, *) {
         return
     macro.repeat := value
     saved := TrySaveAll()
-    StatusText.Text := saved ? "Повторов для «" macro.name "»: " value : "Не удалось сохранить повторы в файл."
+    StatusText.Text := saved ? UiText("Повторов для «", "Repeats for «") macro.name "»: " value : UiText("Не удалось сохранить повторы в файл.", "Could not save repeats to file.")
 }
 
 CommitRepeatEdit(*) {
@@ -226,11 +226,11 @@ UpdateDashboard() {
     global Macros, MacroPanelTitle, TitleText, MacroInfoText, SelectionSummaryText
     global RepeatSpin, RepeatEdit, UpdatingRepeat
     if IsObject(MacroPanelTitle)
-        MacroPanelTitle.Text := "Макросы (" Macros.Length ")"
+        MacroPanelTitle.Text := UiText("Макросы (", "Macros (") Macros.Length ")"
     macro := GetSelected()
     if !IsObject(macro) {
         if IsObject(TitleText)
-            TitleText.Text := "Шаги макроса: выбери макрос"
+            TitleText.Text := UiText("Шаги макроса: выбери макрос", "Macro steps: select a macro")
         if IsObject(RepeatSpin) {
             UpdatingRepeat := true
             RepeatSpin.Value := 1
@@ -240,7 +240,7 @@ UpdateDashboard() {
     }
     repeatCount := HasProp(macro, "repeat") ? macro.repeat : 1
     if IsObject(TitleText)
-        TitleText.Text := "Шаги макроса: " macro.name
+        TitleText.Text := UiText("Шаги макроса: ", "Macro steps: ") macro.name
     if IsObject(RepeatSpin) {
         UpdatingRepeat := true
         RepeatSpin.Value := repeatCount
@@ -250,12 +250,12 @@ UpdateDashboard() {
 
 SetupTray() {
     A_TrayMenu.Delete()
-    A_TrayMenu.Add("Открыть MouseMacro", ShowWindow)
+    A_TrayMenu.Add(UiText("Открыть MouseMacro", "Open MouseMacro"), ShowWindow)
     A_TrayMenu.Add()
-    A_TrayMenu.Add("Выйти", ExitManager)
-    A_TrayMenu.Default := "Открыть MouseMacro"
+    A_TrayMenu.Add(UiText("Выйти", "Exit"), ExitManager)
+    A_TrayMenu.Default := UiText("Открыть MouseMacro", "Open MouseMacro")
     A_TrayMenu.ClickCount := 2
-    A_IconTip := "MouseMacro — действия мыши"
+    A_IconTip := UiText("MouseMacro — действия мыши", "MouseMacro — mouse actions")
 }
 
 ShowWindow(*) {
@@ -274,11 +274,11 @@ OnWindowClose(*) {
 ExitManager(*) {
     global IsRecording, IsPlaying
     if IsPlaying {
-        MsgBox("Сначала останови воспроизведение клавишей F9.", "MouseMacro")
+        MsgBox(UiText("Сначала останови воспроизведение клавишей F9.", "Stop playback with F9 first."), "MouseMacro")
         return
     }
     if IsRecording {
-        result := MsgBox("Текущая запись не сохранена. Сохранить перед выходом?", "MouseMacro", "YesNoCancel Icon?")
+        result := MsgBox(UiText("Текущая запись не сохранена. Сохранить перед выходом?", "The current recording is unsaved. Save before exiting?"), "MouseMacro", "YesNoCancel Icon?")
         if (result = "Cancel")
             return
         if (result = "Yes") {
@@ -303,7 +303,7 @@ StartRecordingPrompt(*) {
     global IsRecording, IsPlaying, PickerOpen
     if (IsRecording || IsPlaying || PickerOpen)
         return
-    ShowKeyPicker("Выбери клавишу для нового действия", 0)
+    ShowKeyPicker(UiText("Выбери клавишу для нового действия", "Choose a hotkey for the new macro"), 0)
 }
 
 ; Route native-menu and Ctrl+Alt+R commands into the same HTML hotkey picker.
@@ -323,7 +323,7 @@ ShowKeyPicker(title, targetId, initialKey := "") {
         WebGui.PostWebMessageAsJson('{"type":"openHotkeyPicker","mode":'
             . WebJsonQuote(PickerModeForTarget(targetId)) '}')
     } catch as err {
-        MsgBox("Не удалось открыть окно выбора клавиши. " err.Message, "MouseMacro")
+        MsgBox(UiText("Не удалось открыть окно выбора клавиши. ", "Could not open the hotkey picker. ") err.Message, "MouseMacro")
     }
 }
 
@@ -331,18 +331,18 @@ CheckKey(key, skipId := 0) {
     global Macros
     key := Trim(String(key))
     if (key = "" || InStr(key, "#")) {
-        MsgBox("Выбери клавишу или сочетание без Win. Системные клавиши Windows не переназначаются.", "MouseMacro")
+        MsgBox(UiText("Выбери клавишу или сочетание без Win. Системные клавиши Windows не переназначаются.", "Choose a key or combination without Win. Windows system keys cannot be reassigned."), "MouseMacro")
         return false
     }
     ; Canonical modifier prefix (^ Ctrl, ! Alt, + Shift). Raw keys cannot
     ; contain AHK wildcard, pass-through, custom combo or key-up syntax.
     if !RegExMatch(key, "i)^([\^!+]*)([a-z0-9_]+)$", &parts) {
-        MsgBox("Неизвестная клавиша или формат сочетания.", "MouseMacro")
+        MsgBox(UiText("Неизвестная клавиша или формат сочетания.", "Unknown key or invalid hotkey format."), "MouseMacro")
         return false
     }
     mods := parts[1], base := parts[2]
     if (StrLen(mods) != (InStr(mods, "^") ? 1 : 0) + (InStr(mods, "!") ? 1 : 0) + (InStr(mods, "+") ? 1 : 0)) {
-        MsgBox("Модификаторы Ctrl, Alt и Shift не должны повторяться.", "MouseMacro")
+        MsgBox(UiText("Модификаторы Ctrl, Alt и Shift не должны повторяться.", "Ctrl, Alt and Shift modifiers must not be repeated."), "MouseMacro")
         return false
     }
     ctrl := InStr(mods, "^") != 0
@@ -351,7 +351,7 @@ CheckKey(key, skipId := 0) {
     b := StrLower(base)
     allowed := RegExMatch(base, "i)^(?:F(?:[1-9]|1[0-9]|2[0-4])|[a-z0-9]|sc(?:0(?:0[CD]|1[AB]|27|28|29|2B|33|34|35|56))|Numpad(?:[0-9]|Add|Sub|Mult|Div|Dot|Enter|Del|Ins|Up|Down|Left|Right|Home|End|PgUp|PgDn|Clear)|XButton[12]|MButton|Wheel(?:Up|Down|Left|Right)|LButton|RButton|Space|Esc|Up|Down|Left|Right|Delete|Insert|Backspace|PgUp|PgDn|Home|End|Enter|Tab|CapsLock|ScrollLock|Pause|PrintScreen|AppsKey|Volume_(?:Up|Down|Mute)|Media_(?:Play_Pause|Stop|Prev|Next)|Browser_(?:Back|Forward|Refresh|Stop|Search|Favorites|Home))$")
     if !allowed {
-        MsgBox("Эта клавиша не поддерживается для макросов.", "MouseMacro")
+        MsgBox(UiText("Эта клавиша не поддерживается для макросов.", "This key is not supported for macros."), "MouseMacro")
         return false
     }
     ; Reserve emergency controls, Windows shortcuts, application editing keys,
@@ -365,12 +365,12 @@ CheckKey(key, skipId := 0) {
         || (b = "lbutton" || b = "rbutton" || (InStr(b, "wheel") && !ctrl && !alt && !shift))
         || InStr(b, "browser_")
     if protected {
-        MsgBox("Комбинация зарезервирована или помешает обычному управлению Windows. Выбери другую.", "MouseMacro")
+        MsgBox(UiText("Комбинация зарезервирована или помешает обычному управлению Windows. Выбери другую.", "This hotkey is reserved or would interfere with normal Windows controls. Choose another."), "MouseMacro")
         return false
     }
     for macro in Macros {
         if (macro.id != skipId && StrLower(macro.key) = StrLower(key)) {
-            MsgBox("Клавиша уже назначена действию «" macro.name "». Выбери другую.", "MouseMacro")
+            MsgBox(UiText("Клавиша уже назначена действию «", "This hotkey is already assigned to «") macro.name UiText("». Выбери другую.", "». Choose another."), "MouseMacro")
             return false
         }
     }

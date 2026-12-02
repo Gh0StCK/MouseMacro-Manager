@@ -1,46 +1,56 @@
 # MouseMacro Manager
 
-A local mouse macro manager for Windows, built with **AutoHotkey v2** and a **WebView2 (HTML/CSS/JavaScript)** interface.
+[![Windows CI](https://github.com/Gh0StCK/MouseMacro-Manager/actions/workflows/validate-ahk.yml/badge.svg?branch=main)](https://github.com/Gh0StCK/MouseMacro-Manager/actions/workflows/validate-ahk.yml)
+
+A local mouse macro recorder and manager for Windows, built with AutoHotkey v2 and WebView2. Record mouse actions, edit their timing, and replay them with a configurable hotkey.
+
+**Current preview:** `0.1.0-preview.15` · [Download ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) · [Changelog](CHANGELOG.md) · [Russian user guide](README.txt)
 
 ## Features
 
-- Record and replay mouse clicks and vertical scrolling, including delays and screen coordinates.
-- Manage multiple macros with customizable hotkeys.
-- Edit, duplicate, delete, and undo steps; change delays for multiple selected steps at once.
-- Wait for an image to appear using AutoHotkey's built-in `ImageSearch`. Image-based clicking is no longer available for new steps.
-- Stop macro playback immediately with **F9**.
+- Record left, right and middle mouse clicks and vertical scrolling, including screen coordinates and actual intervals between actions.
+- Replay macros with configurable hotkeys and repeat counts.
+- Edit, reorder, duplicate and delete steps; change multiple delays at once and undo step edits.
+- Wait for a screen image to appear using AutoHotkey's built-in ImageSearch.
+- Block physical mouse input during playback, restore the cursor afterwards, and stop playback with **F9**.
+- Store macros locally; verify application update files using SHA-256.
 
-## Installation
+## Getting started
 
-1. Download the source ZIP from the [`updates` branch](../../tree/updates) (**Code → Download ZIP**) and extract it into a separate folder.
-2. Install **AutoHotkey v2** if needed, and make sure **WebView2 Runtime** is available on Windows.
-3. Run `Start_MouseMacro.ahk`.
-4. On first launch, the script can download the open-source [WebViewToo](https://github.com/The-CoDingman/WebViewToo) library (MIT license) from a pinned commit. No third-party installer is launched.
+**Requirements:** Windows, AutoHotkey v2 (64-bit), and Microsoft Edge WebView2 Runtime.
 
-## Project files
+1. [Download the ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) and extract it into its own folder.
+2. Run `Start_MouseMacro.ahk`. On the first launch it may ask permission to download the pinned [WebViewToo](https://github.com/The-CoDingman/WebViewToo) library from GitHub.
+3. Select a hotkey, record mouse actions, and save the macro.
+4. Use the assigned hotkey or the Play button to run it. Press **F9** to stop.
 
-- `MouseMacro_WebView.ahk` — entry point, global state and hotkeys.
-- `src/Recording.ahk` — mouse event capture with timings.
-- `src/Playback.ahk` — playback, F9 and input protection.
-- `src/Storage.ahk` — backwards-compatible INI serialization.
-- `src/MacroEditor.ahk` — macro and step editing.
-- `src/LegacyGui.ahk` — hidden native GUI compatibility adapter.
-- `src/WebViewHost.ahk` / `src/WebActions.ahk` — WebView2 integration and command bridge.
-- `web/index.html`, `web/styles.css`, `web/app.js` — separate HTML, CSS, JavaScript.
-- `Start_MouseMacro.ahk` — initial WebViewToo setup and application launcher.
-- `Update_MouseMacro.ps1` and `Update_MouseMacro.cmd` — local update utilities.
-- `update.json` and `VERSION.txt` — update channel manifest and version information.
+Choose Russian or English using the language selector at the upper-right of the menu bar. Your choice is saved locally in `MouseMacro.settings.ini` and restored at startup; macro names and data remain unchanged. `Ctrl+Alt+R` starts or saves recording; `Ctrl+Alt+Esc` cancels recording. Assigned global hotkeys intercept their usual actions in other applications.
 
-**Do not commit** `MouseMacro.ini` or `MouseMacro_Images/`. They may contain personal macro actions and local file paths. Both are excluded by `.gitignore`.
+## Updates and local data
 
-## Architecture and migration safety
+Use **Справка → Проверить обновления** (Help → Check for updates) or run `Update_MouseMacro.cmd`. Updates come from the `updates` branch, with checksum verification and backups of replaced application files. The launcher can complete installation of missing modules after upgrading from an older updater.
 
-The existing AHK functions and JavaScript behavior were moved into responsibility-based modules without changing timing, hotkeys, INI format, or playback logic. The hidden native GUI remains as a compatibility adapter because editor state still uses its list controls. Removing that dependency is a separate behavior-changing project needing Windows UI tests.
+Your macros are saved in `MouseMacro.ini`; image templates are stored in `MouseMacro_Images/`. Back up these files before important changes. Do not commit them, their backups, or the `Backups/` directory.
 
-The updater installs each new module and UI asset with checksum verification, while preserving `MouseMacro.ini` and `MouseMacro_Images/`.
+## Project structure
 
-## Project status
+| Path | Responsibility |
+| --- | --- |
+| `Start_MouseMacro.ahk` | Launcher and dependency setup |
+| `MouseMacro_WebView.ahk` | Entry point, shared state and hotkeys |
+| `src/` | Recording, playback, storage, editor and WebView integration |
+| `web/` | Local HTML, CSS and JavaScript interface |
+| `tests/` | Automated regression checks |
+| `.github/workflows/` | Windows CI |
+| `Update_MouseMacro.ps1`, `Update_MouseMacro.cmd` | Update utilities |
+| `update.json`, `VERSION.txt` | Update manifest and version |
 
-This project is a preview release. Automated Windows checks cover AutoHotkey syntax, JavaScript syntax, bridge command contracts, core event data handling, version comparison, and update-package checksums. They do not replace hands-on testing of mouse recording, playback, or WebView2 behavior on a real desktop.
+The hidden native AHK GUI is retained as a compatibility adapter for the editor. It must not be removed without testing the resulting state-management changes.
 
-The application is not code-signed. Updates rely on the integrity of the public repository and its `updates` branch.
+## Testing and limitations
+
+[GitHub Actions](https://github.com/Gh0StCK/MouseMacro-Manager/actions) checks the AHK and JavaScript syntax, bridge command contracts, core event data, version comparisons and update-package checksums on Windows.
+
+These checks do not replace hands-on testing of mouse hooks, WebView2 interactions, DPI scaling or multiple monitors. Keyboard typing, drag recording and horizontal scrolling are not supported. Click hold duration is fixed during playback rather than recorded.
+
+This is a preview release, not a fully validated production application. It is not code-signed. The external WebViewToo dependency has its own MIT license.

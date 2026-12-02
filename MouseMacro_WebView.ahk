@@ -16,6 +16,8 @@ SendMode("Event")
 SetMouseDelay(-1)
 
 global IniPath := A_ScriptDir "\MouseMacro.ini"
+global InterfaceSettingsPath := A_ScriptDir "\MouseMacro.settings.ini"
+global AppLanguage := "ru"
 global Macros := []
 global NextId := 1
 global Draft := ""
@@ -134,6 +136,30 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
         if !CheckKey(key)
             throw Error("Valid hotkey rejected: " key)
     }
+
+    ; Language preferences must round-trip without modifying the macro INI.
+    languageTestPath := A_Temp "\MouseMacro_language_test_" ProcessExist() ".ini"
+    try {
+        try FileDelete(languageTestPath)
+        if (ReadInterfaceLanguage(languageTestPath) != "ru")
+            throw Error("Missing language preference must default to Russian.")
+        WriteInterfaceLanguage(languageTestPath, "en")
+        if (ReadInterfaceLanguage(languageTestPath) != "en")
+            throw Error("English language preference did not round-trip.")
+        AppLanguage := "en"
+        if (UiText("Готово", "Ready") != "Ready")
+            throw Error("English native localization failed.")
+        WriteInterfaceLanguage(languageTestPath, "ru")
+        AppLanguage := "ru"
+        if (ReadInterfaceLanguage(languageTestPath) != "ru" || UiText("Готово", "Ready") != "Готово")
+            throw Error("Russian language preference or native localization failed.")
+        if (NormalizeInterfaceLanguage("invalid") != "ru")
+            throw Error("Invalid language preference did not fall back.")
+    } finally {
+        AppLanguage := "ru"
+        try FileDelete(languageTestPath)
+    }
+
     ; F9 must cancel a macro scheduled to start after a mouse-button release.
     PendingPlaybackId := 42
     PendingPlaybackDeadline := A_TickCount + 5000
@@ -148,6 +174,7 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
 }
 
 OnExit(ReleaseMouseGuard)
+AppLanguage := ReadInterfaceLanguage(InterfaceSettingsPath)
 LoadAll()
 BuildGui()
 SetupTray()

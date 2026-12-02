@@ -3,6 +3,8 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
     global IsRecording, IsPlaying, PickerOpen, PendingCopyId, WebGui, WebLastState
     try {
         switch command {
+            case "setLanguage":
+                SetInterfaceLanguage(String(a))
             case "checkUpdate":
                 CheckAppUpdates()
             case "applyUpdate":
@@ -63,7 +65,7 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                         if !saved
                             macro.name := oldName
                         RefreshList(macro.id)
-                        WebReport(saved ? "Макрос переименован." : "Переименование отменено: не удалось сохранить INI.")
+                        WebReport(saved ? UiText("Макрос переименован.", "Macro renamed.") : UiText("Переименование отменено: не удалось сохранить INI.", "Rename canceled: could not save INI."))
                     }
                 }
             case "rekey":
@@ -98,7 +100,7 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                         try Hotkey(macro.key, "On")
                     }
                     RefreshList(saved ? 0 : macro.id)
-                    WebReport(saved ? "Макрос удалён." : "Удаление отменено: не удалось сохранить INI.")
+                    WebReport(saved ? UiText("Макрос удалён.", "Macro deleted.") : UiText("Удаление отменено: не удалось сохранить INI.", "Deletion canceled: could not save INI."))
                 }
             case "repeat":
                 if !IsRecording && !IsPlaying && !PickerOpen && String(a) ~= "^\d+$" {
@@ -112,7 +114,7 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                             macro.repeat := previousRepeat
                         RefreshList(macro.id)
                         if !saved
-                            WebReport("Число повторов не изменено: сохранить INI не удалось.")
+                            WebReport(UiText("Число повторов не изменено: сохранить INI не удалось.", "Repeat count unchanged: could not save INI."))
                     }
                 }
             case "delay":
@@ -134,7 +136,7 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
             case "moveDown":
                 MoveStep(1)
             case "browseImage":
-                path := FileSelect(1,, "Выбери файл образца", "Изображения (*.png; *.bmp; *.jpg; *.jpeg)")
+                path := FileSelect(1,, UiText("Выбери файл образца", "Select template file"), UiText("Изображения (*.png; *.bmp; *.jpg; *.jpeg)", "Images (*.png; *.bmp; *.jpg; *.jpeg)"))
                 if (path != "") {
                     photo := ""
                     try photo := WebImageDataUri(path)
@@ -159,10 +161,10 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
             case "exit":
                 ExitManager()
             case "help":
-                MsgBox("Запись: Ctrl+Alt+R. Отмена записи: Ctrl+Alt+Esc. Аварийная остановка воспроизведения: F9.`n`nЗаписываются клики и прокрутка колеса вверх/вниз (с координатами и паузами). «Редактировать шаг» меняет координаты и действие мыши. «Изменить паузы» работает сразу с несколькими шагами. Ожидание изображения останавливает макрос по тайм-ауту.", "MouseMacro")
+                MsgBox(UiText("Запись: Ctrl+Alt+R. Отмена записи: Ctrl+Alt+Esc. Аварийная остановка воспроизведения: F9.`n`nЗаписываются клики и прокрутка колеса вверх/вниз (с координатами и паузами). «Редактировать шаг» меняет координаты и действие мыши. «Изменить паузы» работает сразу с несколькими шагами. Ожидание изображения останавливает макрос по тайм-ауту.", "Recording: Ctrl+Alt+R. Cancel recording: Ctrl+Alt+Esc. Emergency playback stop: F9.`n`nClicks and wheel scrolling up/down are recorded with coordinates and delays. Edit step changes coordinates and mouse action. Edit delays works on multiple steps. Wait for image stops the macro on timeout."), "MouseMacro")
         }
     } catch as err {
-        WebReport("Ошибка: " err.Message)
+        WebReport(UiText("Ошибка: ", "Error: ") err.Message)
     }
     PublishWebState()
 }
@@ -173,18 +175,18 @@ WebEditClick(rowRaw, xRaw, yRaw, buttonRaw, delayRaw) {
     if !IsObject(macro)
         return
     if !(rowRaw ~= "^\d+$") || Integer(rowRaw) < 1 || Integer(rowRaw) > macro.events.Length
-        return WebReport("Шаг не найден.")
+        return WebReport(UiText("Шаг не найден.", "Step not found."))
     row := Integer(rowRaw)
     if (StepKind(macro.events[row]) != "click" && StepKind(macro.events[row]) != "wheel")
-        return WebReport("Редактировать координаты можно только у кликов и прокрутки.")
+        return WebReport(UiText("Редактировать координаты можно только у кликов и прокрутки.", "Coordinates can only be edited for clicks and scrolling."))
     if !(xRaw ~= "^-?\d+$") || !(yRaw ~= "^-?\d+$")
-        return WebReport("Координаты должны быть целыми числами.")
+        return WebReport(UiText("Координаты должны быть целыми числами.", "Coordinates must be integers."))
     if Abs(Integer(xRaw)) > 100000 || Abs(Integer(yRaw)) > 100000
-        return WebReport("Координаты должны находиться в диапазоне от -100000 до 100000.")
+        return WebReport(UiText("Координаты должны находиться в диапазоне от -100000 до 100000.", "Coordinates must be between -100000 and 100000."))
     if !(delayRaw ~= "^\d+$") || Integer(delayRaw) > 600000
-        return WebReport("Пауза должна быть в диапазоне от 0 до 600000 мс.")
+        return WebReport(UiText("Пауза должна быть в диапазоне от 0 до 600000 мс.", "Delay must be between 0 and 600000 ms."))
     if !InStr("|LButton|RButton|MButton|WheelUp|WheelDown|", "|" buttonRaw "|")
-        return WebReport("Недопустимое действие мыши.")
+        return WebReport(UiText("Недопустимое действие мыши.", "Invalid mouse action."))
 
     before := CloneMacroSteps(macro.events)
     if (buttonRaw = "WheelUp" || buttonRaw = "WheelDown")
@@ -195,11 +197,11 @@ WebEditClick(rowRaw, xRaw, yRaw, buttonRaw, delayRaw) {
             x: Integer(xRaw), y: Integer(yRaw)}
     if !CommitStepChange(macro, before) {
         StepLV.Modify(row, "Select Focus Vis")
-        return WebReport("Изменение не сохранено; прежние значения восстановлены.")
+        return WebReport(UiText("Изменение не сохранено; прежние значения восстановлены.", "Change not saved; previous values restored."))
     }
     RefreshSteps()
     StepLV.Modify(row, "Select Focus Vis")
-    WebReport("Шаг №" row " обновлён: " buttonRaw " (" xRaw ", " yRaw "), пауза " delayRaw " мс.")
+    WebReport(UiText("Шаг №", "Step #") row UiText(" обновлён: ", " updated: ") buttonRaw " (" xRaw ", " yRaw UiText("), пауза ", "), delay ") delayRaw UiText(" мс.", " ms."))
     try WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
 }
 
@@ -209,7 +211,7 @@ WebSetDelay(value) {
     if !IsObject(macro)
         return
     if !(value ~= "^\d+$") || Integer(value) > 600000 {
-        WebReport("Пауза должна быть числом от 0 до 600000 мс.")
+        WebReport(UiText("Пауза должна быть числом от 0 до 600000 мс.", "Delay must be a number from 0 to 600000 ms."))
         return
     }
     rows := []
@@ -217,7 +219,7 @@ WebSetDelay(value) {
     while (row := StepLV.GetNext(row))
         rows.Push(row)
     if (rows.Length = 0) {
-        WebReport("Сначала выдели один или несколько шагов.")
+        WebReport(UiText("Сначала выдели один или несколько шагов.", "Select one or more steps first."))
         return
     }
     before := CloneMacroSteps(macro.events)
@@ -227,7 +229,7 @@ WebSetDelay(value) {
     RefreshSteps()
     for row in rows
         StepLV.Modify(row, "Select")
-    WebReport(saved ? "Задержка обновлена для " rows.Length " шаг(ов)." : "Паузы не изменены: сохранение INI не удалось.")
+    WebReport(saved ? UiText("Задержка обновлена для ", "Delay updated for ") rows.Length UiText(" шаг(ов).", " step(s).") : UiText("Паузы не изменены: сохранение INI не удалось.", "Delays unchanged: could not save INI."))
 }
 
 WebSaveImage(kind, rawPath, timeoutRaw, variationRaw, mouseButton, delayRaw, editRowRaw) {
@@ -236,42 +238,42 @@ WebSaveImage(kind, rawPath, timeoutRaw, variationRaw, mouseButton, delayRaw, edi
     if !IsObject(macro)
         return
     if (kind != "wait_image") {
-        WebReport("Клик по изображению удалён. Доступно только ожидание изображения.")
+        WebReport(UiText("Клик по изображению удалён. Доступно только ожидание изображения.", "Image clicking was removed. Only Wait for image is available."))
         return
     }
     if !(timeoutRaw ~= "^\d+$") || Integer(timeoutRaw) > 60000
-        return WebReport("Ожидание: от 0 до 60000 мс.")
+        return WebReport(UiText("Ожидание: от 0 до 60000 мс.", "Wait: 0 to 60000 ms."))
     if !(variationRaw ~= "^\d+$") || Integer(variationRaw) > 255
-        return WebReport("Допуск цвета: от 0 до 255.")
+        return WebReport(UiText("Допуск цвета: от 0 до 255.", "Color tolerance: 0 to 255."))
     if !(delayRaw ~= "^\d+$") || Integer(delayRaw) > 600000
-        return WebReport("Пауза: от 0 до 600000 мс.")
+        return WebReport(UiText("Пауза: от 0 до 600000 мс.", "Delay: 0 to 600000 ms."))
     path := ResolveTemplatePath(Trim(rawPath, ' "'))
     if !FileExist(path)
-        return WebReport("Файл образца не найден.")
+        return WebReport(UiText("Файл образца не найден.", "Template file not found."))
     SplitPath(path, , , &ext)
     if !InStr("|png|bmp|jpg|jpeg|", "|" StrLower(ext) "|")
-        return WebReport("Допустимы только PNG, BMP, JPG.")
+        return WebReport(UiText("Допустимы только PNG, BMP, JPG.", "Only PNG, BMP and JPG are supported."))
     try {
         size := GetTemplateSize(path)
         if (size.w < 1 || size.h < 1)
-            throw Error("Файл не является изображением.")
+            throw Error(UiText("Файл не является изображением.", "The file is not an image."))
     } catch as err {
-        return WebReport("Не удалось прочитать изображение: " err.Message)
+        return WebReport(UiText("Не удалось прочитать изображение: ", "Could not read the image: ") err.Message)
     }
     row := (editRowRaw ~= "^\d+$") ? Integer(editRowRaw) : 0
     if (row < 1 || row > macro.events.Length)
         row := 0
     if !row {
         if (macro.events.Length >= 10000)
-            return WebReport("Нельзя добавить шаг: достигнут предел 10000 шагов.")
+            return WebReport(UiText("Нельзя добавить шаг: достигнут предел 10000 шагов.", "Cannot add a step: the 10,000-step limit was reached."))
         selectedRow := StepLV.GetNext()
         if (selectedRow && StepLV.GetNext(selectedRow))
-            return WebReport("Для вставки выбери один шаг или сними выделение.")
+            return WebReport(UiText("Для вставки выбери один шаг или сними выделение.", "Select one step for insertion or clear the selection."))
     }
     if row {
         prev := macro.events[row]
         if (StepKind(prev) = "click" || StepKind(prev) = "wheel")
-            return WebReport("Редактирование образца доступно только шагам с изображением.")
+            return WebReport(UiText("Редактирование образца доступно только шагам с изображением.", "Template editing is only available for image steps."))
         stored := (ResolveTemplatePath(prev.image) = path) ? prev.image : StoreTemplate(path)
     } else {
         stored := StoreTemplate(path)
@@ -289,7 +291,7 @@ WebSaveImage(kind, rawPath, timeoutRaw, variationRaw, mouseButton, delayRaw, edi
     saved := CommitStepChange(macro, before)
     RefreshList(macro.id)
     StepLV.Modify(Min(row, macro.events.Length), "Select Focus Vis")
-    WebReport(saved ? "Шаг ожидания изображения сохранён." : "Шаг не изменён: сохранить INI не удалось.")
+    WebReport(saved ? UiText("Шаг ожидания изображения сохранён.", "Wait for image step saved.") : UiText("Шаг не изменён: сохранить INI не удалось.", "Step unchanged: could not save INI."))
     if saved
         try WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
 }
@@ -297,15 +299,15 @@ WebSaveImage(kind, rawPath, timeoutRaw, variationRaw, mouseButton, delayRaw, edi
 WebTestImage(rawPath, rawVariation) {
     global WebGui, IsRecording, IsPlaying, PickerOpen
     if (IsRecording || IsPlaying || PickerOpen)
-        return WebReport("Проверка доступна только когда макрос не выполняется.")
+        return WebReport(UiText("Проверка доступна только когда макрос не выполняется.", "Testing is only available while no macro is running."))
     if !(rawVariation ~= "^\d+$") || Integer(rawVariation) > 255
-        return WebReport("Допуск цвета: от 0 до 255.")
+        return WebReport(UiText("Допуск цвета: от 0 до 255.", "Color tolerance: 0 to 255."))
     path := ResolveTemplatePath(Trim(rawPath, ' "'))
     if !FileExist(path)
-        return WebReport("Сначала выбери существующий файл изображения.")
+        return WebReport(UiText("Сначала выбери существующий файл изображения.", "Select an existing image file first."))
     SplitPath(path, , , &ext)
     if !InStr("|png|bmp|jpg|jpeg|", "|" StrLower(ext) "|")
-        return WebReport("Для проверки поддерживаются PNG, BMP и JPG.")
+        return WebReport(UiText("Для проверки поддерживаются PNG, BMP и JPG.", "PNG, BMP and JPG are supported for testing."))
     wasFound := false
     errText := ""
     foundX := 0
@@ -322,11 +324,11 @@ WebTestImage(rawPath, rawVariation) {
         WebGui.Show()
     }
     if (errText != "")
-        WebReport("Ошибка проверки изображения: " errText)
+        WebReport(UiText("Ошибка проверки изображения: ", "Image test error: ") errText)
     else if wasFound
-        WebReport("Образец найден на экране: X=" foundX ", Y=" foundY ". Клик не выполнялся.")
+        WebReport(UiText("Образец найден на экране: X=", "Template found on screen: X=") foundX ", Y=" foundY UiText(". Клик не выполнялся.", ". No click was performed."))
     else
-        WebReport("Образец на экране не найден. Проверь масштаб и допуск цвета.")
+        WebReport(UiText("Образец на экране не найден. Проверь масштаб и допуск цвета.", "Template not found on screen. Check scaling and color tolerance."))
 }
 
 WebImageDataUri(path) {

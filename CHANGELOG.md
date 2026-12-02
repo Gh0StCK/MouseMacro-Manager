@@ -1,0 +1,33 @@
+# Changelog
+
+Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
+
+## 0.1.0-preview.15 — 2026-12-02
+
+- Add a Russian/English language selector and persist the choice across restarts.
+- Localize interface labels, dialogs, step descriptions, status messages and native notifications.
+- Keep existing macro names, data, hotkeys and event format unchanged.
+- Add automated language round-trip and user-data preservation tests.
+
+## 0.1.0-preview.14 — 2026-11-30
+
+- Split AutoHotkey implementation into responsibility-based modules.
+- Separate local HTML, CSS and JavaScript assets.
+- Preserve the existing macro format, recording and playback behavior.
+- Extend regression checks and run Windows CI for pull requests.
+- Install and verify all newly introduced modules and assets in the updater.
+- Add launcher recovery for installations upgraded using the older fixed-file-list updater.
+
+Pull requests: [#2](https://github.com/Gh0StCK/MouseMacro-Manager/pull/2), [#3](https://github.com/Gh0StCK/MouseMacro-Manager/pull/3).
+
+## 0.1.0-preview.13 — 2026-11-23
+
+- Restore physical mouse input blocking during playback.
+- Preserve injected macro actions and F9 cancellation.
+- Release the mouse guard during playback cleanup.
+
+Pull request: [#1](https://github.com/Gh0StCK/MouseMacro-Manager/pull/1).
+
+## 0.1.0-preview.12
+
+- Previous preview before restoring the physical mouse guard. See the Git history for earlier changes.

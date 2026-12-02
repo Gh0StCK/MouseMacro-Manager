@@ -1,33 +1,223 @@
 'use strict';
+// Localization: only authored UI strings are translated. Interpolated user
+// values are passed through untouched, including macro names and image paths.
+// BEGIN UI TRANSLATIONS
+let interfaceLanguage = 'ru';
+const EN = {
+  "MouseMacro — менеджер действий": "MouseMacro — macro manager",
+  "Файл": "File",
+  "Макрос": "Macro",
+  "Сервис": "Tools",
+  "Справка": "Help",
+  "Новая запись": "New recording",
+  "Выход": "Exit",
+  "Воспроизвести": "Play",
+  "Переименовать": "Rename",
+  "Сменить клавишу": "Change hotkey",
+  "Копировать": "Copy",
+  "Удалить": "Delete",
+  "Добавить клики": "Add clicks",
+  "Ждать изображение": "Wait for image",
+  "Изменить паузы": "Edit delays",
+  "Как пользоваться": "How to use",
+  "Проверить обновления": "Check for updates",
+  "О программе": "About",
+  "Записать": "Record",
+  "Отмена": "Cancel",
+  "Повторы:": "Repeats:",
+  "Макросы (": "Macros (",
+  "Название": "Name",
+  "Клавиша": "Hotkey",
+  "Шагов": "Steps",
+  "Макросов пока нет — нажми «Записать»": "No macros yet — click Record",
+  "Макросов пока нет": "No macros yet",
+  "Добавить": "Add",
+  "Шаги макроса:": "Macro steps:",
+  "Выделить все": "Select all",
+  "Действие": "Action",
+  "Пауза перед": "Delay before",
+  "Выберите макрос слева": "Select a macro on the left",
+  "Дублировать выбранные шаги (Ctrl+D)": "Duplicate selected steps (Ctrl+D)",
+  "Дублировать": "Duplicate",
+  "Поднять шаг": "Move step up",
+  "Опустить шаг": "Move step down",
+  "Вверх": "Up",
+  "Вниз": "Down",
+  "Редактировать шаг": "Edit step",
+  "Удалить шаг": "Delete step",
+  "Отменить последнее изменение шагов (Ctrl+Z)": "Undo last step edit (Ctrl+Z)",
+  "Отменить": "Undo",
+  "Готово — F9 для аварийной остановки": "Ready — F9 for emergency stop",
+  "Готово": "Ready",
+  "Ctrl+Alt+R — запись • F9 — стоп": "Ctrl+Alt+R — record • F9 — stop",
+  "F9 — остановить воспроизведение": "F9 — stop playback",
+  "Ctrl+Alt+R — сохранить • Ctrl+Alt+Esc — отменить": "Ctrl+Alt+R — save • Ctrl+Alt+Esc — cancel",
+  "Закрыть": "Close",
+  "Сохранить запись": "Save recording",
+  "Сохранить": "Save",
+  "Демонстрационный режим HTML: открой через AHK.": "HTML demo mode: open via AutoHotkey.",
+  "Ошибка связи с AHK: ": "AHK connection error: ",
+  "Шагов пока нет": "No steps yet",
+  "Выбери макрос слева": "Select a macro on the left",
+  "Шагов: ": "Steps: ",
+  " · Повторов: ": " · Repeats: ",
+  "мс": "ms",
+  "Горячая клавиша нового макроса": "Hotkey for new macro",
+  "Клавиша для копии": "Hotkey for the copy",
+  "Сменить горячую клавишу": "Change hotkey",
+  "Нажми клавишу, сочетание или боковую кнопку мыши:": "Press a key, key combination or mouse side button:",
+  "Нажми клавиши или боковую кнопку": "Press keys or a mouse side button",
+  "Поддерживаются F1–F24, буквы, цифры, NumPad, клавиши навигации, XButton1/XButton2 и средняя кнопка мыши, в том числе с Ctrl/Alt/Shift. Win и системные сочетания запрещены; F9 и Ctrl+Alt+R/Esc зарезервированы. Одиночная буква перехватывается во всех приложениях.": "Supported: F1–F24, letters, digits, numpad, navigation keys, XButton1/XButton2 and middle mouse button, including Ctrl/Alt/Shift combinations. Win and system shortcuts are prohibited; F9 and Ctrl+Alt+R/Esc are reserved. Single-letter hotkeys intercept input in all applications.",
+  "Сначала нажми допустимую клавишу или кнопку.": "Press a valid key or button first.",
+  "Эта клавиша зарезервирована. Выбери другую.": "This hotkey is reserved. Choose another.",
+  "Подтвердить": "Confirm",
+  "Системная или служебная клавиша: выбери другую.": "System or reserved key: choose another.",
+  "Сначала выдели один или несколько шагов.": "Select one or more steps first.",
+  "Сначала выдели один или несколько шагов": "Select one or more steps first",
+  "Изменить паузу": "Edit delay",
+  "Массовое изменение пауз": "Edit multiple delays",
+  "Пауза ПЕРЕД ": "Delay BEFORE ",
+  "шагом №": "step #",
+  " выбранными шагами": " selected steps",
+  "1000 мс = 1 секунда. Изменение применяется ко всем выделенным шагам.": "1000 ms = 1 second. Changes apply to all selected steps.",
+  "Введи задержку от 0 до 600000 мс": "Enter a delay from 0 to 600000 ms",
+  "Нужна задержка от 0 до 600000 мс": "Delay must be between 0 and 600000 ms",
+  "Применить": "Apply",
+  "Выбери клик или прокрутку мыши.": "Select a click or scroll action.",
+  "Левая кнопка": "Left button",
+  "Правая кнопка": "Right button",
+  "Средняя кнопка": "Middle button",
+  "Колесо вверх": "Scroll up",
+  "Колесо вниз": "Scroll down",
+  "Редактирование шага №": "Edit step #",
+  "Координата X:": "X coordinate:",
+  "Координата Y:": "Y coordinate:",
+  "Действие мыши:": "Mouse action:",
+  "Пауза ПЕРЕД шагом, мс:": "Delay BEFORE step, ms:",
+  "Здесь меняются направление прокрутки или кнопка, координаты и пауза одного шага. Для нескольких пауз используй «Изменить паузы».": "Edit the scroll direction or button, coordinates and delay of one step. Use Edit delays to change multiple delays.",
+  "Координаты должны быть целыми числами, пауза — неотрицательной.": "Coordinates must be integers and delay must be non-negative.",
+  "Координаты: -100000…100000; пауза: 0…600000 мс.": "Coordinates: -100000…100000; delay: 0…600000 ms.",
+  "Клик по изображению удалён. Удали старый шаг и запиши обычный клик.": "Image clicking was removed. Delete the old step and record a normal click.",
+  "Ожидание изображения": "Wait for image",
+  "Настроить: ": "Configure: ",
+  "Файл изображения:": "Image file:",
+  "PNG, BMP или JPG": "PNG, BMP or JPG",
+  "Обзор...": "Browse...",
+  "Предпросмотр образца": "Template preview",
+  "Проверить изображение": "Test image",
+  "Окно временно скроется. Клик не выполняется.": "The window will hide temporarily. No click will be performed.",
+  "Максимальное ожидание:": "Maximum wait:",
+  "0 — однократная проверка, максимум 60 000 мс": "0 — single check, maximum 60,000 ms",
+  "Допуск цвета (0–255):": "Color tolerance (0–255):",
+  "Кнопка мыши:": "Mouse button:",
+  "Левая": "Left",
+  "Правая": "Right",
+  "Средняя": "Middle",
+  "Пауза перед шагом:": "Delay before step:",
+  "Если изображение не найдено, клик будет пропущен.": "If the image is not found, the click will be skipped.",
+  "Если изображение не появится за отведённое время, макрос остановится.": "If the image does not appear within the time limit, the macro stops.",
+  "Все числовые поля должны быть заполнены целыми числами": "All numeric fields must contain integers",
+  "Выбери файл изображения": "Select an image file",
+  "Проверь числовые значения": "Check the numeric values",
+  "Сначала заверши текущую запись или воспроизведение.": "Finish recording or playback first.",
+  "Версия: ": "Version: ",
+  "Локальная программа на AutoHotkey v2 + WebView2.": "Local application built with AutoHotkey v2 and WebView2.",
+  "Обновления загружаются из репозитория Gh0StCK/MouseMacro-Manager на GitHub. Макросы и изображения не заменяются.": "Updates are downloaded from Gh0StCK/MouseMacro-Manager on GitHub. Macros and images are preserved.",
+  "Сначала заверши запись или воспроизведение.": "Finish recording or playback first.",
+  "Проверка обновлений": "Checking for updates",
+  "Проверяю доступные версии на GitHub…": "Checking available versions on GitHub…",
+  "Завершить программу? Во время записи лучше сначала сохранить её сочетанием Ctrl+Alt+R.": "Exit the application? Save an active recording with Ctrl+Alt+R first.",
+  "Сначала закончи запись или воспроизведение.": "Finish recording or playback first.",
+  "Переименовать макрос": "Rename macro",
+  "Название:": "Name:",
+  "Название не может быть пустым": "Name cannot be empty",
+  "Удалить макрос?": "Delete macro?",
+  "Будет удалён «": "Delete “",
+  "» вместе со всеми ": "” and all its ",
+  " шагами.": " steps.",
+  "Для вставки выбери один шаг или сними выделение.": "Select one step for insertion or clear the selection.",
+  "Выбери один шаг.": "Select one step.",
+  "Шаг не найден.": "Step not found.",
+  "Клик по изображению удалён. Удали этот устаревший шаг или запиши обычный клик.": "Image clicking was removed. Delete this obsolete step or record a normal click.",
+  "Для перемещения выбери один шаг": "Select one step to move",
+  "Сначала выдели шаги для удаления": "Select steps to delete first",
+  "Нельзя удалить все шаги: удали макрос целиком": "Cannot delete every step; delete the entire macro instead",
+  "Удалить выбранные шаги?": "Delete selected steps?",
+  "Будут удалены ": "Delete ",
+  " шагов. Паузы удалённых шагов перейдут к следующим оставшимся шагам.": " steps. Their delays will be carried over to the next remaining steps.",
+  "Повторы: от 1 до 1000": "Repeats: 1 to 1000",
+  "Доступно обновление": "Update available",
+  "Текущая версия: ": "Installed version: ",
+  "Новая версия: ": "New version: ",
+  "После подтверждения программа закроется, обновлятор заменит программные файлы и запустит её снова. Пользовательские макросы и изображения сохранятся.": "After confirmation, the app closes, the updater replaces the program files, and the app restarts. Your macros and images are preserved.",
+  "Установить обновление": "Install update",
+  "Обновлений нет": "No updates available",
+  "Установлена актуальная версия ": "You have the latest version ",
+  "Не удалось проверить обновления": "Could not check for updates",
+  "Проверь подключение к интернету и попробуй ещё раз.": "Check your Internet connection and try again.",
+  "Сначала заверши текущую операцию и закрой открытое окно.": "Finish the current operation and close the open dialog first.",
+  "Образец": "Template",
+  "Изображение выбрано": "Image selected",
+  "Язык интерфейса": "Interface language"
+};
+const patternSpecials = String.fromCharCode(92)+'^$.*+?()[]{}|';
+const englishPattern = new RegExp(Object.keys(EN).sort((a,b)=>b.length-a.length).map(key=>Array.from(key,c=>patternSpecials.includes(c)?String.fromCharCode(92)+c:c).join('')).join('|'),'g');
+function tr(text){return interfaceLanguage==='en'?String(text).replace(englishPattern,key=>EN[key]):String(text);}
+function loc(parts,...values){return parts.reduce((out,part,i)=>out+tr(part)+(i<values.length?String(values[i]):''),'');}
+// END UI TRANSLATIONS
+
 const $ = (s) => document.querySelector(s);
-let S = {macros:[],selected:0,steps:[],rows:[],recording:false,playing:false,status:'Готово',version:'—'};
+const languageSelect = document.getElementById('interface-language');
+// Snapshot authored nodes once, before render() creates rows from user data.
+const staticText = [];
+const textWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+for(let node=textWalker.nextNode();node;node=textWalker.nextNode()){
+ if(/[А-Яа-яЁё]/.test(node.nodeValue))staticText.push([node,node.nodeValue]);
+}
+const staticAttributes = [...document.querySelectorAll('[title],[placeholder],[aria-label]')].flatMap(element =>
+ ['title','placeholder','aria-label'].filter(name=>element.hasAttribute(name)).map(name=>[element,name,element.getAttribute(name)]));
+function applyInterfaceLanguage(language){
+ const next=language==='en'?'en':'ru';
+ if(next!==interfaceLanguage){
+  interfaceLanguage=next;
+  for(const [node,original] of staticText){if(node.isConnected)node.nodeValue=tr(original);}
+  for(const [element,name,original] of staticAttributes){if(element.isConnected)element.setAttribute(name,tr(original));}
+  document.documentElement.lang=next;
+  document.title=tr('MouseMacro — менеджер действий');
+  closeMenus();
+ }
+ languageSelect.value=next;
+}
+
+let S = {macros:[],selected:0,steps:[],rows:[],recording:false,playing:false,status:'',version:'—'};
 let selection = [], anchor = 0, modalAction = null, previewPath = '', previewData = '', keyCaptureListener = null, keyMouseCaptureListener = null, keyMouseReleaseListener = null, keyWheelCaptureListener = null, keyPickerActive=false;
 let lastMacroMarkup = null;
 let lastStepMarkup = null; // Preserve row DOM between clicks so dblclick can fire.
 const host = !!(window.chrome && window.chrome.webview && window.chrome.webview.hostObjects);
-function call(cmd,...args){if(!host){toast('Демонстрационный режим HTML: открой через AHK.');return;}try{window.chrome.webview.hostObjects.sync.Action(cmd,...args.map(x=>String(x??'')));}catch(e){toast('Ошибка связи с AHK: '+e.message);}}
+function call(cmd,...args){if(!host){toast(tr('Демонстрационный режим HTML: открой через AHK.'));return;}try{window.chrome.webview.hostObjects.sync.Action(cmd,...args.map(x=>String(x??'')));}catch(e){toast(tr('Ошибка связи с AHK: ')+e.message);}}
 function toast(txt){const t=$('#toast');t.textContent=txt;t.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display='none',4000)}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function selectedMacro(){return S.macros.find(m=>m.id===S.selected)}
 function displayKey(k){const raw=String(k||'');const names={'^':'Ctrl','!':'Alt','+':'Shift','#':'Win'};let i=0,parts=[];while(i<raw.length&&names[raw[i]])parts.push(names[raw[i++]]);return [...parts,raw.slice(i)].filter(Boolean).join(' + ')}
 function render(){
  $('#macro-count').textContent=S.macros.length;
- const macroMarkup=S.macros.length?S.macros.map(m=>`<tr data-id="${m.id}" tabindex="0"><td>${esc(m.name)}</td><td>${esc(displayKey(m.key))}</td><td>${m.count}</td></tr>`).join(''):'<tr class="placeholder"><td colspan="3">Макросов пока нет — нажми «Записать»</td></tr>';
+ const macroMarkup=S.macros.length?S.macros.map(m=>loc`<tr data-id="${m.id}" tabindex="0"><td>${esc(m.name)}</td><td>${esc(displayKey(m.key))}</td><td>${m.count}</td></tr>`).join(''):tr('<tr class="placeholder"><td colspan="3">Макросов пока нет — нажми «Записать»</td></tr>');
  if(macroMarkup!==lastMacroMarkup){$('#macro-list').innerHTML=macroMarkup;lastMacroMarkup=macroMarkup;}
  $('#macro-list').querySelectorAll('tr[data-id]').forEach(row=>row.classList.toggle('selected',Number(row.dataset.id)===S.selected));
  // Refresh row markup only when step contents change, not when selection changes.
  // Replacing <tr> after the first click prevents a normal browser dblclick.
- const stepMarkup=S.steps.length?S.steps.map(s=>`<tr data-row="${s.n}" tabindex="0"><td>${s.n}</td><td title="${esc(s.detail)}">${esc(s.detail)}</td><td>${s.delay} мс</td></tr>`).join(''):'<tr class="placeholder"><td colspan="3">'+(selectedMacro()?'Шагов пока нет':'Выбери макрос слева')+'</td></tr>';
+ const stepMarkup=S.steps.length?S.steps.map(s=>loc`<tr data-row="${s.n}" tabindex="0"><td>${s.n}</td><td title="${esc(s.detail)}">${esc(s.detail)}</td><td>${s.delay} мс</td></tr>`).join(''):'<tr class="placeholder"><td colspan="3">'+(selectedMacro()?tr('Шагов пока нет'):tr('Выбери макрос слева'))+'</td></tr>';
  if(stepMarkup!==lastStepMarkup){$('#step-list').innerHTML=stepMarkup;lastStepMarkup=stepMarkup;}
  $('#step-list').querySelectorAll('tr[data-row]').forEach(row=>row.classList.toggle('selected',selection.includes(Number(row.dataset.row))));
  const macro=selectedMacro(),busy=S.recording||S.playing;
+ languageSelect.disabled=!!busy;
  $('#step-title').textContent='Шаги макроса: '+(macro?macro.name:'—');
- $('#step-counter').textContent=macro?'Шагов: '+S.steps.length+' · Повторов: '+macro.repeat:'';
+ $('#step-counter').textContent=macro?tr('Шагов: ')+S.steps.length+tr(' · Повторов: ')+macro.repeat:'';
  if(document.activeElement!==$('#repeat')) $('#repeat').value=macro?macro.repeat:1;
  $('#repeat').disabled=!macro||busy;
  $('#lamp').className='state-lamp'+(S.recording?' recording':S.playing?' playing':'');
- $('#status').textContent=S.status||'Готово — F9 для аварийной остановки';
- $('#record').innerHTML=S.recording?'<span class="dot">●</span> Сохранить запись':'<span class="dot">●</span> Записать';
+ $('#status').textContent=S.status||tr('Готово — F9 для аварийной остановки');
+ $('#record').innerHTML=S.recording?tr('<span class="dot">●</span> Сохранить запись'):tr('<span class="dot">●</span> Записать');
  $('#record').dataset.action=S.recording?'finish':'new';
  $('#record').disabled=S.playing;
  $('#record-cancel').hidden=!S.recording;
@@ -37,10 +227,10 @@ function render(){
  document.querySelectorAll('[data-action]').forEach(b=>{
   if(!b.id && !['new','help','about','checkUpdate','exit','finish','cancelRecord','play','rename','rekey','copy','deleteMacro'].includes(b.dataset.action)) b.disabled=!macro||busy;
  });
- $('#side-status').textContent='v'+(S.version||'—')+' • '+(S.playing?'F9 — остановить воспроизведение':S.recording?'Ctrl+Alt+R — сохранить • Ctrl+Alt+Esc — отменить':'Ctrl+Alt+R — запись • F9 — стоп');
+ $('#side-status').textContent='v'+(S.version||'—')+' • '+(S.playing?tr('F9 — остановить воспроизведение'):S.recording?tr('Ctrl+Alt+R — сохранить • Ctrl+Alt+Esc — отменить'):tr('Ctrl+Alt+R — запись • F9 — стоп'));
 }
 function closeMenus(){document.querySelectorAll('.menu-wrap.open').forEach(x=>x.classList.remove('open'))}
-function openModal(title,html,onOK,opt={}){modalAction=onOK;previewPath='';previewData='';$('#modal-title').textContent=title;$('#modal-content').innerHTML=html;$('#modal').classList.toggle('wide',!!opt.wide);$('#modal-ok').textContent=opt.okText||'Сохранить';$('#modal-ok').style.display=opt.noOK?'none':'';$('#modal-cancel').textContent=opt.cancelText||'Отмена';$('#overlay').classList.add('visible');setTimeout(()=>$('#modal-content').querySelector('input:not([type=hidden])')?.focus(),50)}
+function openModal(title,html,onOK,opt={}){modalAction=onOK;previewPath='';previewData='';$('#modal-title').textContent=title;$('#modal-content').innerHTML=html;$('#modal').classList.toggle('wide',!!opt.wide);$('#modal-ok').textContent=opt.okText||tr('Сохранить');$('#modal-ok').style.display=opt.noOK?'none':'';$('#modal-cancel').textContent=opt.cancelText||tr('Отмена');$('#overlay').classList.add('visible');setTimeout(()=>$('#modal-content').querySelector('input:not([type=hidden])')?.focus(),50)}
 function closeModal(){if(keyCaptureListener){window.removeEventListener('keydown',keyCaptureListener,true);keyCaptureListener=null;}if(keyMouseCaptureListener){window.removeEventListener('mousedown',keyMouseCaptureListener,true);keyMouseCaptureListener=null;}if(keyMouseReleaseListener){window.removeEventListener('mouseup',keyMouseReleaseListener,true);window.removeEventListener('auxclick',keyMouseReleaseListener,true);keyMouseReleaseListener=null;}if(keyWheelCaptureListener){window.removeEventListener('wheel',keyWheelCaptureListener,true);keyWheelCaptureListener=null;}if(keyPickerActive){keyPickerActive=false;call('picker','off');}window.__applyCapturedMouseKey=null;modalAction=null;$('#overlay').classList.remove('visible')}
 $('#close-modal').onclick=closeModal;$('#modal-cancel').onclick=closeModal;$('#modal-ok').onclick=()=>{if(modalAction)modalAction()};
 $('#overlay').addEventListener('click',e=>{if(e.target===$('#overlay'))closeModal()});
@@ -63,7 +253,7 @@ $('#overlay').addEventListener('keydown',e=>{
  e.preventDefault();
  $('#modal-ok').click();
 });
-const fld=(label,id,value='',hint='')=>`<div class="form-row"><label for="${id}">${label}</label><input id="${id}" type="text" value="${esc(value)}">${hint?`<div class="hint">${esc(hint)}</div>`:''}</div>`;
+const fld=(label,id,value='',hint='')=>loc`<div class="form-row"><label for="${id}">${label}</label><input id="${id}" type="text" value="${esc(value)}">${hint?loc`<div class="hint">${esc(hint)}</div>`:''}</div>`;
 // Local application UI: no browser history, page reload, zoom, save, print or dragging.
 // Native WebView2 settings and AHK XButton hooks provide a second line of defence.
 document.addEventListener('contextmenu',e=>e.preventDefault());
@@ -110,15 +300,15 @@ function keyName(e){
 }
 function keyModal(mode){
  keyPickerActive=true;call('picker','on');
- const cap=mode==='new'?'Горячая клавиша нового макроса':mode==='copy'?'Клавиша для копии':'Сменить горячую клавишу';
+ const cap=mode==='new'?tr('Горячая клавиша нового макроса'):mode==='copy'?tr('Клавиша для копии'):tr('Сменить горячую клавишу');
  let current=mode==='rekey'?(selectedMacro()?.key||''):'';
- openModal(cap,`<label>Нажми клавишу, сочетание или боковую кнопку мыши:</label><div class="key-preview" id="key-preview">${esc(current?displayKey(current):'Нажми клавиши или боковую кнопку')}</div><div class="hint">Поддерживаются F1–F24, буквы, цифры, NumPad, клавиши навигации, XButton1/XButton2 и средняя кнопка мыши, в том числе с Ctrl/Alt/Shift. Win и системные сочетания запрещены; F9 и Ctrl+Alt+R/Esc зарезервированы. Одиночная буква перехватывается во всех приложениях.</div>`,()=>{
-  if(!current)return toast('Сначала нажми допустимую клавишу или кнопку.');
-  if(isProtectedKey(current))return toast('Эта клавиша зарезервирована. Выбери другую.');
+ openModal(cap,loc`<label>Нажми клавишу, сочетание или боковую кнопку мыши:</label><div class="key-preview" id="key-preview">${esc(current?displayKey(current):tr('Нажми клавиши или боковую кнопку'))}</div><div class="hint">Поддерживаются F1–F24, буквы, цифры, NumPad, клавиши навигации, XButton1/XButton2 и средняя кнопка мыши, в том числе с Ctrl/Alt/Shift. Win и системные сочетания запрещены; F9 и Ctrl+Alt+R/Esc зарезервированы. Одиночная буква перехватывается во всех приложениях.</div>`,()=>{
+  if(!current)return toast(tr('Сначала нажми допустимую клавишу или кнопку.'));
+  if(isProtectedKey(current))return toast(tr('Эта клавиша зарезервирована. Выбери другую.'));
   closeModal();call(mode==='new'?'startRecording':mode,current);
- },{okText:'Подтвердить'});
+ },{okText:tr('Подтвердить')});
  const setKey=v=>{if(!v||!$('#key-preview'))return;
-  if(isProtectedKey(v))return toast('Системная или служебная клавиша: выбери другую.');
+  if(isProtectedKey(v))return toast(tr('Системная или служебная клавиша: выбери другую.'));
   current=v;$('#key-preview').textContent=displayKey(v);
  };
  function capture(e){if(!$('#overlay').classList.contains('visible')||!$('#key-preview'))return;
@@ -146,51 +336,57 @@ function keyModal(mode){
  window.__applyCapturedMouseKey=setKey;
 }
 
-function delayModal(){const selected=S.steps.filter(s=>selection.includes(s.n));if(!selected.length){toast('Сначала выдели один или несколько шагов.');return;}const same=selected.every(s=>s.delay===selected[0].delay);openModal(selected.length===1?'Изменить паузу':'Массовое изменение пауз',`<label>Пауза ПЕРЕД ${selected.length===1?'шагом №'+selected[0].n:selected.length+' выбранными шагами'}</label><div class="inlineform"><input type="number" id="delay-input" min="0" max="600000" value="${same?selected[0].delay:''}" placeholder="мс"> мс</div><div class="inset">1000 мс = 1 секунда. Изменение применяется ко всем выделенным шагам.</div>`,()=>{const raw=$('#delay-input').value.trim();if(!/^\d+$/.test(raw))return toast('Введи задержку от 0 до 600000 мс');const val=Number(raw);if(!Number.isInteger(val)||val>600000)return toast('Нужна задержка от 0 до 600000 мс');call('delay',val);closeModal()},{okText:'Применить'})}
+function delayModal(){const selected=S.steps.filter(s=>selection.includes(s.n));if(!selected.length){toast(tr('Сначала выдели один или несколько шагов.'));return;}const same=selected.every(s=>s.delay===selected[0].delay);openModal(selected.length===1?tr('Изменить паузу'):tr('Массовое изменение пауз'),loc`<label>Пауза ПЕРЕД ${selected.length===1?tr('шагом №')+selected[0].n:selected.length+tr(' выбранными шагами')}</label><div class="inlineform"><input type="number" id="delay-input" min="0" max="600000" value="${same?selected[0].delay:''}" placeholder="мс"> мс</div><div class="inset">1000 мс = 1 секунда. Изменение применяется ко всем выделенным шагам.</div>`,()=>{const raw=$('#delay-input').value.trim();if(!/^\d+$/.test(raw))return toast(tr('Введи задержку от 0 до 600000 мс'));const val=Number(raw);if(!Number.isInteger(val)||val>600000)return toast(tr('Нужна задержка от 0 до 600000 мс'));call('delay',val);closeModal()},{okText:tr('Применить')})}
 function clickModal(step){
- if(!step||!['click','wheel'].includes(step.type))return toast('Выбери клик или прокрутку мыши.');
- const buttons=[['LButton','Левая кнопка'],['RButton','Правая кнопка'],['MButton','Средняя кнопка'],['WheelUp','Колесо вверх'],['WheelDown','Колесо вниз']];
- openModal('Редактирование шага №'+step.n,`<div class="form-row"><label for="edit-x">Координата X:</label><input id="edit-x" type="number" step="1" value="${step.x}"></div><div class="form-row"><label for="edit-y">Координата Y:</label><input id="edit-y" type="number" step="1" value="${step.y}"></div><div class="form-row"><label for="edit-button">Действие мыши:</label><select id="edit-button">${buttons.map(([v,label])=>`<option value="${v}" ${step.button===v?'selected':''}>${label}</option>`).join('')}</select></div><div class="form-row"><label for="edit-delay">Пауза ПЕРЕД шагом, мс:</label><input id="edit-delay" type="number" min="0" max="600000" step="1" value="${step.delay}"></div><div class="inset">Здесь меняются направление прокрутки или кнопка, координаты и пауза одного шага. Для нескольких пауз используй «Изменить паузы».</div>`,()=>{
+ if(!step||!['click','wheel'].includes(step.type))return toast(tr('Выбери клик или прокрутку мыши.'));
+ const buttons=[['LButton',tr('Левая кнопка')],['RButton',tr('Правая кнопка')],['MButton',tr('Средняя кнопка')],['WheelUp',tr('Колесо вверх')],['WheelDown',tr('Колесо вниз')]];
+ openModal(tr('Редактирование шага №')+step.n,loc`<div class="form-row"><label for="edit-x">Координата X:</label><input id="edit-x" type="number" step="1" value="${step.x}"></div><div class="form-row"><label for="edit-y">Координата Y:</label><input id="edit-y" type="number" step="1" value="${step.y}"></div><div class="form-row"><label for="edit-button">Действие мыши:</label><select id="edit-button">${buttons.map(([v,label])=>loc`<option value="${v}" ${step.button===v?'selected':''}>${label}</option>`).join('')}</select></div><div class="form-row"><label for="edit-delay">Пауза ПЕРЕД шагом, мс:</label><input id="edit-delay" type="number" min="0" max="600000" step="1" value="${step.delay}"></div><div class="inset">Здесь меняются направление прокрутки или кнопка, координаты и пауза одного шага. Для нескольких пауз используй «Изменить паузы».</div>`,()=>{
    const x=$('#edit-x').value.trim(),y=$('#edit-y').value.trim(),d=$('#edit-delay').value.trim(),b=$('#edit-button').value;
-   if(!/^-?\d+$/.test(x)||! /^-?\d+$/.test(y)||! /^\d+$/.test(d))return toast('Координаты должны быть целыми числами, пауза — неотрицательной.');
-   if(![x,y].every(v=>Math.abs(Number(v))<=100000)||Number(d)>600000)return toast('Координаты: -100000…100000; пауза: 0…600000 мс.');
+   if(!/^-?\d+$/.test(x)||! /^-?\d+$/.test(y)||! /^\d+$/.test(d))return toast(tr('Координаты должны быть целыми числами, пауза — неотрицательной.'));
+   if(![x,y].every(v=>Math.abs(Number(v))<=100000)||Number(d)>600000)return toast(tr('Координаты: -100000…100000; пауза: 0…600000 мс.'));
    call('editClick',step.n,x,y,b,d);
- },{okText:'Применить'});
+ },{okText:tr('Применить')});
 }
-function imageModal(kind, original=null){if(kind!=='wait_image')return toast('Клик по изображению удалён. Удали старый шаг и запиши обычный клик.');let editing=!!original, path=original?.image||'',timeout=original?.timeout??10000,variation=original?.variation??0,button='LButton',delay=original?.delay??0;const title='Ожидание изображения';
- openModal(editing?'Настроить: '+title:title,`<div class="form-row"><label>Файл изображения:</label><div class="fileline"><input type="text" id="img-path" placeholder="PNG, BMP или JPG" value="${esc(path)}"><button id="browse" type="button">Обзор...</button></div><div class="image-preview" id="image-preview"><span class="fallback">Предпросмотр образца</span></div><div class="image-check"><button id="img-test" type="button">⌕ Проверить изображение</button><span>Окно временно скроется. Клик не выполняется.</span></div></div><div class="form-row"><label>Максимальное ожидание:</label><div class="inlineform"><input id="img-timeout" type="number" min="0" max="60000" value="${timeout}"> мс</div><div class="hint">0 — однократная проверка, максимум 60 000 мс</div></div><div class="form-row"><label>Допуск цвета (0–255):</label><div class="inlineform"><input id="img-variation" type="number" min="0" max="255" value="${variation}"> / 255</div></div>${kind==='image_click'?`<div class="form-row"><label>Кнопка мыши:</label><select id="img-button"><option value="LButton" ${button==='LButton'?'selected':''}>Левая</option><option value="RButton" ${button==='RButton'?'selected':''}>Правая</option><option value="MButton" ${button==='MButton'?'selected':''}>Средняя</option></select></div>`:''}<div class="form-row"><label>Пауза перед шагом:</label><div class="inlineform"><input id="img-delay" type="number" min="0" max="600000" value="${delay}"> мс</div></div><div class="inset">${kind==='image_click'?'Если изображение не найдено, клик будет пропущен.':'Если изображение не появится за отведённое время, макрос остановится.'}</div>`,()=>{
+function imageModal(kind, original=null){if(kind!=='wait_image')return toast(tr('Клик по изображению удалён. Удали старый шаг и запиши обычный клик.'));let editing=!!original, path=original?.image||'',timeout=original?.timeout??10000,variation=original?.variation??0,button='LButton',delay=original?.delay??0;const title=tr('Ожидание изображения');
+ openModal(editing?tr('Настроить: ')+title:title,loc`<div class="form-row"><label>Файл изображения:</label><div class="fileline"><input type="text" id="img-path" placeholder="PNG, BMP или JPG" value="${esc(path)}"><button id="browse" type="button">Обзор...</button></div><div class="image-preview" id="image-preview"><span class="fallback">Предпросмотр образца</span></div><div class="image-check"><button id="img-test" type="button">⌕ Проверить изображение</button><span>Окно временно скроется. Клик не выполняется.</span></div></div><div class="form-row"><label>Максимальное ожидание:</label><div class="inlineform"><input id="img-timeout" type="number" min="0" max="60000" value="${timeout}"> мс</div><div class="hint">0 — однократная проверка, максимум 60 000 мс</div></div><div class="form-row"><label>Допуск цвета (0–255):</label><div class="inlineform"><input id="img-variation" type="number" min="0" max="255" value="${variation}"> / 255</div></div>${kind==='image_click'?loc`<div class="form-row"><label>Кнопка мыши:</label><select id="img-button"><option value="LButton" ${button==='LButton'?'selected':''}>Левая</option><option value="RButton" ${button==='RButton'?'selected':''}>Правая</option><option value="MButton" ${button==='MButton'?'selected':''}>Средняя</option></select></div>`:''}<div class="form-row"><label>Пауза перед шагом:</label><div class="inlineform"><input id="img-delay" type="number" min="0" max="600000" value="${delay}"> мс</div></div><div class="inset">${kind==='image_click'?tr('Если изображение не найдено, клик будет пропущен.'):tr('Если изображение не появится за отведённое время, макрос остановится.')}</div>`,()=>{
   const p=$('#img-path').value.trim(),tRaw=$('#img-timeout').value.trim(),vRaw=$('#img-variation').value.trim(),dRaw=$('#img-delay').value.trim();
-  if(![tRaw,vRaw,dRaw].every(x=>/^\d+$/.test(x)))return toast('Все числовые поля должны быть заполнены целыми числами');
-  const t=Number(tRaw),v=Number(vRaw),d=Number(dRaw);if(!p)return toast('Выбери файл изображения');if(![t,v,d].every(Number.isInteger)||t<0||t>60000||v<0||v>255||d<0||d>600000)return toast('Проверь числовые значения');call('imageSave',kind,p,t,v,$('#img-button')?.value||'LButton',d,original?.n||0);
- },{wide:true,okText:'Сохранить'});
+  if(![tRaw,vRaw,dRaw].every(x=>/^\d+$/.test(x)))return toast(tr('Все числовые поля должны быть заполнены целыми числами'));
+  const t=Number(tRaw),v=Number(vRaw),d=Number(dRaw);if(!p)return toast(tr('Выбери файл изображения'));if(![t,v,d].every(Number.isInteger)||t<0||t>60000||v<0||v>255||d<0||d>600000)return toast(tr('Проверь числовые значения'));call('imageSave',kind,p,t,v,$('#img-button')?.value||'LButton',d,original?.n||0);
+ },{wide:true,okText:tr('Сохранить')});
  $('#browse').onclick=()=>call('browseImage');$('#img-test').onclick=()=>call('testImage',$('#img-path').value.trim(),$('#img-variation').value);if(path)call('previewImage',path);
 }
-function modalConfirm(title,text,fn){openModal(title,`<p style="line-height:1.5">${esc(text)}</p>`,()=>{fn();closeModal()},{okText:'Подтвердить'})}
-function action(action){closeMenus();const busy=S.recording||S.playing;const m=selectedMacro();if(action==='new'){if(busy)return toast('Сначала заверши текущую запись или воспроизведение.');return keyModal('new');}if(action==='finish')return call('finishRecording');if(action==='cancelRecord')return call('cancelRecording');if(action==='stop')return call('stop');if(action==='help')return call('help');
- if(action==='about')return openModal('О программе',`<p><strong>MouseMacro Manager</strong></p><p>Версия: <strong>${esc(S.version||'—')}</strong></p><p>Локальная программа на AutoHotkey v2 + WebView2.</p><p>Обновления загружаются из репозитория Gh0StCK/MouseMacro-Manager на GitHub. Макросы и изображения не заменяются.</p>`,null,{noOK:true,cancelText:'Закрыть'});
- if(action==='checkUpdate'){if(busy)return toast('Сначала заверши запись или воспроизведение.');openModal('Проверка обновлений','<p>Проверяю доступные версии на GitHub…</p>',null,{noOK:true});return call('checkUpdate');}
- if(action==='exit')return modalConfirm('Выход','Завершить программу? Во время записи лучше сначала сохранить её сочетанием Ctrl+Alt+R.',()=>call('exit'));
- if(action==='undoStep'){if(busy)return toast('Сначала закончи запись или воспроизведение.');return call('undoStep');}
- if(!m)return toast('Выбери макрос слева');if(busy)return toast('Сначала закончи запись или воспроизведение.');
- if(action==='play')return call('play');if(action==='rename')return openModal('Переименовать макрос',fld('Название:','name',m.name),()=>{let v=$('#name').value.trim();if(!v)return toast('Название не может быть пустым');call('rename',v);closeModal()});
- if(action==='rekey')return keyModal('rekey');if(action==='copy')return keyModal('copy');if(action==='deleteMacro')return modalConfirm('Удалить макрос?','Будет удалён «'+m.name+'» вместе со всеми '+m.count+' шагами.',()=>call('deleteMacro'));
- if(action==='addClicks')return call('recordExtra');if(action==='wait_image'){if(selection.length>1)return toast('Для вставки выбери один шаг или сними выделение.');return imageModal(action)}
- if(action==='editStep'){if(selection.length!==1)return toast('Выбери один шаг.');const st=S.steps.find(s=>s.n===selection[0]);if(!st)return toast('Шаг не найден.');if(st.type==='click'||st.type==='wheel')return clickModal(st);if(st.type==='wait_image')return imageModal('wait_image',st);return toast('Клик по изображению удалён. Удали этот устаревший шаг или запиши обычный клик.');}
- if(action==='duplicateStep'){if(!selection.length)return toast('Сначала выдели один или несколько шагов');return call('duplicateStep');}
+function modalConfirm(title,text,fn){openModal(title,loc`<p style="line-height:1.5">${esc(text)}</p>`,()=>{fn();closeModal()},{okText:tr('Подтвердить')})}
+function action(action){closeMenus();const busy=S.recording||S.playing;const m=selectedMacro();if(action==='new'){if(busy)return toast(tr('Сначала заверши текущую запись или воспроизведение.'));return keyModal('new');}if(action==='finish')return call('finishRecording');if(action==='cancelRecord')return call('cancelRecording');if(action==='stop')return call('stop');if(action==='help')return call('help');
+ if(action==='about')return openModal(tr('О программе'),loc`<p><strong>MouseMacro Manager</strong></p><p>Версия: <strong>${esc(S.version||'—')}</strong></p><p>Локальная программа на AutoHotkey v2 + WebView2.</p><p>Обновления загружаются из репозитория Gh0StCK/MouseMacro-Manager на GitHub. Макросы и изображения не заменяются.</p>`,null,{noOK:true,cancelText:tr('Закрыть')});
+ if(action==='checkUpdate'){if(busy)return toast(tr('Сначала заверши запись или воспроизведение.'));openModal(tr('Проверка обновлений'),tr('<p>Проверяю доступные версии на GitHub…</p>'),null,{noOK:true});return call('checkUpdate');}
+ if(action==='exit')return modalConfirm(tr('Выход'),tr('Завершить программу? Во время записи лучше сначала сохранить её сочетанием Ctrl+Alt+R.'),()=>call('exit'));
+ if(action==='undoStep'){if(busy)return toast(tr('Сначала закончи запись или воспроизведение.'));return call('undoStep');}
+ if(!m)return toast(tr('Выбери макрос слева'));if(busy)return toast(tr('Сначала закончи запись или воспроизведение.'));
+ if(action==='play')return call('play');if(action==='rename')return openModal(tr('Переименовать макрос'),fld(tr('Название:'),'name',m.name),()=>{let v=$('#name').value.trim();if(!v)return toast(tr('Название не может быть пустым'));call('rename',v);closeModal()});
+ if(action==='rekey')return keyModal('rekey');if(action==='copy')return keyModal('copy');if(action==='deleteMacro')return modalConfirm(tr('Удалить макрос?'),tr('Будет удалён «')+m.name+tr('» вместе со всеми ')+m.count+tr(' шагами.'),()=>call('deleteMacro'));
+ if(action==='addClicks')return call('recordExtra');if(action==='wait_image'){if(selection.length>1)return toast(tr('Для вставки выбери один шаг или сними выделение.'));return imageModal(action)}
+ if(action==='editStep'){if(selection.length!==1)return toast(tr('Выбери один шаг.'));const st=S.steps.find(s=>s.n===selection[0]);if(!st)return toast(tr('Шаг не найден.'));if(st.type==='click'||st.type==='wheel')return clickModal(st);if(st.type==='wait_image')return imageModal('wait_image',st);return toast(tr('Клик по изображению удалён. Удали этот устаревший шаг или запиши обычный клик.'));}
+ if(action==='duplicateStep'){if(!selection.length)return toast(tr('Сначала выдели один или несколько шагов'));return call('duplicateStep');}
  if(action==='delay')return delayModal();if(action==='selectAll'){selection=S.steps.map(s=>s.n);call('selectSteps',selection.join(','));return render()}
- if(action==='moveUp'||action==='moveDown'){if(selection.length!==1)return toast('Для перемещения выбери один шаг');return call(action)}
- if(action==='deleteStep'){if(!selection.length)return toast('Сначала выдели шаги для удаления');if(selection.length===S.steps.length)return toast('Нельзя удалить все шаги: удали макрос целиком');if(selection.length>1)return modalConfirm('Удалить выбранные шаги?','Будут удалены '+selection.length+' шагов. Паузы удалённых шагов перейдут к следующим оставшимся шагам.',()=>call('deleteStep'));return call('deleteStep')}
+ if(action==='moveUp'||action==='moveDown'){if(selection.length!==1)return toast(tr('Для перемещения выбери один шаг'));return call(action)}
+ if(action==='deleteStep'){if(!selection.length)return toast(tr('Сначала выдели шаги для удаления'));if(selection.length===S.steps.length)return toast(tr('Нельзя удалить все шаги: удали макрос целиком'));if(selection.length>1)return modalConfirm(tr('Удалить выбранные шаги?'),tr('Будут удалены ')+selection.length+tr(' шагов. Паузы удалённых шагов перейдут к следующим оставшимся шагам.'),()=>call('deleteStep'));return call('deleteStep')}
 }
 document.addEventListener('click',e=>{const menuBtn=e.target.closest('[data-menu]');if(menuBtn){const owner=menuBtn.closest('.menu-wrap');const was=owner.classList.contains('open');closeMenus();owner.classList.toggle('open',!was);return}const row=e.target.closest('[data-id]');if(row){selection=[];anchor=0;call('selectMacro',row.dataset.id);return}const step=e.target.closest('[data-row]');if(step){const n=Number(step.dataset.row);if(e.shiftKey&&anchor){const low=Math.min(anchor,n),high=Math.max(anchor,n);selection=S.steps.filter(s=>s.n>=low&&s.n<=high).map(s=>s.n)}else if(e.ctrlKey){selection=selection.includes(n)?selection.filter(x=>x!==n):[...selection,n];anchor=n}else{selection=[n];anchor=n}call('selectSteps',selection.join(','));render();return}const actionBtn=e.target.closest('[data-action]');if(actionBtn&&!actionBtn.disabled){action(actionBtn.dataset.action);return}if(!e.target.closest('.menu-wrap'))closeMenus()});
-$('#repeat').addEventListener('change',()=>{const v=Number($('#repeat').value);if(!Number.isInteger(v)||v<1||v>1000){toast('Повторы: от 1 до 1000');render();return}call('repeat',v)});
+$('#repeat').addEventListener('change',()=>{const v=Number($('#repeat').value);if(!Number.isInteger(v)||v<1||v>1000){toast(tr('Повторы: от 1 до 1000'));render();return}call('repeat',v)});
 $('#step-list').addEventListener('dblclick',e=>{const row=e.target.closest('[data-row]');if(!row)return;const n=Number(row.dataset.row);selection=[n];anchor=n;call('selectSteps',String(n));render();delayModal()});
-if(host){window.chrome.webview.addEventListener('message',e=>{const d=e.data;if(!d)return;if(d.type==='state'){const old=S.selected;S=d;if(old!==S.selected||JSON.stringify(selection)!==JSON.stringify(S.rows)){selection=S.rows.slice();anchor=selection.length?selection[selection.length-1]:0}render()}else if(d.type==='toast')toast(d.text);else if(d.type==='updateCheck'){if(d.status==='available')openModal('Доступно обновление',`<p>Текущая версия: <strong>${esc(d.installed)}</strong></p><p>Новая версия: <strong>${esc(d.version)}</strong></p><p>После подтверждения программа закроется, обновлятор заменит программные файлы и запустит её снова. Пользовательские макросы и изображения сохранятся.</p>`,()=>{call('applyUpdate');closeModal()},{okText:'Установить обновление'});else if(d.status==='latest')openModal('Обновлений нет',`<p>Установлена актуальная версия <strong>${esc(d.installed)}</strong>.</p>`,null,{noOK:true});else openModal('Не удалось проверить обновления',`<p>${esc(d.message||'Проверь подключение к интернету и попробуй ещё раз.')}</p>`,null,{noOK:true});}else if(d.type==='closeModal')closeModal();else if(d.type==='openHotkeyPicker'){
+languageSelect.addEventListener('change',()=>{
+ const next=languageSelect.value==='en'?'en':'ru';
+ if(S.recording||S.playing||keyPickerActive||$('#overlay').classList.contains('visible')){languageSelect.value=interfaceLanguage;return;}
+ if(host){languageSelect.value=interfaceLanguage;call('setLanguage',next);}
+ else{applyInterfaceLanguage(next);render();}
+});
+if(host){window.chrome.webview.addEventListener('message',e=>{const d=e.data;if(!d)return;if(d.type==='state'){const old=S.selected;S=d;applyInterfaceLanguage(S.language);if(old!==S.selected||JSON.stringify(selection)!==JSON.stringify(S.rows)){selection=S.rows.slice();anchor=selection.length?selection[selection.length-1]:0}render()}else if(d.type==='toast')toast(d.text);else if(d.type==='updateCheck'){if(d.status==='available')openModal(tr('Доступно обновление'),loc`<p>Текущая версия: <strong>${esc(d.installed)}</strong></p><p>Новая версия: <strong>${esc(d.version)}</strong></p><p>После подтверждения программа закроется, обновлятор заменит программные файлы и запустит её снова. Пользовательские макросы и изображения сохранятся.</p>`,()=>{call('applyUpdate');closeModal()},{okText:tr('Установить обновление')});else if(d.status==='latest')openModal(tr('Обновлений нет'),loc`<p>Установлена актуальная версия <strong>${esc(d.installed)}</strong>.</p>`,null,{noOK:true});else openModal(tr('Не удалось проверить обновления'),loc`<p>${esc(d.message||tr('Проверь подключение к интернету и попробуй ещё раз.'))}</p>`,null,{noOK:true});}else if(d.type==='closeModal')closeModal();else if(d.type==='openHotkeyPicker'){
  const mode=String(d.mode||'');
  if(!['new','copy','rekey'].includes(mode))return;
  if(S.recording||S.playing||keyPickerActive||$('#overlay').classList.contains('visible')){
-  toast('Сначала заверши текущую операцию и закрой открытое окно.');
+  toast(tr('Сначала заверши текущую операцию и закрой открытое окно.'));
   return;
  }
  keyModal(mode);
-}else if(d.type==='capturedHotkey'){if(keyPickerActive&&window.__applyCapturedMouseKey)window.__applyCapturedMouseKey(d.key)}else if(d.type==='imagePicked'){previewPath=d.path;previewData=d.preview;if($('#img-path'))$('#img-path').value=previewPath;if($('#image-preview'))$('#image-preview').innerHTML=previewData?`<img src="${esc(previewData)}" alt="Образец">`:'<span class="fallback">Изображение выбрано</span>'}});call('ready')}
+}else if(d.type==='capturedHotkey'){if(keyPickerActive&&window.__applyCapturedMouseKey)window.__applyCapturedMouseKey(d.key)}else if(d.type==='imagePicked'){previewPath=d.path;previewData=d.preview;if($('#img-path'))$('#img-path').value=previewPath;if($('#image-preview'))$('#image-preview').innerHTML=previewData?loc`<img src="${esc(previewData)}" alt="Образец">`:tr('<span class="fallback">Изображение выбрано</span>')}});call('ready')}
 render();

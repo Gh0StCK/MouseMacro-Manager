@@ -5,11 +5,11 @@ BeginNewRecording(key) {
     global MainGui, PickerOpen
     if !CheckKey(key)
         return
-    candidate := {id: NextId, name: "Действие " NextId, key: key, repeat: 1, events: []}
+    candidate := {id: NextId, name: UiText("Действие ", "Macro ") NextId, key: key, repeat: 1, events: []}
     try {
         Hotkey(key, PlayById.Bind(candidate.id), "On")
     } catch as err {
-        MsgBox("Не удалось назначить клавишу «" key "».`n" err.Message, "MouseMacro")
+        MsgBox(UiText("Не удалось назначить клавишу «", "Could not assign hotkey «") key "».`n" err.Message, "MouseMacro")
         return
     }
     NextId += 1
@@ -19,8 +19,8 @@ BeginNewRecording(key) {
     LastRecordedAt := A_TickCount
     IsRecording := true
     UpdateButtons()
-    StatusText.Text := "ИДЁТ ЗАПИСЬ: " candidate.name " [" key "]. Нажимай мышью за пределами окна."
-    ToolTip("Запись мыши: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", 16, 16)
+    StatusText.Text := UiText("ИДЁТ ЗАПИСЬ: ", "RECORDING: ") candidate.name " [" key UiText("]. Нажимай мышью за пределами окна.", "]. Click outside the window.")
+    ToolTip(UiText("Запись мыши: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Mouse recording: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel"), 16, 16)
     WinMinimize("ahk_id " WebGui.Hwnd)
 }
 
@@ -37,7 +37,7 @@ AddStepsToSelected(*) {
     ; No change is made to the saved macro until recording is completed.
     selectedRow := StepLV.GetNext()
     if (selectedRow && StepLV.GetNext(selectedRow)) {
-        MsgBox("Для добавления действий выбери один шаг или сними выделение, чтобы добавить в конец.", "MouseMacro")
+        MsgBox(UiText("Для добавления действий выбери один шаг или сними выделение, чтобы добавить в конец.", "Select one step or clear the selection to append actions."), "MouseMacro")
         return
     }
     RecordingTargetId := macro.id
@@ -46,9 +46,9 @@ AddStepsToSelected(*) {
     LastRecordedAt := A_TickCount
     IsRecording := true
     UpdateButtons()
-    insertHint := (RecordingAfterStep = macro.events.Length) ? "в конец" : "после шага №" RecordingAfterStep
-    StatusText.Text := "ДОЗАПИСЬ «" macro.name "» (" insertHint "). Ctrl+Alt+R — сохранить."
-    ToolTip("Добавление действий мыши: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", 16, 16)
+    insertHint := (RecordingAfterStep = macro.events.Length) ? UiText("в конец", "at the end") : UiText("после шага №", "after step #") RecordingAfterStep
+    StatusText.Text := UiText("ДОЗАПИСЬ «", "ADDING TO «") macro.name "» (" insertHint UiText("). Ctrl+Alt+R — сохранить.", "). Ctrl+Alt+R — save.")
+    ToolTip(UiText("Добавление действий мыши: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Adding mouse actions: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel"), 16, 16)
     WinMinimize("ahk_id " WebGui.Hwnd)
 }
 
@@ -107,7 +107,7 @@ FinishRecording(*) {
         RecordingTargetId := 0
         RecordingAfterStep := 0
         UpdateButtons()
-        StatusText.Text := targetId ? "Новых действий мыши нет — макрос не изменился." : "Запись пустая — действие не создано."
+        StatusText.Text := targetId ? UiText("Новых действий мыши нет — макрос не изменился.", "No new mouse actions — macro unchanged.") : UiText("Запись пустая — действие не создано.", "Recording is empty — no macro was created.")
         WebGui.Show()
         return true
     }
@@ -123,7 +123,7 @@ FinishRecording(*) {
             RecordingAfterStep := 0
             UpdateButtons()
             WebGui.Show()
-            MsgBox("Действие для дозаписи больше не найдено.", "MouseMacro")
+            MsgBox(UiText("Действие для дозаписи больше не найдено.", "The macro to append to was not found."), "MouseMacro")
             return false
         }
         ; Insert added clicks after the step selected when recording began.
@@ -159,11 +159,11 @@ FinishRecording(*) {
     UpdateButtons()
     if wasSaved {
         if targetId
-            StatusText.Text := "Добавлено " savedCount " шагов в «" FindById(savedId).name "». Старые шаги сохранены."
+            StatusText.Text := UiText("Добавлено ", "Added ") savedCount UiText(" шагов в «", " step(s) to «") FindById(savedId).name UiText("». Старые шаги сохранены.", "». Existing steps preserved.")
         else
-            StatusText.Text := "Сохранено действие с " savedCount " шагами. Можно менять название, клавишу и паузы."
+            StatusText.Text := UiText("Сохранено действие с ", "Saved macro with ") savedCount UiText(" шагами. Можно менять название, клавишу и паузы.", " step(s). You can edit its name, hotkey and delays.")
     } else {
-        StatusText.Text := "Не удалось сохранить запись. Изменения отменены, проверь доступность MouseMacro.ini."
+        StatusText.Text := UiText("Не удалось сохранить запись. Изменения отменены, проверь доступность MouseMacro.ini.", "Could not save recording. Changes reverted; check MouseMacro.ini access.")
     }
     WebGui.Show()
     return wasSaved
@@ -187,8 +187,8 @@ CancelRecording(*) {
     WebGui.Show()
     UpdateButtons()
     if wasAdding
-        StatusText.Text := "Дозапись отменена — существующее действие не изменилось."
+        StatusText.Text := UiText("Дозапись отменена — существующее действие не изменилось.", "Recording additional steps canceled — existing macro unchanged.")
     else
-        StatusText.Text := "Запись отменена, сохранённые действия не изменились."
+        StatusText.Text := UiText("Запись отменена, сохранённые действия не изменились.", "Recording canceled; saved macros unchanged.")
 }
 
