@@ -1,3 +1,47 @@
+; Interface language is independent of the saved macros and event format.
+UiText(ru, en) {
+    global AppLanguage
+    return AppLanguage = "en" ? en : ru
+}
+
+NormalizeInterfaceLanguage(value) {
+    return StrLower(Trim(String(value))) = "en" ? "en" : "ru"
+}
+
+ReadInterfaceLanguage(path) {
+    try return NormalizeInterfaceLanguage(IniRead(path, "Interface", "Language", "ru"))
+    catch
+        return "ru"
+}
+
+WriteInterfaceLanguage(path, language) {
+    if (language != "ru" && language != "en")
+        throw ValueError("Unsupported interface language")
+    IniWrite(language, path, "Interface", "Language")
+}
+
+SetInterfaceLanguage(language) {
+    global AppLanguage, InterfaceSettingsPath, IsRecording, IsPlaying, PickerOpen
+    global WebGui, StatusText, WebLastState
+    if (language != "ru" && language != "en")
+        return
+    if (IsRecording || IsPlaying || PickerOpen || language = AppLanguage)
+        return
+    try WriteInterfaceLanguage(InterfaceSettingsPath, language)
+    catch as err {
+        WebReport(UiText("Не удалось сохранить язык интерфейса: ", "Could not save interface language: ") err.Message)
+        return
+    }
+    AppLanguage := language
+    if IsObject(StatusText)
+        StatusText.Text := UiText("Готово", "Ready")
+    if IsObject(WebGui)
+        try WinSetTitle(UiText("MouseMacro — менеджер действий", "MouseMacro — macro manager"), "ahk_id " WebGui.Hwnd)
+    try SetupTray()
+    WebLastState := ""
+    PublishWebState()
+}
+
 ; =========================================================
 ; WebView2 front-end. The previous AHK GUI is kept hidden
 ; solely as a compatibility adapter for the mature editor
@@ -5,7 +49,7 @@
 ; =========================================================
 InitWebInterface() {
     global WebGui
-    WebGui := WebViewGui("+Resize MinSize850x480", "MouseMacro — менеджер действий")
+    WebGui := WebViewGui("+Resize MinSize850x480", UiText("MouseMacro — менеджер действий", "MouseMacro — macro manager"))
     ; WebView2 is ONLY a renderer for the local UI, not a browser.
     ; Keep text editing and the JS<->AHK bridge operational.
     try WebGui.Control.AreBrowserAcceleratorKeysEnabled := false
@@ -60,7 +104,7 @@ WebJsonQuote(s) {
 
 PublishWebState(*) {
     global WebGui, WebLastState, Macros, SelectedId, IsRecording, IsPlaying
-    global StatusText, StepLV
+    global StatusText, StepLV, AppLanguage
     if !IsObject(WebGui)
         return
     result := '{"type":"state","selected":' SelectedId
@@ -68,6 +112,7 @@ PublishWebState(*) {
         . ',"playing":' (IsPlaying ? 'true' : 'false')
         . ',"status":' WebJsonQuote(StatusText.Text)
         . ',"version":' WebJsonQuote(AppVersion())
+        . ',"language":' WebJsonQuote(AppLanguage)
         . ',"macros":['
     for macro in Macros {
         if (A_Index > 1)
@@ -86,16 +131,16 @@ PublishWebState(*) {
             kind := StepKind(event)
             name := ""
             if (kind = "click") {
-                detail := ButtonLabel(event.button) " кнопка: X=" event.x " Y=" event.y
-                name := "Клик мышью"
+                detail := ButtonLabel(event.button) UiText(" кнопка: X=", " button: X=") event.x " Y=" event.y
+                name := UiText("Клик мышью", "Mouse click")
                 extra := '"x":' event.x ',"y":' event.y ',"button":' WebJsonQuote(event.button)
             } else if (kind = "wheel") {
-                name := "Прокрутка колеса"
-                detail := (event.button = "WheelUp" ? "Колесо вверх" : "Колесо вниз") " — X=" event.x " Y=" event.y
+                name := UiText("Прокрутка колеса", "Mouse wheel")
+                detail := (event.button = "WheelUp" ? UiText("Колесо вверх", "Scroll up") : UiText("Колесо вниз", "Scroll down")) " — X=" event.x " Y=" event.y
                 extra := '"x":' event.x ',"y":' event.y ',"button":' WebJsonQuote(event.button)
             } else {
                 SplitPath(event.image, &name)
-                detail := kind = "image_click" ? "УСТАРЕВШИЙ шаг — удали: " name : "Ждать изображение: " name " (до " event.timeout " мс)"
+                detail := kind = "image_click" ? UiText("УСТАРЕВШИЙ шаг — удали: ", "OBSOLETE step — delete: ") name : UiText("Ждать изображение: ", "Wait for image: ") name UiText(" (до ", " (up to ") event.timeout UiText(" мс)", " ms)")
                 extra := '"image":' WebJsonQuote(event.image) ',"timeout":' event.timeout
                     . ',"variation":' event.variation ',"button":' WebJsonQuote(HasProp(event, "button") ? event.button : "LButton")
             }
@@ -139,7 +184,7 @@ AppVersion() {
     try {
         version := NormalizeAppVersion(FileRead(A_ScriptDir "\VERSION.txt", "UTF-8"))
     } catch {
-        version := "неизвестна"
+        version := UiText("неизвестна", "unknown")
     }
     return version
 }
@@ -168,7 +213,7 @@ WebUpdateMessage(status, version := "", message := "") {
 CheckAppUpdates() {
     global UpdateCheckRequest, UpdateCheckStartedAt, IsRecording, IsPlaying
     if (IsRecording || IsPlaying) {
-        WebUpdateMessage("error", "", "Сначала останови запись или воспроизведение.")
+        WebUpdateMessage("error", "", UiText("Сначала останови запись или воспроизведение.", "Stop recording or playback first."))
         return
     }
     if IsObject(UpdateCheckRequest)
@@ -197,20 +242,20 @@ PollAppUpdates(*) {
     try {
         if !UpdateCheckRequest.WaitForResponse(0) {
             if (A_TickCount - UpdateCheckStartedAt > 15000)
-                throw Error("Превышено время ожидания ответа GitHub.")
+                throw Error(UiText("Превышено время ожидания ответа GitHub.", "GitHub response timed out."))
             return
         }
         if (UpdateCheckRequest.Status != 200)
-            throw Error("GitHub вернул HTTP " UpdateCheckRequest.Status)
+            throw Error(UiText("GitHub вернул HTTP ", "GitHub returned HTTP ") UpdateCheckRequest.Status)
         data := UpdateCheckRequest.ResponseText
         if !RegExMatch(data, 'i)"version"\s*:\s*"([0-9a-z.\-]+)"', &match)
-            throw Error("Некорректная версия в update.json.")
+            throw Error(UiText("Некорректная версия в update.json.", "Invalid version in update.json."))
         if !RegExMatch(data, 'i)"channel"\s*:\s*"updates"')
-            throw Error("Неверный канал обновлений.")
+            throw Error(UiText("Неверный канал обновлений.", "Invalid update channel."))
         version := match[1]
         state := AppUpdateState(version, AppVersion())
         if (state = "error")
-            throw Error("Не удалось сравнить номера версий.")
+            throw Error(UiText("Не удалось сравнить номера версий.", "Could not compare versions."))
         WebUpdateMessage(state, version)
     } catch as err {
         WebUpdateMessage("error", "", err.Message)
@@ -223,15 +268,15 @@ PollAppUpdates(*) {
 ApplyAppUpdate() {
     global IsRecording, IsPlaying, AppUpdatePending
     if (IsRecording || IsPlaying) {
-        WebUpdateMessage("error", "", "Сначала останови запись или воспроизведение.")
+        WebUpdateMessage("error", "", UiText("Сначала останови запись или воспроизведение.", "Stop recording or playback first."))
         return
     }
     if AppUpdatePending
         return
     if !FileExist(A_ScriptDir "\Update_MouseMacro.cmd")
-        return WebUpdateMessage("error", "", "Не найден Update_MouseMacro.cmd рядом с программой.")
+        return WebUpdateMessage("error", "", UiText("Не найден Update_MouseMacro.cmd рядом с программой.", "Update_MouseMacro.cmd was not found next to the application."))
     if !FileExist(A_ScriptDir "\Update_MouseMacro.ps1")
-        return WebUpdateMessage("error", "", "Не найден Update_MouseMacro.ps1 рядом с программой.")
+        return WebUpdateMessage("error", "", UiText("Не найден Update_MouseMacro.ps1 рядом с программой.", "Update_MouseMacro.ps1 was not found next to the application."))
     ; The WebView2 host-object call is synchronous. ExitApp must NOT run inside
     ; that callback; let the HTML handler return first.
     AppUpdatePending := true
@@ -251,7 +296,7 @@ LaunchAppUpdateAfterWebCallback(*) {
         Run(command, A_ScriptDir)
         ExitApp()
     } catch as err {
-        WebUpdateMessage("error", "", "Не удалось запустить обновление: " err.Message)
+        WebUpdateMessage("error", "", UiText("Не удалось запустить обновление: ", "Could not start the update: ") err.Message)
     }
 }
 

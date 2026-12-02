@@ -16,6 +16,8 @@ SendMode("Event")
 SetMouseDelay(-1)
 
 global IniPath := A_ScriptDir "\MouseMacro.ini"
+global InterfaceSettingsPath := A_ScriptDir "\MouseMacro.settings.ini"
+global AppLanguage := "ru"
 global Macros := []
 global NextId := 1
 global Draft := ""
@@ -148,6 +150,7 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
 }
 
 OnExit(ReleaseMouseGuard)
+AppLanguage := ReadInterfaceLanguage(InterfaceSettingsPath)
 LoadAll()
 BuildGui()
 SetupTray()
