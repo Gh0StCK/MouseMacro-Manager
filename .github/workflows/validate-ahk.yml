@@ -44,6 +44,30 @@ jobs:
         shell: pwsh
         run: python tests/validate_contracts.py --check-package
 
+      - name: Validate updater PowerShell syntax
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile("$env:GITHUB_WORKSPACE\Update_MouseMacro.ps1", [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Host $_.ToString() }
+            throw 'PowerShell syntax validation failed'
+          }
+
+      - name: Validate launcher without executing it
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP\ahk" -Filter AutoHotkey64.exe -Recurse | Select-Object -First 1
+          $errPath = Join-Path $env:RUNNER_TEMP 'launcher_errors.txt'
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList @('/ErrorStdOut=UTF-8', '/Validate', "`"$env:GITHUB_WORKSPACE\Start_MouseMacro.ahk`"") -PassThru -RedirectStandardError $errPath
+          if (-not $p.WaitForExit(30000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            throw 'Launcher validation timed out'
+          }
+          if (Test-Path $errPath) { Get-Content $errPath | ForEach-Object { Write-Host $_ } }
+          if ($p.ExitCode -ne 0) { throw "Launcher syntax validation failed: $($p.ExitCode)" }
+
       - name: Validate source without executing macro
         shell: pwsh
         run: |

@@ -169,8 +169,8 @@ PublishWebState(*) {
         . ',"version":' WebJsonQuote(AppVersion())
         . ',"language":' WebJsonQuote(AppLanguage)
         . ',"dataKey":' WebJsonQuote(tables.key)
-        . tables.json
-    result .= ',"rows":['
+    header := result
+    result := ',"rows":['
     row := 0
     commas := 0
     while (row := StepLV.GetNext(row)) {
@@ -178,11 +178,13 @@ PublishWebState(*) {
         commas++
     }
     result .= ']}'
-    if (result = WebLastState)
+    ; Compare the small mutable portion before concatenating cached table JSON.
+    stateKey := header result
+    if (stateKey = WebLastState)
         return
     try {
-        WebGui.PostWebMessageAsJson(result)
-        WebLastState := result
+        WebGui.PostWebMessageAsJson(header tables.json result)
+        WebLastState := stateKey
     }
 }
 
