@@ -11,7 +11,7 @@ function element(selector) {
     if (!nodes.has(selector)) nodes.set(selector, {
         textContent: '', innerHTML: '', value: '', dataset: {}, style: {},
         classList: {toggle() {}, add() {}, remove() {}, contains() {return false;}},
-        addEventListener() {}, querySelectorAll() {return [];},
+        addEventListener() {}, querySelectorAll() {return [];}, setAttribute() {},
     });
     return nodes.get(selector);
 }

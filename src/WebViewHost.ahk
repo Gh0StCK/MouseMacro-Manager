@@ -191,7 +191,7 @@ PublishWebState(*) {
 
 ; Independent small messages: progress updates do not resend table data.
 PublishWebActivity(force := false) {
-    global WebGui, IsRecording, IsPlaying, Draft, PlaybackProgress
+    global WebGui, IsRecording, IsPlaying, Draft, PlaybackProgress, RecordingTargetId
     static lastActivity := ""
     if (IsRecording && IsObject(Draft)) {
         result := '{"type":"activity","mode":"recording","name":' WebJsonQuote(Draft.name)
@@ -205,6 +205,12 @@ PublishWebActivity(force := false) {
     }
     if (!force && result = lastActivity)
         return
+    if (IsRecording && IsObject(Draft)) {
+        hint := RecordingTargetId
+            ? UiText("Добавление действий мыши: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Adding mouse actions: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel")
+            : UiText("Запись мыши: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Mouse recording: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel")
+        ToolTip(hint "`n" UiText("Записано: ", "Recorded: ") Draft.events.Length, 16, 16)
+    }
     try {
         WebGui.PostWebMessageAsJson(result)
         lastActivity := result

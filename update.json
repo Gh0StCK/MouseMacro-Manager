@@ -4,20 +4,20 @@
   "files": {
     "MouseMacro_WebView.ahk": "31c0ac7b54585efff52df4060b9ce08c531c18d12b989a50a8858a0e61959ff1",
     "Start_MouseMacro.ahk": "1de4fde032b08b9037620fe925e77c1584e27f3549e1d27b19a149d5e9d004fd",
-    "web/index.html": "0278db9ec5585707d3888cb74a30ab70149a559f55bfbf598dda80253778641c",
+    "web/index.html": "32d9c10572985d98ec9beab01eec335bd808e27b31bda3232627b30ae49a3d9a",
     "README.txt": "f14adca14debebb9e0aa02e8d8db8da05b93ef55d0e0a645b6764189f72b9876",
     "TEST_REPORT.txt": "cde7c6e7a76e3ce43a0e205f82ec98bd0b0f928fc8b37edfdbebfca05bae2101",
     "Update_MouseMacro.cmd": "9932dd426af6c13ff6c74855aef7c8dd0c1631c82af9e8817018af82b7c6cc22",
     "Update_MouseMacro.ps1": "c66f0fa88a85093c5a2e1a4d559dd113b13cba0ed6d90f4875992ad90f344cfb",
     "VERSION.txt": "6c11fc0dc8da708e8ac3748122157bbbf9aace38820c29d9e87b72bca048f752",
     "src/LegacyGui.ahk": "9d1c8dfa732c22ea374e110ac010a631c25bf0f284d4366850925c58bac464ee",
-    "src/Recording.ahk": "d92d0fed9b39379b0e598d601e2b85aa1b2d1c1c167f2d548bd5ad9ad4db4a62",
-    "src/MacroEditor.ahk": "b6444712131a9229503c93bdd3ab4087d5c9d23a9770d8c0703ddd4b3b68f4ae",
+    "src/Recording.ahk": "7677ad3fbc036aa1543227a026231024b87ccece0ced1bd1a026d1222935c50f",
+    "src/MacroEditor.ahk": "103c9d2bdf644a6fd5109d392f2011fa8017e0b76075a802cb78268a027d2b03",
     "src/Playback.ahk": "eb3a989a1e7b0ae11d05e2070345486466ed134e97797d6be9285104e51a3899",
     "src/Storage.ahk": "d5f0be264488edc06e8f943f6ed544bbaf9be47b22a7aadc3a4f7aa51fbb4700",
-    "src/WebViewHost.ahk": "9f04f4cafe18c04f33cdf58c93f3683c0b3f4b83af08615ed480a002b41ff0b6",
-    "src/WebActions.ahk": "c619d8314fd2587a556e5100fc1d62d808f6172bc3550699868422c042914600",
+    "src/WebViewHost.ahk": "474d1d42a84331fb1711df31ef2522b22bae792137ff74c38d8760b2c5ac2bde",
+    "src/WebActions.ahk": "2ff7317c8b1fd64af2fad3deeca9a7d6d9e50c97669b5504e8859ae98b375f91",
     "web/styles.css": "2b15f6d48ee2d796cb8ddf932242080b2347226e498c95182bf84f9195eb0137",
-    "web/app.js": "bbfdbef074c747543fe10c433b8e6a89ed29cf02aedc4004d7d6a5b262d907bb"
+    "web/app.js": "4a02a912ff4e0f86a445f99529d36d5973ea3da85511eaa4c672f492bc9b5a37"
   }
 }

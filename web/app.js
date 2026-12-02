@@ -201,7 +201,12 @@ const EN = {
   "Проверить наличие новой версии": "Check for a new version",
   "Версия и сведения о программе": "Version and application information",
   "Закрыть программу": "Exit application",
-  "Ошибка: ": "Error: "
+  "Ошибка: ": "Error: ",
+  "Снять выделение": "Clear selection",
+  "Выделить все шаги макроса; Esc — снять выделение": "Select all macro steps; Esc clears selection",
+  "Снять выделение со всех шагов (Esc)": "Clear all selected steps (Esc)",
+  "Ход воспроизведения": "Playback progress",
+  "Достигнут предел 1 000 макросов.": "The 1,000-macro limit has been reached."
 };
 const patternSpecials = String.fromCharCode(92)+'^$.*+?()[]{}|';
 const englishPattern = new RegExp(Object.keys(EN).sort((a,b)=>b.length-a.length).map(key=>Array.from(key,c=>patternSpecials.includes(c)?String.fromCharCode(92)+c:c).join('')).join('|'),'g');
@@ -241,8 +246,8 @@ let modalReturnFocus = null;
 let lastMacroMarkup = null;
 let lastStepMarkup = null; // Preserve row DOM between clicks so dblclick can fire.
 const host = !!(window.chrome && window.chrome.webview && window.chrome.webview.hostObjects);
-function call(cmd,...args){if(!host){toast(tr('Демонстрационный режим HTML: открой через AHK.'));return;}try{window.chrome.webview.hostObjects.sync.Action(cmd,...args.map(x=>String(x??'')));}catch(e){toast(tr('Ошибка связи с AHK: ')+e.message,'error');}}
-function toast(txt,kind='info'){
+function call(cmd,...args){if(!host){toast(tr('Демонстрационный режим HTML: открой через AHK.'),'info');return;}try{window.chrome.webview.hostObjects.sync.Action(cmd,...args.map(x=>String(x??'')));}catch(e){toast(tr('Ошибка связи с AHK: ')+e.message,'error');}}
+function toast(txt,kind='warning'){
  const t=$('#toast');
  t.textContent=txt;
  t.dataset.kind=['info','success','warning','error'].includes(kind)?kind:'info';
@@ -279,7 +284,7 @@ const actionHints={
  deleteMacro:'Удалить макрос целиком',addClicks:'Добавить записанные клики после выделенного шага или в конец',
  wait_image:'Добавить ожидание изображения после выделенного шага или в конец',
  duplicateStep:'Дублировать выбранные шаги (Ctrl+D)',delay:'Изменить паузу перед выделенными шагами',
- selectAll:'Выделить все шаги макроса',editStep:'Редактировать один выбранный шаг',deleteStep:'Удалить выделенные шаги',
+ selectAll:'Выделить все шаги макроса; Esc — снять выделение',editStep:'Редактировать один выбранный шаг',deleteStep:'Удалить выделенные шаги',
  undoStep:'Отменить последнее изменение шагов (Ctrl+Z)',moveUp:'Переместить выбранный шаг вверх',
  moveDown:'Переместить выбранный шаг вниз',help:'Справка по управлению',about:'Версия и сведения о программе',
  checkUpdate:'Проверить наличие новой версии',exit:'Закрыть программу'
@@ -290,7 +295,8 @@ function unavailableReason(action,macro=selectedMacro()){
  if(action==='stop')return S.playing?'':'Нет активного воспроизведения.';
  if(['help','about','exit'].includes(action))return '';
  if(busy)return 'Сначала заверши запись или воспроизведение.';
- if(['new','checkUpdate'].includes(action))return '';
+ if(action==='new'||action==='copy'){if(S.macros.length>=1000)return 'Достигнут предел 1 000 макросов.';if(action==='new')return '';}
+ if(action==='checkUpdate')return '';
  if(action==='undoStep')return S.canUndo?'':'Нет изменений для отмены.';
  if(!macro)return 'Выбери макрос.';
  if(action==='selectAll'&&!count)return 'Нет шагов для выделения.';
@@ -322,6 +328,7 @@ function refreshActivity(){
   bar.max=Math.max(1,d.steps*d.repeats);
   bar.value=Math.max(0,(d.repeat-1)*d.steps+d.step-1);
   bar.title=$('#activity-detail').textContent;
+  bar.setAttribute('aria-label',tr('Ход воспроизведения'));
  }
 }
 function render(){
@@ -359,7 +366,9 @@ function render(){
  document.querySelectorAll('[data-action]').forEach(b=>{
   const cmd=b.dataset.action,reason=unavailableReason(cmd,macro);
   b.disabled=!!reason;
-  b.title=tr(reason||actionHints[cmd]||'');
+  const allSelected=cmd==='selectAll'&&S.steps.length>0&&selection.length===S.steps.length;
+  if(cmd==='selectAll')b.textContent=tr(allSelected?'Снять выделение':'Выделить все');
+  b.title=tr(reason||(allSelected?'Снять выделение со всех шагов (Esc)':actionHints[cmd])||'');
  });
  $('#side-status').textContent='v'+(S.version||'—')+' • '+(S.playing?tr('F9 — остановить воспроизведение'):S.recording?tr('Ctrl+Alt+R — сохранить • Ctrl+Alt+Esc — отменить'):tr('Ctrl+Alt+R — запись • F9 — стоп'));
  refreshActivity();
@@ -369,7 +378,17 @@ function openModal(title,html,onOK,opt={}){if(!$('#overlay').classList.contains(
 function closeModal(){const wasOpen=$('#overlay').classList.contains('visible');if(keyCaptureListener){window.removeEventListener('keydown',keyCaptureListener,true);keyCaptureListener=null;}if(keyMouseCaptureListener){window.removeEventListener('mousedown',keyMouseCaptureListener,true);keyMouseCaptureListener=null;}if(keyMouseReleaseListener){window.removeEventListener('mouseup',keyMouseReleaseListener,true);window.removeEventListener('auxclick',keyMouseReleaseListener,true);keyMouseReleaseListener=null;}if(keyWheelCaptureListener){window.removeEventListener('wheel',keyWheelCaptureListener,true);keyWheelCaptureListener=null;}if(keyPickerActive){keyPickerActive=false;call('picker','off');}window.__applyCapturedMouseKey=null;modalAction=null;$('#overlay').classList.remove('visible');if(wasOpen&&modalReturnFocus?.isConnected&&!modalReturnFocus.disabled)modalReturnFocus.focus();modalReturnFocus=null}
 $('#close-modal').onclick=closeModal;$('#modal-cancel').onclick=closeModal;$('#modal-ok').onclick=()=>{if(modalAction)modalAction()};
 $('#overlay').addEventListener('click',e=>{if(e.target===$('#overlay'))closeModal()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){closeMenus();closeModal()}else if(!$('#overlay').classList.contains('visible')&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&(e.key==='Enter'||e.key===' ')){const row=e.target.closest('tr[data-row],tr[data-id]');if(row){e.preventDefault();row.click()}}});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
+  const wasOpen=$('#overlay').classList.contains('visible')||!!$('.menu-wrap.open');
+  closeMenus();closeModal();
+  if(!wasOpen&&selection.length&&!e.target.closest('input,textarea,select,[contenteditable]')){
+   selection=[];anchor=0;call('selectSteps','');render();
+  }
+ }else if(!$('#overlay').classList.contains('visible')&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&(e.key==='Enter'||e.key===' ')){
+  const row=e.target.closest('tr[data-row],tr[data-id]');if(row){e.preventDefault();row.click()}
+ }
+});
 // Keyboard shortcuts affect steps only outside modal/input fields.
 document.addEventListener('keydown',e=>{
  if(!e.ctrlKey||e.shiftKey||e.altKey||e.metaKey||!['d','z'].includes(e.key.toLowerCase()))return;
@@ -511,7 +530,7 @@ function action(action){closeMenus();const busy=S.recording||S.playing;const m=s
  if(action==='addClicks')return call('recordExtra');if(action==='wait_image'){if(selection.length>1)return toast(tr('Для вставки выбери один шаг или сними выделение.'));return imageModal(action)}
  if(action==='editStep'){if(selection.length!==1)return toast(tr('Выбери один шаг.'));const st=S.steps.find(s=>s.n===selection[0]);if(!st)return toast(tr('Шаг не найден.'));if(st.type==='click'||st.type==='wheel')return clickModal(st);if(st.type==='wait_image')return imageModal('wait_image',st);return toast(tr('Клик по изображению удалён. Удали этот устаревший шаг или запиши обычный клик.'));}
  if(action==='duplicateStep'){if(!selection.length)return toast(tr('Сначала выдели один или несколько шагов'));return call('duplicateStep');}
- if(action==='delay')return delayModal();if(action==='selectAll'){selection=S.steps.map(s=>s.n);call('selectSteps',selection.join(','));return render()}
+ if(action==='delay')return delayModal();if(action==='selectAll'){selection=selection.length===S.steps.length?[]:S.steps.map(s=>s.n);anchor=selection.length?selection[0]:0;call('selectSteps',selection.join(','));return render()}
  if(action==='moveUp'||action==='moveDown'){if(selection.length!==1)return toast(tr('Для перемещения выбери один шаг'));return call(action)}
  if(action==='deleteStep'){if(!selection.length)return toast(tr('Сначала выдели шаги для удаления'));if(selection.length===S.steps.length)return toast(tr('Нельзя удалить все шаги: удали макрос целиком'));if(selection.length>1)return modalConfirm(tr('Удалить выбранные шаги?'),tr('Будут удалены ')+selection.length+tr(' шагов. Паузы удалённых шагов перейдут к следующим оставшимся шагам.'),()=>call('deleteStep'));return call('deleteStep')}
 }
@@ -524,7 +543,7 @@ languageSelect.addEventListener('change',()=>{
  if(host){languageSelect.value=interfaceLanguage;call('setLanguage',next);}
  else{applyInterfaceLanguage(next);render();}
 });
-if(host){window.chrome.webview.addEventListener('message',e=>{const d=e.data;if(!d)return;if(d.type==='state'){const old=S.selected;S=d;applyInterfaceLanguage(S.language);if(old!==S.selected||JSON.stringify(selection)!==JSON.stringify(S.rows)){selection=S.rows.slice();anchor=selection.length?selection[selection.length-1]:0}render()}else if(d.type==='activity'){activityState=d;refreshActivity()}else if(d.type==='toast')toast(d.text,d.kind);else if(d.type==='updateCheck'){if(d.status==='available')openModal(tr('Доступно обновление'),loc`<p>Текущая версия: <strong>${esc(d.installed)}</strong></p><p>Новая версия: <strong>${esc(d.version)}</strong></p><p>После подтверждения программа закроется, обновлятор заменит программные файлы и запустит её снова. Пользовательские макросы и изображения сохранятся.</p>`,()=>{call('applyUpdate');closeModal()},{okText:tr('Установить обновление')});else if(d.status==='latest')openModal(tr('Обновлений нет'),loc`<p>Установлена актуальная версия <strong>${esc(d.installed)}</strong>.</p>`,null,{noOK:true});else openModal(tr('Не удалось проверить обновления'),loc`<p>${esc(d.message||tr('Проверь подключение к интернету и попробуй ещё раз.'))}</p>`,null,{noOK:true});}else if(d.type==='closeModal')closeModal();else if(d.type==='openHotkeyPicker'){
+if(host){window.chrome.webview.addEventListener('message',e=>{const d=e.data;if(!d)return;if(d.type==='state'){const old=S.selected;S=d;applyInterfaceLanguage(S.language);if(old!==S.selected||JSON.stringify(selection)!==JSON.stringify(S.rows)){selection=S.rows.slice();anchor=selection.length?selection[selection.length-1]:0}render()}else if(d.type==='activity'){activityState=d;refreshActivity()}else if(d.type==='toast')toast(d.text,d.kind||'info');else if(d.type==='updateCheck'){if(d.status==='available')openModal(tr('Доступно обновление'),loc`<p>Текущая версия: <strong>${esc(d.installed)}</strong></p><p>Новая версия: <strong>${esc(d.version)}</strong></p><p>После подтверждения программа закроется, обновлятор заменит программные файлы и запустит её снова. Пользовательские макросы и изображения сохранятся.</p>`,()=>{call('applyUpdate');closeModal()},{okText:tr('Установить обновление')});else if(d.status==='latest')openModal(tr('Обновлений нет'),loc`<p>Установлена актуальная версия <strong>${esc(d.installed)}</strong>.</p>`,null,{noOK:true});else openModal(tr('Не удалось проверить обновления'),loc`<p>${esc(d.message||tr('Проверь подключение к интернету и попробуй ещё раз.'))}</p>`,null,{noOK:true});}else if(d.type==='closeModal')closeModal();else if(d.type==='openHotkeyPicker'){
  const mode=String(d.mode||'');
  if(!['new','copy','rekey'].includes(mode))return;
  if(S.recording||S.playing||keyPickerActive||$('#overlay').classList.contains('visible')){
