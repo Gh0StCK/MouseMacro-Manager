@@ -1,5 +1,5 @@
 PlayById(id, *) {
-    global IsRecording, IsPlaying, StopRequested, PickerOpen, StatusText, CursorRestoreDelayMs
+    global IsRecording, IsPlaying, StopRequested, PickerOpen, StatusText, CursorRestoreDelayMs, PlaybackProgress
     if (IsRecording || IsPlaying || PickerOpen)
         return
     macro := FindById(id)
@@ -38,6 +38,8 @@ PlayById(id, *) {
 
     repeatCount := HasProp(macro, "repeat") ? macro.repeat : 1
     StatusText := UiText("Выполняется: ", "Playing: ") macro.name UiText(" — повторов: ", " — repeats: ") repeatCount UiText("; F9 для остановки.", "; F9 to stop.")
+    ; Telemetry is sampled by the existing UI timer.
+    PlaybackProgress := {name: macro.name, step: 1, steps: macro.events.Length, repeat: 1, repeats: repeatCount}
     wasStopped := false
     errorText := ""
     stopReason := ""
@@ -48,8 +50,10 @@ PlayById(id, *) {
         ; macro events and keyboard shortcuts (including emergency F9).
         StartMouseGuard()
         Loop repeatCount {
+            PlaybackProgress.repeat := A_Index
             targetTick := A_TickCount
-            for event in macro.events {
+            for index, event in macro.events {
+                PlaybackProgress.step := index
                 targetTick += event.delay
                 while (!StopRequested && A_TickCount < targetTick)
                     Sleep(Min(10, targetTick - A_TickCount))
@@ -109,6 +113,7 @@ PlayById(id, *) {
         ReleaseMouseGuard()
         wasStopped := wasStopped || StopRequested
         IsPlaying := false
+        PlaybackProgress := ""
         StopRequested := false
 
         if (errorText != "")

@@ -11,7 +11,7 @@ function element(selector) {
     if (!nodes.has(selector)) nodes.set(selector, {
         textContent: '', innerHTML: '', value: '', dataset: {}, style: {},
         classList: {toggle() {}, add() {}, remove() {}, contains() {return false;}},
-        addEventListener() {}, querySelectorAll() {return [];},
+        addEventListener() {}, querySelectorAll() {return [];}, setAttribute() {},
     });
     return nodes.get(selector);
 }
@@ -46,4 +46,24 @@ assert.equal(element('#step-title').textContent, 'Шаги макроса: Ма�
 assert.equal(staticNode.nodeValue, 'Справка');
 assert.match(element('#step-list').innerHTML, /50 мс/);
 assert.equal(document.documentElement.lang, 'ru');
-console.log('RU/EN renderer and table caching passed.');
+// Nominal duration excludes variable image wait and includes the click hold.
+assert.equal(run("estimateTiming([{type:'click',delay:10},{type:'click',delay:20}],2).ms"),270);
+assert.equal(run("estimateTiming([{type:'wait_image',delay:100}],1).wait"),true);
+assert.equal(run("estimateTiming([{type:'image_click',delay:1}],1).obsolete"),true);
+assert.equal(run("unavailableReason('moveUp')"),'Шаг уже первый.');
+assert.equal(run("unavailableReason('deleteStep')"),'Нельзя удалить все шаги: удали макрос целиком');
+assert.equal(run("unavailableReason('undoStep')"),'Нет изменений для отмены.');
+run("S.canUndo=true; S.playing=true; activityState={mode:'playing',name:'Макрос',step:2,steps:4,repeat:2,repeats:3};render();");
+assert.equal(element('#activity').hidden,false);
+assert.equal(element('#activity-progress').max,12);
+assert.equal(element('#activity-progress').value,5);
+assert.match(element('#activity-detail').textContent,/2\/4/);
+assert.equal(run("unavailableReason('new')"),'Сначала заверши запись или воспроизведение.');
+run("S.playing=false; S.recording=true; activityState={mode:'recording',name:'Макрос',count:12}; applyInterfaceLanguage('en');render();");
+assert.equal(element('#activity-detail').textContent,'Recorded: 12');
+assert.equal(element('#activity-progress').hidden,true);
+run("S.recording=false;render();toast('test','warning');");
+assert.equal(element('#activity').hidden,true);
+assert.equal(element('#toast').dataset.kind,'warning');
+assert.match(element('#step-counter').textContent,/Selected: 1/);
+console.log('RU/EN renderer, timing, controls, telemetry and table caching passed.');

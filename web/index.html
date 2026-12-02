@@ -14,36 +14,41 @@
  <select id="interface-language" aria-label="Язык интерфейса" title="Язык интерфейса"><option value="ru">Русский</option><option value="en">English</option></select>
 </div>
 <div class="toolbar">
- <div class="record-controls"><button class="btn-record" id="record" data-action="new"><span class="dot">●</span> Записать</button><button class="record-cancel" id="record-cancel" data-action="cancelRecord" hidden>✕ Отмена</button></div>
+ <div class="record-controls"><button class="btn-record" id="record" data-action="new"><span class="dot">●</span> Записать</button><button class="record-cancel" id="record-cancel" data-action="cancelRecord" hidden>Отмена</button></div>
  <button id="play" data-action="play"><span class="play-icon">▶</span> Воспроизвести</button>
  <span class="sep"></span>
- <button id="rename" data-action="rename">✎ Переименовать</button>
- <button id="rekey" data-action="rekey">⌨ Сменить клавишу</button>
+ <button id="rename" data-action="rename">Переименовать</button>
+ <button id="rekey" data-action="rekey">Сменить клавишу</button>
  <div class="field push"><label for="repeat">Повторы:</label><input id="repeat" type="number" min="1" max="1000" value="1"></div>
 </div>
 <div class="workspace">
  <aside class="leftpanel">
   <div class="heading"><span>Макросы (<span id="macro-count">0</span>)</span></div>
-  <div class="tablebox"><table><colgroup><col style="width:56%"><col style="width:24%"><col style="width:20%"></colgroup><thead><tr><th>Название</th><th>Клавиша</th><th>Шагов</th></tr></thead><tbody id="macro-list"><tr class="placeholder"><td colspan="3">Макросов пока нет</td></tr></tbody></table></div>
-  <div class="actions"><button data-action="new">＋ Добавить</button><button id="copy" data-action="copy">▣ Копировать</button><button id="delete" class="danger" data-action="deleteMacro">✕ Удалить</button></div>
+  <div class="tablebox"><table><colgroup><col style="width:44%"><col style="width:34%"><col style="width:22%"></colgroup><thead><tr><th>Название</th><th>Клавиша</th><th>Шагов</th></tr></thead><tbody id="macro-list"><tr class="placeholder"><td colspan="3">Макросов пока нет</td></tr></tbody></table></div>
+  <div class="actions"><button data-action="new">Добавить</button><button id="copy" data-action="copy">Копировать</button><button id="delete" class="danger" data-action="deleteMacro">Удалить</button></div>
  </aside>
  <main class="rightpanel">
-  <div class="heading"><span id="step-title">Шаги макроса: —</span><div class="step-heading-tools"><span class="sub" id="step-counter"></span><button class="small" data-action="selectAll">Выделить все</button></div></div>
-  <div class="tablebox"><table><colgroup><col style="width:7%"><col style="width:70%"><col style="width:23%"></colgroup><thead><tr><th>№</th><th>Действие</th><th>Пауза перед</th></tr></thead><tbody id="step-list"><tr class="placeholder"><td colspan="3">Выберите макрос слева</td></tr></tbody></table></div>
+  <div class="heading"><span id="step-title">Шаги макроса: —</span><div class="step-heading-tools"><button class="small" data-action="selectAll">Выделить все</button></div></div>
+  <div class="step-meta"><span id="step-counter"></span><span id="duration"></span></div>
+  <div class="tablebox"><table><colgroup><col style="width:60px"><col><col style="width:112px"></colgroup><thead><tr><th>№</th><th>Действие</th><th>Пауза перед</th></tr></thead><tbody id="step-list"><tr class="placeholder"><td colspan="3">Выберите макрос слева</td></tr></tbody></table></div>
   <div class="step-action-grid">
-    <button data-action="addClicks">⌖ Добавить клики</button>
-    <button data-action="duplicateStep" title="Дублировать выбранные шаги (Ctrl+D)">▣ Дублировать</button>
-    <button data-action="wait_image">◷ Ждать изображение</button>
-    <div class="step-move-pair"><button data-action="moveUp" title="Поднять шаг">▲ Вверх</button><button data-action="moveDown" title="Опустить шаг">▼ Вниз</button></div>
-    <button data-action="delay">◷ Изменить паузы</button>
-    <button data-action="editStep">⚙ Редактировать шаг</button>
-    <button class="danger" data-action="deleteStep">✕ Удалить шаг</button>
-    <button data-action="undoStep" title="Отменить последнее изменение шагов (Ctrl+Z)">↶ Отменить</button>
+    <button data-action="addClicks">Добавить клики</button>
+    <button data-action="duplicateStep" title="Дублировать выбранные шаги (Ctrl+D)">Дублировать</button>
+    <button data-action="wait_image">Ждать изображение</button>
+    <div class="step-move-pair"><button data-action="moveUp" title="Поднять шаг">Вверх</button><button data-action="moveDown" title="Опустить шаг">Вниз</button></div>
+    <button data-action="delay">Изменить паузы</button>
+    <button data-action="editStep">Редактировать шаг</button>
+    <button class="danger" data-action="deleteStep">Удалить шаг</button>
+    <button data-action="undoStep" title="Отменить последнее изменение шагов (Ctrl+Z)">Отменить</button>
   </div>
  </main>
 </div>
-<div class="footer"><div class="foottext"><span class="state-lamp" id="lamp"></span><span id="status">Готово — F9 для аварийной остановки</span></div><span class="foottext" id="side-status">v22.11-UIKEY • Ctrl+Alt+R — запись • F9 — стоп</span></div>
-<div class="overlay" id="overlay"><div class="modal" id="modal"><div class="modal-title"><span id="modal-title"></span><button class="close" id="close-modal" title="Закрыть">×</button></div><div class="modal-content" id="modal-content"></div><div class="modal-actions" id="modal-actions"><button id="modal-ok" class="default">Сохранить</button><button id="modal-cancel">Отмена</button></div></div></div>
-<div class="toast" id="toast"></div>
+<div id="activity" class="activity" hidden>
+ <div class="activity-line"><span id="activity-label"></span><span id="activity-detail"></span></div>
+ <progress id="activity-progress" aria-label="Ход воспроизведения" max="1" value="0" hidden></progress>
+</div>
+<div class="footer"><div class="foottext status-group"><span class="state-lamp" id="lamp" aria-hidden="true"></span><span id="status" role="status">Готово — F9 для аварийной остановки</span></div><span class="foottext" id="side-status">Ctrl+Alt+R — запись • F9 — стоп</span></div>
+<div class="overlay" id="overlay"><div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1"><div class="modal-title"><span id="modal-title"></span><button class="close" id="close-modal" title="Закрыть">×</button></div><div class="modal-content" id="modal-content"></div><div class="modal-actions" id="modal-actions"><button id="modal-ok" class="default">Сохранить</button><button id="modal-cancel">Отмена</button></div></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="app.js"></script>
 </body></html>

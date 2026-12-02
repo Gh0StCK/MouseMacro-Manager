@@ -153,13 +153,22 @@ WebDataSnapshot() {
 
 PublishWebState(*) {
     global WebGui, WebLastState, Macros, SelectedId, IsRecording, IsPlaying
-    global StatusText, AppLanguage
+    global StatusText, AppLanguage, StepUndoHistory
     if !IsObject(WebGui)
         return
+    forceActivity := WebLastState = ""
+    canUndo := false
+    for change in StepUndoHistory {
+        if IsObject(FindById(change.id)) {
+            canUndo := true
+            break
+        }
+    }
     tables := WebDataSnapshot()
     result := '{"type":"state","selected":' SelectedId
         . ',"recording":' (IsRecording ? 'true' : 'false')
         . ',"playing":' (IsPlaying ? 'true' : 'false')
+        . ',"canUndo":' (canUndo ? 'true' : 'false')
         . ',"status":' WebJsonQuote(StatusText)
         . ',"version":' WebJsonQuote(AppVersion())
         . ',"language":' WebJsonQuote(AppLanguage)
@@ -171,18 +180,47 @@ PublishWebState(*) {
     result .= ']}'
     ; Compare the small mutable portion before concatenating cached table JSON.
     stateKey := header result
-    if (stateKey = WebLastState)
+    if (stateKey != WebLastState) {
+        try {
+            WebGui.PostWebMessageAsJson(header tables.json result)
+            WebLastState := stateKey
+        }
+    }
+    PublishWebActivity(forceActivity)
+}
+
+; Independent small messages: progress updates do not resend table data.
+PublishWebActivity(force := false) {
+    global WebGui, IsRecording, IsPlaying, Draft, PlaybackProgress, RecordingTargetId
+    static lastActivity := ""
+    if (IsRecording && IsObject(Draft)) {
+        result := '{"type":"activity","mode":"recording","name":' WebJsonQuote(Draft.name)
+            . ',"count":' Draft.events.Length '}'
+    } else if (IsPlaying && IsObject(PlaybackProgress)) {
+        p := PlaybackProgress
+        result := '{"type":"activity","mode":"playing","name":' WebJsonQuote(p.name)
+            . ',"step":' p.step ',"steps":' p.steps ',"repeat":' p.repeat ',"repeats":' p.repeats '}'
+    } else {
+        result := '{"type":"activity","mode":"idle"}'
+    }
+    if (!force && result = lastActivity)
         return
+    if (IsRecording && IsObject(Draft)) {
+        hint := RecordingTargetId
+            ? UiText("Добавление действий мыши: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Adding mouse actions: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel")
+            : UiText("Запись мыши: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Mouse recording: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel")
+        ToolTip(hint "`n" UiText("Записано: ", "Recorded: ") Draft.events.Length, 16, 16)
+    }
     try {
-        WebGui.PostWebMessageAsJson(header tables.json result)
-        WebLastState := stateKey
+        WebGui.PostWebMessageAsJson(result)
+        lastActivity := result
     }
 }
 
-WebReport(message) {
+WebReport(message, kind := "info") {
     global WebGui, StatusText
     StatusText := message
-    try WebGui.PostWebMessageAsJson('{"type":"toast","text":' WebJsonQuote(message) '}')
+    try WebGui.PostWebMessageAsJson('{"type":"toast","text":' WebJsonQuote(message) ',"kind":' WebJsonQuote(kind) '}')
 }
 
 NormalizeAppVersion(version) {
