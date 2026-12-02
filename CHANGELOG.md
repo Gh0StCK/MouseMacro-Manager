@@ -2,6 +2,13 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.15 — 2026-12-02
+
+- Add a Russian/English language selector and persist the choice across restarts.
+- Localize interface labels, dialogs, step descriptions, status messages and native notifications.
+- Keep existing macro names, data, hotkeys and event format unchanged.
+- Add automated language round-trip and user-data preservation tests.
+
 ## 0.1.0-preview.14 — 2026-11-30
 
 - Split AutoHotkey implementation into responsibility-based modules.
