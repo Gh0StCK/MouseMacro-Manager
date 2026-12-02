@@ -57,3 +57,5 @@ body{display:flex;flex-direction:column}
 .image-check span{font-size:11px;color:var(--muted);flex:1;min-width:125px}
 button:focus-visible,[tabindex]:focus-visible{outline:2px solid #0067c0;outline-offset:1px}
 @media(max-width:1040px){.toolbar{gap:6px;padding:8px 12px}.toolbar button{padding:6px 8px}.leftpanel{min-width:260px;width:34%}.rightpanel{min-width:380px}.step-action-grid{gap:6px}}
+
+#interface-language{margin-left:auto;min-height:25px;height:25px;padding:2px 6px;font-size:12px;min-width:88px}#interface-language:disabled{opacity:.6;cursor:default}
