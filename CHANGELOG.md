@@ -2,6 +2,13 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.16 — 2026-12-02
+
+- Fix untranslated macro-step heading and localize launcher/updater messages.
+- Cache native table snapshots until model data, selection or language changes.
+- Avoid rebuilding table markup on selection-only updates and use set-based selection lookup.
+- Add renderer and cache regression checks without new dependencies.
+
 ## 0.1.0-preview.15 — 2026-12-02
 
 - Add a Russian/English language selector and persist the choice across restarts.

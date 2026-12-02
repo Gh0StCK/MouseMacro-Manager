@@ -73,6 +73,7 @@ global UpdatingRepeat := false
 global PendingCopyId := 0
 global WebGui := ""
 global WebLastState := ""
+global WebDataRevision := 0
 global StepUndoHistory := []
 global UpdateCheckRequest := ""
 global UpdateCheckStartedAt := 0
@@ -159,6 +160,27 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
         AppLanguage := "ru"
         try FileDelete(languageTestPath)
     }
+
+    ; Cached table data must be refreshed after a model edit or language change.
+    Macros := [{id: 42, name: "Макрос", key: "F8", repeat: 1, events: [{delay: 10, button: "LButton", x: 1, y: 2}]}]
+    SelectedId := 42
+    firstSnapshot := WebDataSnapshot()
+    if (firstSnapshot.key != WebDataSnapshot().key || firstSnapshot.json != WebDataSnapshot().json)
+        throw Error("Unchanged table snapshot was not reused.")
+    Macros[1].events[1].delay := 25
+    InvalidateWebData()
+    secondSnapshot := WebDataSnapshot()
+    if (firstSnapshot.key = secondSnapshot.key || firstSnapshot.json = secondSnapshot.json)
+        throw Error("Edited table snapshot was not refreshed.")
+    AppLanguage := "en"
+    englishSnapshot := WebDataSnapshot()
+    if (englishSnapshot.key = secondSnapshot.key || !InStr(englishSnapshot.json, "Left button"))
+        throw Error("Language switch did not invalidate table snapshot.")
+    AppLanguage := "ru"
+    SelectedId := 0
+    if (WebDataSnapshot().key = firstSnapshot.key || InStr(WebDataSnapshot().json, '"n":1'))
+        throw Error("Changing macro selection did not refresh table snapshot.")
+    Macros := []
 
     ; F9 must cancel a macro scheduled to start after a mouse-button release.
     PendingPlaybackId := 42
