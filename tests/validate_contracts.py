@@ -83,6 +83,16 @@ if (loc`<p>Шагов: ${userValue} мс</p>` !== '<p>Шагов: Макрос /
                             cwd=root, text=True, encoding="utf-8", capture_output=True, timeout=20)
     check(result.returncode == 0, "RU/EN runtime tests: " + result.stderr.strip())
 
+# Run the actual render and language-switch functions against a minimal DOM harness.
+if node:
+    result = subprocess.run([node, "tests/test_interface.js"], cwd=root,
+                            text=True, encoding="utf-8", capture_output=True, timeout=20)
+    check(result.returncode == 0, "UI render regression tests: " + result.stderr.strip())
+check('WebDataSnapshot()' in ahk and 'InvalidateWebData()' in ahk,
+      "Native table snapshot cache missing")
+check("MouseMacro.settings.ini" in ps1 and "Select-UiText" in ps1,
+      "Updater language preference not connected")
+
 # Every HTML-to-AHK bridge call must be handled by the command dispatcher.
 calls = set(re.findall(r"\bcall\(\s*['\"]([A-Za-z]\w*)['\"]", js))
 start = ahk.find("WebAction(view, command")

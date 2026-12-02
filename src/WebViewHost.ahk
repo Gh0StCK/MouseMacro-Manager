@@ -102,18 +102,19 @@ WebJsonQuote(s) {
     return '"' clean '"'
 }
 
-PublishWebState(*) {
-    global WebGui, WebLastState, Macros, SelectedId, IsRecording, IsPlaying
-    global StatusText, StepLV, AppLanguage
-    if !IsObject(WebGui)
-        return
-    result := '{"type":"state","selected":' SelectedId
-        . ',"recording":' (IsRecording ? 'true' : 'false')
-        . ',"playing":' (IsPlaying ? 'true' : 'false')
-        . ',"status":' WebJsonQuote(StatusText.Text)
-        . ',"version":' WebJsonQuote(AppVersion())
-        . ',"language":' WebJsonQuote(AppLanguage)
-        . ',"macros":['
+; Invalidate cached table data whenever the persisted model or selected list changes.
+InvalidateWebData() {
+    global WebDataRevision
+    WebDataRevision += 1
+}
+
+WebDataSnapshot() {
+    global Macros, SelectedId, AppLanguage, WebDataRevision
+    static cachedKey := "", cachedData := ""
+    key := WebDataRevision "|" SelectedId "|" AppLanguage
+    if (key = cachedKey)
+        return {key: key, json: cachedData}
+    result := ',"macros":['
     for macro in Macros {
         if (A_Index > 1)
             result .= ","
@@ -149,7 +150,27 @@ PublishWebState(*) {
                 . ',"delay":' event.delay ',' extra '}'
         }
     }
-    result .= '],"rows":['
+    result .= "]"
+    cachedData := result
+    cachedKey := key
+    return {key: key, json: result}
+}
+
+PublishWebState(*) {
+    global WebGui, WebLastState, Macros, SelectedId, IsRecording, IsPlaying
+    global StatusText, StepLV, AppLanguage
+    if !IsObject(WebGui)
+        return
+    tables := WebDataSnapshot()
+    result := '{"type":"state","selected":' SelectedId
+        . ',"recording":' (IsRecording ? 'true' : 'false')
+        . ',"playing":' (IsPlaying ? 'true' : 'false')
+        . ',"status":' WebJsonQuote(StatusText.Text)
+        . ',"version":' WebJsonQuote(AppVersion())
+        . ',"language":' WebJsonQuote(AppLanguage)
+        . ',"dataKey":' WebJsonQuote(tables.key)
+    header := result
+    result := ',"rows":['
     row := 0
     commas := 0
     while (row := StepLV.GetNext(row)) {
@@ -157,11 +178,13 @@ PublishWebState(*) {
         commas++
     }
     result .= ']}'
-    if (result = WebLastState)
+    ; Compare the small mutable portion before concatenating cached table JSON.
+    stateKey := header result
+    if (stateKey = WebLastState)
         return
     try {
-        WebGui.PostWebMessageAsJson(result)
-        WebLastState := result
+        WebGui.PostWebMessageAsJson(header tables.json result)
+        WebLastState := stateKey
     }
 }
 

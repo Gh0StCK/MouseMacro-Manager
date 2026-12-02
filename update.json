@@ -1,23 +1,23 @@
 {
-  "version": "0.1.0-preview.15",
+  "version": "0.1.0-preview.16",
   "channel": "updates",
   "files": {
-    "MouseMacro_WebView.ahk": "0c2af03c97bdb4c335664850537d7d0dc870c788881ab0fad5a614330531e4ac",
-    "Start_MouseMacro.ahk": "c960bcfbdbaf506616ddceca3464351d565b4f1db49161aad8705ea23756ca09",
+    "MouseMacro_WebView.ahk": "5fe1453fec33d20fd1edc8b45d8f909e241e6b5a5aaed4159879a0346da2d6e1",
+    "Start_MouseMacro.ahk": "1de4fde032b08b9037620fe925e77c1584e27f3549e1d27b19a149d5e9d004fd",
     "web/index.html": "03248f78ec425981054ec6fa57292e868e76aff9497990d46171c7daa229e5f8",
-    "README.txt": "f9b62a6fff9b6a81425bf98afae9ad5706024b15f9a751dcb49fbc97c9372c9e",
+    "README.txt": "ec0abe65fbaa412da76108fa175ca0298d16679ef36abb5a9c6a688926068711",
     "TEST_REPORT.txt": "cde7c6e7a76e3ce43a0e205f82ec98bd0b0f928fc8b37edfdbebfca05bae2101",
-    "Update_MouseMacro.cmd": "830e272a6a66f9628c6e05a4d13741ee9a24a569f16065f70771c1de59d4b929",
-    "Update_MouseMacro.ps1": "e01adb950a43ca0d6c459964dcbf45a6d66f598e7341ca4364fd771ac85be140",
-    "VERSION.txt": "271c482b2fb62beb1c5087782a5387771631e24c61653cad2005ef468a9e8ef8",
+    "Update_MouseMacro.cmd": "9932dd426af6c13ff6c74855aef7c8dd0c1631c82af9e8817018af82b7c6cc22",
+    "Update_MouseMacro.ps1": "c66f0fa88a85093c5a2e1a4d559dd113b13cba0ed6d90f4875992ad90f344cfb",
+    "VERSION.txt": "e808f690aaae9076da09ecf7f9d75c47b8cf418657c1bef3893899ef140cc1a4",
     "src/LegacyGui.ahk": "c37e5228e90bd3c3f04d1539b3a4e3f397cb07f7ee40923ea3bc8939230d231d",
     "src/Recording.ahk": "e20c915b5ccbd0114ac50f2efce52826baf9190c074343a8623a4ed2e06ad0ab",
-    "src/MacroEditor.ahk": "7ca4db6a799dae58d238d4dedda891d0eae7c408c0459c89d5528b5c8da89176",
+    "src/MacroEditor.ahk": "40f478de58cce7ff4150bc8005f091bb6b5754596b00f966c3bcb17ae6a7c9dd",
     "src/Playback.ahk": "82361e1d00ef2199d819ef1f53b0361a523166cafacc995d7806667cef55cf33",
-    "src/Storage.ahk": "e680785f42944eb6539d4ab92f2e78f9702e0679a29aa3d1476685c2bdadd2c4",
-    "src/WebViewHost.ahk": "a677163e2354c812b1231a4c85466532df8b10fc90ef1e6328b879ff71d59305",
+    "src/Storage.ahk": "d5f0be264488edc06e8f943f6ed544bbaf9be47b22a7aadc3a4f7aa51fbb4700",
+    "src/WebViewHost.ahk": "6b64e3e155bb567a08cae6b736c64051272c9b02346d7dde0a402a9b910f68a0",
     "src/WebActions.ahk": "37a86d7d38fb35ca83dbcfcddff60dcd25ffe0e1a40f702b8284913540d1604a",
     "web/styles.css": "9596461d5f0dea25c30306177b9b48fd506cf2ca5bd390dc628f240542ffee9d",
-    "web/app.js": "8c1e4f09c473792c89a1b824d7a0afe04d419a93ae1ca201e50b477d94b2d296"
+    "web/app.js": "777558b597a66105daa540a664f63674e272d6847ea75b2fcf74beacd9e60373"
   }
 }
