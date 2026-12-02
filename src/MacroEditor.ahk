@@ -160,14 +160,14 @@ UndoStepChange(*) {
         if !TrySaveAll() {
             macro.events := current
             RefreshSteps()
-            WebReport(UiText("Не удалось отменить действие: сохранение INI завершилось ошибкой.", "Could not undo the action: INI save failed."))
+            WebReport(UiText("Не удалось отменить действие: сохранение INI завершилось ошибкой.", "Could not undo the action: INI save failed."), "error")
             return
         }
         StepUndoHistory.Pop()
         SelectedId := macro.id
         RefreshList(macro.id)
         SetSelectedRow(1)
-        WebReport(UiText("Последнее изменение шагов отменено.", "Last step edit undone."))
+        WebReport(UiText("Последнее изменение шагов отменено.", "Last step edit undone."), "success")
         return
     }
     WebReport(UiText("Нет изменений шагов для отмены.", "No step edits to undo."))
@@ -196,7 +196,7 @@ DuplicateSelectedSteps(*) {
         insertion += 1
     }
     if !CommitStepChange(macro, before) {
-        WebReport(UiText("Не удалось сохранить копии шагов. Изменения отменены.", "Could not save duplicate steps. Changes reverted."))
+        WebReport(UiText("Не удалось сохранить копии шагов. Изменения отменены.", "Could not save duplicate steps. Changes reverted."), "error")
         return
     }
     RefreshList(macro.id)
@@ -204,7 +204,7 @@ DuplicateSelectedSteps(*) {
     Loop rows.Length
         copies.Push(rows[rows.Length] + A_Index)
     SetSelectedRows(copies)
-    WebReport(UiText("Дублировано шагов: ", "Duplicated steps: ") rows.Length UiText(". Копии добавлены после последнего выделенного шага.", ". Copies inserted after the last selected step."))
+    WebReport(UiText("Дублировано шагов: ", "Duplicated steps: ") rows.Length UiText(". Копии добавлены после последнего выделенного шага.", ". Copies inserted after the last selected step."), "success")
 }
 
 MoveStep(direction) {

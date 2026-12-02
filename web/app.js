@@ -109,12 +109,10 @@ const EN = {
   "Максимальное ожидание:": "Maximum wait:",
   "0 — однократная проверка, максимум 60 000 мс": "0 — single check, maximum 60,000 ms",
   "Допуск цвета (0–255):": "Color tolerance (0–255):",
-  "Кнопка мыши:": "Mouse button:",
   "Левая": "Left",
   "Правая": "Right",
   "Средняя": "Middle",
   "Пауза перед шагом:": "Delay before step:",
-  "Если изображение не найдено, клик будет пропущен.": "If the image is not found, the click will be skipped.",
   "Если изображение не появится за отведённое время, макрос остановится.": "If the image does not appear within the time limit, the macro stops.",
   "Все числовые поля должны быть заполнены целыми числами": "All numeric fields must contain integers",
   "Выбери файл изображения": "Select an image file",
@@ -158,7 +156,52 @@ const EN = {
   "Сначала заверши текущую операцию и закрой открытое окно.": "Finish the current operation and close the open dialog first.",
   "Образец": "Template",
   "Изображение выбрано": "Image selected",
-  "Язык интерфейса": "Interface language"
+  "Язык интерфейса": "Interface language",
+  "Выделено: ": "Selected: ",
+  "Расчётное время: ": "Estimated time: ",
+  "Не учитывает время ожидания изображения и системные задержки.": "Excludes image-wait time and system delays.",
+  " + ожидание изображения": " + image wait",
+  "Неизвестно — устаревшие шаги": "Unavailable — obsolete steps",
+  "Запись: ": "Recording: ",
+  "Записано: ": "Recorded: ",
+  "Выполнение: ": "Playing: ",
+  "Шаг: ": "Step: ",
+  " · Повтор: ": " · Repeat: ",
+  "Выбери макрос.": "Select a macro.",
+  "Нет активной записи.": "No recording in progress.",
+  "Нет активного воспроизведения.": "No playback in progress.",
+  "Нет шагов для выделения.": "No steps to select.",
+  "Нет изменений для отмены.": "No edits to undo.",
+  "Выбери один или несколько шагов.": "Select one or more steps.",
+  "Выбери ровно один шаг.": "Select exactly one step.",
+  "Шаг уже первый.": "Step is already first.",
+  "Шаг уже последний.": "Step is already last.",
+  "Достигнут предел 10 000 шагов.": "The 10,000-step limit has been reached.",
+  "Копии превысят предел 10 000 шагов.": "Copies would exceed the 10,000-step limit.",
+  "Устаревший шаг: удали его.": "Obsolete step: delete it.",
+  "Начать запись (Ctrl+Alt+R)": "Start recording (Ctrl+Alt+R)",
+  "Сохранить запись (Ctrl+Alt+R)": "Save recording (Ctrl+Alt+R)",
+  "Отменить запись (Ctrl+Alt+Esc)": "Cancel recording (Ctrl+Alt+Esc)",
+  "Запустить выбранный макрос": "Run selected macro",
+  "Остановить воспроизведение (F9)": "Stop playback (F9)",
+  "Изменить название макроса": "Change macro name",
+  "Назначить горячую клавишу": "Assign hotkey",
+  "Создать копию макроса с новой клавишей": "Copy macro with a new hotkey",
+  "Удалить макрос целиком": "Delete entire macro",
+  "Добавить записанные клики после выделенного шага или в конец": "Record clicks after selected step or at end",
+  "Добавить ожидание изображения после выделенного шага или в конец": "Add image wait after selected step or at end",
+  "Изменить паузу перед выделенными шагами": "Edit delay before selected steps",
+  "Выделить все шаги макроса": "Select all macro steps",
+  "Редактировать один выбранный шаг": "Edit one selected step",
+  "Удалить выделенные шаги": "Delete selected steps",
+  "Переместить выбранный шаг вверх": "Move selected step up",
+  "Переместить выбранный шаг вниз": "Move selected step down",
+  "Число повторов при запуске (1–1000)": "Number of repeats when run (1–1000)",
+  "Справка по управлению": "Controls and shortcuts",
+  "Проверить наличие новой версии": "Check for a new version",
+  "Версия и сведения о программе": "Version and application information",
+  "Закрыть программу": "Exit application",
+  "Ошибка: ": "Error: "
 };
 const patternSpecials = String.fromCharCode(92)+'^$.*+?()[]{}|';
 const englishPattern = new RegExp(Object.keys(EN).sort((a,b)=>b.length-a.length).map(key=>Array.from(key,c=>patternSpecials.includes(c)?String.fromCharCode(92)+c:c).join('')).join('|'),'g');
@@ -192,24 +235,106 @@ function applyInterfaceLanguage(language){
 let S = {macros:[],selected:0,steps:[],rows:[],recording:false,playing:false,status:'',version:'—'};
 let selection = [], anchor = 0, modalAction = null, previewPath = '', previewData = '', keyCaptureListener = null, keyMouseCaptureListener = null, keyMouseReleaseListener = null, keyWheelCaptureListener = null, keyPickerActive=false;
 let lastTableDataKey = null;
+let timing = {ms:0,wait:false,obsolete:false};
+let activityState = null;
+let modalReturnFocus = null;
 let lastMacroMarkup = null;
 let lastStepMarkup = null; // Preserve row DOM between clicks so dblclick can fire.
 const host = !!(window.chrome && window.chrome.webview && window.chrome.webview.hostObjects);
-function call(cmd,...args){if(!host){toast(tr('Демонстрационный режим HTML: открой через AHK.'));return;}try{window.chrome.webview.hostObjects.sync.Action(cmd,...args.map(x=>String(x??'')));}catch(e){toast(tr('Ошибка связи с AHK: ')+e.message);}}
-function toast(txt){const t=$('#toast');t.textContent=txt;t.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display='none',4000)}
+function call(cmd,...args){if(!host){toast(tr('Демонстрационный режим HTML: открой через AHK.'));return;}try{window.chrome.webview.hostObjects.sync.Action(cmd,...args.map(x=>String(x??'')));}catch(e){toast(tr('Ошибка связи с AHK: ')+e.message,'error');}}
+function toast(txt,kind='info'){
+ const t=$('#toast');
+ t.textContent=txt;
+ t.dataset.kind=['info','success','warning','error'].includes(kind)?kind:'info';
+ t.style.display='block';
+ clearTimeout(toast.timer);
+ toast.timer=setTimeout(()=>t.style.display='none',kind==='error'||kind==='warning'?7000:4000);
+}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function selectedMacro(){return S.macros.find(m=>m.id===S.selected)}
 function displayKey(k){const raw=String(k||'');const names={'^':'Ctrl','!':'Alt','+':'Shift','#':'Win'};let i=0,parts=[];while(i<raw.length&&names[raw[i]])parts.push(names[raw[i++]]);return [...parts,raw.slice(i)].filter(Boolean).join(' + ')}
+// Nominal schedule includes the click hold, but not variable image waits or OS delays.
+function estimateTiming(steps,repeats){
+ let target=0,elapsed=0,wait=false,obsolete=false;
+ for(const step of steps){
+  target+=Number(step.delay)||0;
+  elapsed=Math.max(elapsed,target);
+  if(step.type==='image_click')obsolete=true;
+  else if(step.type==='wait_image'){wait=true;target=elapsed;}
+  else if(step.type!=='wheel')elapsed+=50;
+ }
+ return {ms:steps.length?elapsed*repeats+50:0,wait,obsolete};
+}
+function formatDuration(ms){
+ const locale=interfaceLanguage==='en'?'en-US':'ru-RU',en=interfaceLanguage==='en';
+ const sec=Math.round(ms/100)/10;
+ if(sec<60)return sec.toLocaleString(locale,{maximumFractionDigits:1})+(en?' s':' с');
+ const rounded=Math.round(sec),h=Math.floor(rounded/3600),m=Math.floor(rounded%3600/60),s=rounded%60;
+ return [h?h+(en?' h':' ч'):'',m?m+(en?' min':' мин'):'',s?s+(en?' s':' с'):''].filter(Boolean).join(' ');
+}
+const actionHints={
+ new:'Начать запись (Ctrl+Alt+R)',finish:'Сохранить запись (Ctrl+Alt+R)',
+ cancelRecord:'Отменить запись (Ctrl+Alt+Esc)',play:'Запустить выбранный макрос',stop:'Остановить воспроизведение (F9)',
+ rename:'Изменить название макроса',rekey:'Назначить горячую клавишу',copy:'Создать копию макроса с новой клавишей',
+ deleteMacro:'Удалить макрос целиком',addClicks:'Добавить записанные клики после выделенного шага или в конец',
+ wait_image:'Добавить ожидание изображения после выделенного шага или в конец',
+ duplicateStep:'Дублировать выбранные шаги (Ctrl+D)',delay:'Изменить паузу перед выделенными шагами',
+ selectAll:'Выделить все шаги макроса',editStep:'Редактировать один выбранный шаг',deleteStep:'Удалить выделенные шаги',
+ undoStep:'Отменить последнее изменение шагов (Ctrl+Z)',moveUp:'Переместить выбранный шаг вверх',
+ moveDown:'Переместить выбранный шаг вниз',help:'Справка по управлению',about:'Версия и сведения о программе',
+ checkUpdate:'Проверить наличие новой версии',exit:'Закрыть программу'
+};
+function unavailableReason(action,macro=selectedMacro()){
+ const busy=S.recording||S.playing,count=S.steps.length,n=selection.length;
+ if(action==='finish'||action==='cancelRecord')return S.recording?'':'Нет активной записи.';
+ if(action==='stop')return S.playing?'':'Нет активного воспроизведения.';
+ if(['help','about','exit'].includes(action))return '';
+ if(busy)return 'Сначала заверши запись или воспроизведение.';
+ if(['new','checkUpdate'].includes(action))return '';
+ if(action==='undoStep')return S.canUndo?'':'Нет изменений для отмены.';
+ if(!macro)return 'Выбери макрос.';
+ if(action==='selectAll'&&!count)return 'Нет шагов для выделения.';
+ if(['addClicks','wait_image'].includes(action)){
+  if(n>1)return 'Для вставки выбери один шаг или сними выделение.';
+  if(count>=10000)return 'Достигнут предел 10 000 шагов.';
+ }
+ if(['duplicateStep','delay','deleteStep'].includes(action)&&!n)return 'Выбери один или несколько шагов.';
+ if(action==='duplicateStep'&&count+n>10000)return 'Копии превысят предел 10 000 шагов.';
+ if(action==='deleteStep'&&n>=count)return 'Нельзя удалить все шаги: удали макрос целиком';
+ if(['editStep','moveUp','moveDown'].includes(action)&&n!==1)return 'Выбери ровно один шаг.';
+ if(action==='moveUp'&&selection[0]===1)return 'Шаг уже первый.';
+ if(action==='moveDown'&&selection[0]===count)return 'Шаг уже последний.';
+ if(action==='editStep'&&S.steps.find(s=>s.n===selection[0])?.type==='image_click')return 'Устаревший шаг: удали его.';
+ return '';
+}
+function refreshActivity(){
+ const d=activityState;
+ const active=d&&((d.mode==='playing'&&S.playing)||(d.mode==='recording'&&S.recording));
+ $('#activity').hidden=!active;
+ if(!active)return;
+ const recording=d.mode==='recording';
+ $('#activity-label').textContent=tr(recording?'Запись: ':'Выполнение: ')+d.name;
+ $('#activity-detail').textContent=recording?tr('Записано: ')+d.count:
+  tr('Шаг: ')+d.step+'/'+d.steps+tr(' · Повтор: ')+d.repeat+'/'+d.repeats;
+ const bar=$('#activity-progress');
+ bar.hidden=recording;
+ if(!recording){
+  bar.max=Math.max(1,d.steps*d.repeats);
+  bar.value=Math.max(0,(d.repeat-1)*d.steps+d.step-1);
+  bar.title=$('#activity-detail').textContent;
+ }
+}
 function render(){
  $('#macro-count').textContent=S.macros.length;
  const tableKey=S.dataKey==null?null:S.dataKey+'|'+interfaceLanguage;
  if(tableKey===null||tableKey!==lastTableDataKey){
-  const macroMarkup=S.macros.length?S.macros.map(m=>loc`<tr data-id="${m.id}" tabindex="0"><td>${esc(m.name)}</td><td>${esc(displayKey(m.key))}</td><td>${m.count}</td></tr>`).join(''):tr('<tr class="placeholder"><td colspan="3">Макросов пока нет — нажми «Записать»</td></tr>');
+  const macroMarkup=S.macros.length?S.macros.map(m=>loc`<tr data-id="${m.id}" tabindex="0"><td title="${esc(m.name)}">${esc(m.name)}</td><td title="${esc(displayKey(m.key))}">${esc(displayKey(m.key))}</td><td>${m.count}</td></tr>`).join(''):tr('<tr class="placeholder"><td colspan="3">Макросов пока нет — нажми «Записать»</td></tr>');
   if(macroMarkup!==lastMacroMarkup){$('#macro-list').innerHTML=macroMarkup;lastMacroMarkup=macroMarkup;}
   // Refresh row markup only when step contents change, not when selection changes.
   // Replacing <tr> after the first click prevents a normal browser dblclick.
   const stepMarkup=S.steps.length?S.steps.map(s=>loc`<tr data-row="${s.n}" tabindex="0"><td>${s.n}</td><td title="${esc(s.detail)}">${esc(s.detail)}</td><td>${s.delay} мс</td></tr>`).join(''):'<tr class="placeholder"><td colspan="3">'+(selectedMacro()?tr('Шагов пока нет'):tr('Выбери макрос слева'))+'</td></tr>';
   if(stepMarkup!==lastStepMarkup){$('#step-list').innerHTML=stepMarkup;lastStepMarkup=stepMarkup;}
+  timing=estimateTiming(S.steps,selectedMacro()?.repeat||1);
   lastTableDataKey=tableKey;
  }
  $('#macro-list').querySelectorAll('tr[data-id]').forEach(row=>row.classList.toggle('selected',Number(row.dataset.id)===S.selected));
@@ -218,29 +343,33 @@ function render(){
  const macro=selectedMacro(),busy=S.recording||S.playing;
  languageSelect.disabled=!!busy;
  $('#step-title').textContent=tr('Шаги макроса:')+' '+(macro?macro.name:'—');
- $('#step-counter').textContent=macro?tr('Шагов: ')+S.steps.length+tr(' · Повторов: ')+macro.repeat:'';
+ $('#step-title').title=$('#step-title').textContent;
+ $('#step-counter').textContent=macro?tr('Шагов: ')+S.steps.length+' · '+tr('Выделено: ')+selection.length:'';
+ $('#duration').textContent=macro?tr('Расчётное время: ')+(timing.obsolete?tr('Неизвестно — устаревшие шаги'):'≈ '+formatDuration(timing.ms)+(timing.wait?tr(' + ожидание изображения'):'')):'';
+ $('#duration').title=tr('Не учитывает время ожидания изображения и системные задержки.');
  if(document.activeElement!==$('#repeat')) $('#repeat').value=macro?macro.repeat:1;
  $('#repeat').disabled=!macro||busy;
+ $('#repeat').title=tr(!macro?'Выбери макрос.':busy?'Сначала заверши запись или воспроизведение.':'Число повторов при запуске (1–1000)');
  $('#lamp').className='state-lamp'+(S.recording?' recording':S.playing?' playing':'');
  $('#status').textContent=S.status||tr('Готово — F9 для аварийной остановки');
+ $('#status').title=$('#status').textContent;
  $('#record').innerHTML=S.recording?tr('<span class="dot">●</span> Сохранить запись'):tr('<span class="dot">●</span> Записать');
  $('#record').dataset.action=S.recording?'finish':'new';
- $('#record').disabled=S.playing;
  $('#record-cancel').hidden=!S.recording;
- $('#record-cancel').disabled=!S.recording;
- $('#play').disabled=!macro||busy;
- ['rename','rekey','copy','delete'].forEach(id=>$('#'+id).disabled=!macro||busy);
  document.querySelectorAll('[data-action]').forEach(b=>{
-  if(!b.id && !['new','help','about','checkUpdate','exit','finish','cancelRecord','play','rename','rekey','copy','deleteMacro'].includes(b.dataset.action)) b.disabled=!macro||busy;
+  const cmd=b.dataset.action,reason=unavailableReason(cmd,macro);
+  b.disabled=!!reason;
+  b.title=tr(reason||actionHints[cmd]||'');
  });
  $('#side-status').textContent='v'+(S.version||'—')+' • '+(S.playing?tr('F9 — остановить воспроизведение'):S.recording?tr('Ctrl+Alt+R — сохранить • Ctrl+Alt+Esc — отменить'):tr('Ctrl+Alt+R — запись • F9 — стоп'));
+ refreshActivity();
 }
 function closeMenus(){document.querySelectorAll('.menu-wrap.open').forEach(x=>x.classList.remove('open'))}
-function openModal(title,html,onOK,opt={}){modalAction=onOK;previewPath='';previewData='';$('#modal-title').textContent=title;$('#modal-content').innerHTML=html;$('#modal').classList.toggle('wide',!!opt.wide);$('#modal-ok').textContent=opt.okText||tr('Сохранить');$('#modal-ok').style.display=opt.noOK?'none':'';$('#modal-cancel').textContent=opt.cancelText||tr('Отмена');$('#overlay').classList.add('visible');setTimeout(()=>$('#modal-content').querySelector('input:not([type=hidden])')?.focus(),50)}
-function closeModal(){if(keyCaptureListener){window.removeEventListener('keydown',keyCaptureListener,true);keyCaptureListener=null;}if(keyMouseCaptureListener){window.removeEventListener('mousedown',keyMouseCaptureListener,true);keyMouseCaptureListener=null;}if(keyMouseReleaseListener){window.removeEventListener('mouseup',keyMouseReleaseListener,true);window.removeEventListener('auxclick',keyMouseReleaseListener,true);keyMouseReleaseListener=null;}if(keyWheelCaptureListener){window.removeEventListener('wheel',keyWheelCaptureListener,true);keyWheelCaptureListener=null;}if(keyPickerActive){keyPickerActive=false;call('picker','off');}window.__applyCapturedMouseKey=null;modalAction=null;$('#overlay').classList.remove('visible')}
+function openModal(title,html,onOK,opt={}){if(!$('#overlay').classList.contains('visible'))modalReturnFocus=document.activeElement;modalAction=onOK;previewPath='';previewData='';$('#modal-title').textContent=title;$('#modal-content').innerHTML=html;$('#modal').classList.toggle('wide',!!opt.wide);$('#modal-ok').textContent=opt.okText||tr('Сохранить');$('#modal-ok').style.display=opt.noOK?'none':'';$('#modal-cancel').textContent=opt.cancelText||tr('Отмена');$('#overlay').classList.add('visible');setTimeout(()=>{if($('#overlay').classList.contains('visible'))($('#modal-content').querySelector('input:not([type=hidden])')||$('#modal')).focus()},50)}
+function closeModal(){const wasOpen=$('#overlay').classList.contains('visible');if(keyCaptureListener){window.removeEventListener('keydown',keyCaptureListener,true);keyCaptureListener=null;}if(keyMouseCaptureListener){window.removeEventListener('mousedown',keyMouseCaptureListener,true);keyMouseCaptureListener=null;}if(keyMouseReleaseListener){window.removeEventListener('mouseup',keyMouseReleaseListener,true);window.removeEventListener('auxclick',keyMouseReleaseListener,true);keyMouseReleaseListener=null;}if(keyWheelCaptureListener){window.removeEventListener('wheel',keyWheelCaptureListener,true);keyWheelCaptureListener=null;}if(keyPickerActive){keyPickerActive=false;call('picker','off');}window.__applyCapturedMouseKey=null;modalAction=null;$('#overlay').classList.remove('visible');if(wasOpen&&modalReturnFocus?.isConnected&&!modalReturnFocus.disabled)modalReturnFocus.focus();modalReturnFocus=null}
 $('#close-modal').onclick=closeModal;$('#modal-cancel').onclick=closeModal;$('#modal-ok').onclick=()=>{if(modalAction)modalAction()};
 $('#overlay').addEventListener('click',e=>{if(e.target===$('#overlay'))closeModal()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMenus();closeModal()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){closeMenus();closeModal()}else if(!$('#overlay').classList.contains('visible')&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&(e.key==='Enter'||e.key===' ')){const row=e.target.closest('tr[data-row],tr[data-id]');if(row){e.preventDefault();row.click()}}});
 // Keyboard shortcuts affect steps only outside modal/input fields.
 document.addEventListener('keydown',e=>{
  if(!e.ctrlKey||e.shiftKey||e.altKey||e.metaKey||!['d','z'].includes(e.key.toLowerCase()))return;
@@ -252,6 +381,14 @@ document.addEventListener('keydown',e=>{
 // Enter confirms an editor dialog from its text/number fields.
 // Do not intercept the hotkey picker, buttons, or keyboard shortcuts.
 $('#overlay').addEventListener('keydown',e=>{
+ if(e.key==='Tab'){
+  const items=[...$('#modal').querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')].filter(el=>el.getClientRects().length);
+  if(!items.length){e.preventDefault();return;}
+  const first=items[0],last=items[items.length-1],active=document.activeElement;
+  if(e.shiftKey&&(active===first||!items.includes(active))){e.preventDefault();last.focus();}
+  else if(!e.shiftKey&&(active===last||!items.includes(active))){e.preventDefault();first.focus();}
+  return;
+ }
  if(e.key!=='Enter'||e.isComposing||e.repeat||keyPickerActive||e.ctrlKey||e.altKey||e.metaKey)return;
  const field=e.target;
  if(!(field instanceof HTMLInputElement)||!['text','number'].includes(field.type))return;
@@ -318,6 +455,7 @@ function keyModal(mode){
   current=v;$('#key-preview').textContent=displayKey(v);
  };
  function capture(e){if(!$('#overlay').classList.contains('visible')||!$('#key-preview'))return;
+  if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&(e.key==='Tab'||e.key==='Escape'))return;
   e.preventDefault();e.stopPropagation();setKey(keyName(e));
  }
  function captureMouse(e){if(!$('#overlay').classList.contains('visible')||!$('#key-preview'))return;
@@ -342,7 +480,7 @@ function keyModal(mode){
  window.__applyCapturedMouseKey=setKey;
 }
 
-function delayModal(){const selectedRows=new Set(selection);const selected=S.steps.filter(s=>selectedRows.has(s.n));if(!selected.length){toast(tr('Сначала выдели один или несколько шагов.'));return;}const same=selected.every(s=>s.delay===selected[0].delay);openModal(selected.length===1?tr('Изменить паузу'):tr('Массовое изменение пауз'),loc`<label>Пауза ПЕРЕД ${selected.length===1?tr('шагом №')+selected[0].n:selected.length+tr(' выбранными шагами')}</label><div class="inlineform"><input type="number" id="delay-input" min="0" max="600000" value="${same?selected[0].delay:''}" placeholder="мс"> мс</div><div class="inset">1000 мс = 1 секунда. Изменение применяется ко всем выделенным шагам.</div>`,()=>{const raw=$('#delay-input').value.trim();if(!/^\d+$/.test(raw))return toast(tr('Введи задержку от 0 до 600000 мс'));const val=Number(raw);if(!Number.isInteger(val)||val>600000)return toast(tr('Нужна задержка от 0 до 600000 мс'));call('delay',val);closeModal()},{okText:tr('Применить')})}
+function delayModal(){const selectedRows=new Set(selection);const selected=S.steps.filter(s=>selectedRows.has(s.n));if(!selected.length){toast(tr('Сначала выдели один или несколько шагов.'));return;}const same=selected.every(s=>s.delay===selected[0].delay);openModal(selected.length===1?tr('Изменить паузу'):tr('Массовое изменение пауз'),loc`<label for="delay-input">Пауза ПЕРЕД ${selected.length===1?tr('шагом №')+selected[0].n:selected.length+tr(' выбранными шагами')}</label><div class="inlineform"><input type="number" id="delay-input" min="0" max="600000" value="${same?selected[0].delay:''}" placeholder="мс"> мс</div><div class="inset">1000 мс = 1 секунда. Изменение применяется ко всем выделенным шагам.</div>`,()=>{const raw=$('#delay-input').value.trim();if(!/^\d+$/.test(raw))return toast(tr('Введи задержку от 0 до 600000 мс'));const val=Number(raw);if(!Number.isInteger(val)||val>600000)return toast(tr('Нужна задержка от 0 до 600000 мс'));call('delay',val);closeModal()},{okText:tr('Применить')})}
 function clickModal(step){
  if(!step||!['click','wheel'].includes(step.type))return toast(tr('Выбери клик или прокрутку мыши.'));
  const buttons=[['LButton',tr('Левая кнопка')],['RButton',tr('Правая кнопка')],['MButton',tr('Средняя кнопка')],['WheelUp',tr('Колесо вверх')],['WheelDown',tr('Колесо вниз')]];
@@ -354,7 +492,7 @@ function clickModal(step){
  },{okText:tr('Применить')});
 }
 function imageModal(kind, original=null){if(kind!=='wait_image')return toast(tr('Клик по изображению удалён. Удали старый шаг и запиши обычный клик.'));let editing=!!original, path=original?.image||'',timeout=original?.timeout??10000,variation=original?.variation??0,delay=original?.delay??0;const title=tr('Ожидание изображения');
- openModal(editing?tr('Настроить: ')+title:title,loc`<div class="form-row"><label>Файл изображения:</label><div class="fileline"><input type="text" id="img-path" placeholder="PNG, BMP или JPG" value="${esc(path)}"><button id="browse" type="button">Обзор...</button></div><div class="image-preview" id="image-preview"><span class="fallback">Предпросмотр образца</span></div><div class="image-check"><button id="img-test" type="button">⌕ Проверить изображение</button><span>Окно временно скроется. Клик не выполняется.</span></div></div><div class="form-row"><label>Максимальное ожидание:</label><div class="inlineform"><input id="img-timeout" type="number" min="0" max="60000" value="${timeout}"> мс</div><div class="hint">0 — однократная проверка, максимум 60 000 мс</div></div><div class="form-row"><label>Допуск цвета (0–255):</label><div class="inlineform"><input id="img-variation" type="number" min="0" max="255" value="${variation}"> / 255</div></div><div class="form-row"><label>Пауза перед шагом:</label><div class="inlineform"><input id="img-delay" type="number" min="0" max="600000" value="${delay}"> мс</div></div><div class="inset">${tr('Если изображение не появится за отведённое время, макрос остановится.')}</div>`,()=>{
+ openModal(editing?tr('Настроить: ')+title:title,loc`<div class="form-row"><label for="img-path">Файл изображения:</label><div class="fileline"><input type="text" id="img-path" placeholder="PNG, BMP или JPG" value="${esc(path)}"><button id="browse" type="button">Обзор...</button></div><div class="image-preview" id="image-preview"><span class="fallback">Предпросмотр образца</span></div><div class="image-check"><button id="img-test" type="button">Проверить изображение</button><span>Окно временно скроется. Клик не выполняется.</span></div></div><div class="form-row"><label for="img-timeout">Максимальное ожидание:</label><div class="inlineform"><input id="img-timeout" type="number" min="0" max="60000" value="${timeout}"> мс</div><div class="hint">0 — однократная проверка, максимум 60 000 мс</div></div><div class="form-row"><label for="img-variation">Допуск цвета (0–255):</label><div class="inlineform"><input id="img-variation" type="number" min="0" max="255" value="${variation}"> / 255</div></div><div class="form-row"><label for="img-delay">Пауза перед шагом:</label><div class="inlineform"><input id="img-delay" type="number" min="0" max="600000" value="${delay}"> мс</div></div><div class="inset">${tr('Если изображение не появится за отведённое время, макрос остановится.')}</div>`,()=>{
   const p=$('#img-path').value.trim(),tRaw=$('#img-timeout').value.trim(),vRaw=$('#img-variation').value.trim(),dRaw=$('#img-delay').value.trim();
   if(![tRaw,vRaw,dRaw].every(x=>/^\d+$/.test(x)))return toast(tr('Все числовые поля должны быть заполнены целыми числами'));
   const t=Number(tRaw),v=Number(vRaw),d=Number(dRaw);if(!p)return toast(tr('Выбери файл изображения'));if(![t,v,d].every(Number.isInteger)||t<0||t>60000||v<0||v>255||d<0||d>600000)return toast(tr('Проверь числовые значения'));call('imageSave',kind,p,t,v,d,original?.n||0);
@@ -362,7 +500,7 @@ function imageModal(kind, original=null){if(kind!=='wait_image')return toast(tr(
  $('#browse').onclick=()=>call('browseImage');$('#img-test').onclick=()=>call('testImage',$('#img-path').value.trim(),$('#img-variation').value);if(path)call('previewImage',path);
 }
 function modalConfirm(title,text,fn){openModal(title,loc`<p style="line-height:1.5">${esc(text)}</p>`,()=>{fn();closeModal()},{okText:tr('Подтвердить')})}
-function action(action){closeMenus();const busy=S.recording||S.playing;const m=selectedMacro();if(action==='new'){if(busy)return toast(tr('Сначала заверши текущую запись или воспроизведение.'));return keyModal('new');}if(action==='finish')return call('finishRecording');if(action==='cancelRecord')return call('cancelRecording');if(action==='stop')return call('stop');if(action==='help')return call('help');
+function action(action){closeMenus();const busy=S.recording||S.playing;const m=selectedMacro();const reason=unavailableReason(action,m);if(reason)return toast(tr(reason),'warning');if(action==='new'){if(busy)return toast(tr('Сначала заверши текущую запись или воспроизведение.'));return keyModal('new');}if(action==='finish')return call('finishRecording');if(action==='cancelRecord')return call('cancelRecording');if(action==='stop')return call('stop');if(action==='help')return call('help');
  if(action==='about')return openModal(tr('О программе'),loc`<p><strong>MouseMacro Manager</strong></p><p>Версия: <strong>${esc(S.version||'—')}</strong></p><p>Локальная программа на AutoHotkey v2 + WebView2.</p><p>Обновления загружаются из репозитория Gh0StCK/MouseMacro-Manager на GitHub. Макросы и изображения не заменяются.</p>`,null,{noOK:true,cancelText:tr('Закрыть')});
  if(action==='checkUpdate'){if(busy)return toast(tr('Сначала заверши запись или воспроизведение.'));openModal(tr('Проверка обновлений'),tr('<p>Проверяю доступные версии на GitHub…</p>'),null,{noOK:true});return call('checkUpdate');}
  if(action==='exit')return modalConfirm(tr('Выход'),tr('Завершить программу? Во время записи лучше сначала сохранить её сочетанием Ctrl+Alt+R.'),()=>call('exit'));
@@ -378,7 +516,7 @@ function action(action){closeMenus();const busy=S.recording||S.playing;const m=s
  if(action==='deleteStep'){if(!selection.length)return toast(tr('Сначала выдели шаги для удаления'));if(selection.length===S.steps.length)return toast(tr('Нельзя удалить все шаги: удали макрос целиком'));if(selection.length>1)return modalConfirm(tr('Удалить выбранные шаги?'),tr('Будут удалены ')+selection.length+tr(' шагов. Паузы удалённых шагов перейдут к следующим оставшимся шагам.'),()=>call('deleteStep'));return call('deleteStep')}
 }
 document.addEventListener('click',e=>{const menuBtn=e.target.closest('[data-menu]');if(menuBtn){const owner=menuBtn.closest('.menu-wrap');const was=owner.classList.contains('open');closeMenus();owner.classList.toggle('open',!was);return}const row=e.target.closest('[data-id]');if(row){selection=[];anchor=0;call('selectMacro',row.dataset.id);return}const step=e.target.closest('[data-row]');if(step){const n=Number(step.dataset.row);if(e.shiftKey&&anchor){const low=Math.min(anchor,n),high=Math.max(anchor,n);selection=S.steps.filter(s=>s.n>=low&&s.n<=high).map(s=>s.n)}else if(e.ctrlKey){selection=selection.includes(n)?selection.filter(x=>x!==n):[...selection,n];anchor=n}else{selection=[n];anchor=n}call('selectSteps',selection.join(','));render();return}const actionBtn=e.target.closest('[data-action]');if(actionBtn&&!actionBtn.disabled){action(actionBtn.dataset.action);return}if(!e.target.closest('.menu-wrap'))closeMenus()});
-$('#repeat').addEventListener('change',()=>{const v=Number($('#repeat').value);if(!Number.isInteger(v)||v<1||v>1000){toast(tr('Повторы: от 1 до 1000'));render();return}call('repeat',v)});
+$('#repeat').addEventListener('change',()=>{const v=Number($('#repeat').value);if(!Number.isInteger(v)||v<1||v>1000){toast(tr('Повторы: от 1 до 1000'),'warning');$('#repeat').value=selectedMacro()?.repeat||1;return}call('repeat',v)});
 $('#step-list').addEventListener('dblclick',e=>{const row=e.target.closest('[data-row]');if(!row)return;const n=Number(row.dataset.row);selection=[n];anchor=n;call('selectSteps',String(n));render();delayModal()});
 languageSelect.addEventListener('change',()=>{
  const next=languageSelect.value==='en'?'en':'ru';
@@ -386,7 +524,7 @@ languageSelect.addEventListener('change',()=>{
  if(host){languageSelect.value=interfaceLanguage;call('setLanguage',next);}
  else{applyInterfaceLanguage(next);render();}
 });
-if(host){window.chrome.webview.addEventListener('message',e=>{const d=e.data;if(!d)return;if(d.type==='state'){const old=S.selected;S=d;applyInterfaceLanguage(S.language);if(old!==S.selected||JSON.stringify(selection)!==JSON.stringify(S.rows)){selection=S.rows.slice();anchor=selection.length?selection[selection.length-1]:0}render()}else if(d.type==='toast')toast(d.text);else if(d.type==='updateCheck'){if(d.status==='available')openModal(tr('Доступно обновление'),loc`<p>Текущая версия: <strong>${esc(d.installed)}</strong></p><p>Новая версия: <strong>${esc(d.version)}</strong></p><p>После подтверждения программа закроется, обновлятор заменит программные файлы и запустит её снова. Пользовательские макросы и изображения сохранятся.</p>`,()=>{call('applyUpdate');closeModal()},{okText:tr('Установить обновление')});else if(d.status==='latest')openModal(tr('Обновлений нет'),loc`<p>Установлена актуальная версия <strong>${esc(d.installed)}</strong>.</p>`,null,{noOK:true});else openModal(tr('Не удалось проверить обновления'),loc`<p>${esc(d.message||tr('Проверь подключение к интернету и попробуй ещё раз.'))}</p>`,null,{noOK:true});}else if(d.type==='closeModal')closeModal();else if(d.type==='openHotkeyPicker'){
+if(host){window.chrome.webview.addEventListener('message',e=>{const d=e.data;if(!d)return;if(d.type==='state'){const old=S.selected;S=d;applyInterfaceLanguage(S.language);if(old!==S.selected||JSON.stringify(selection)!==JSON.stringify(S.rows)){selection=S.rows.slice();anchor=selection.length?selection[selection.length-1]:0}render()}else if(d.type==='activity'){activityState=d;refreshActivity()}else if(d.type==='toast')toast(d.text,d.kind);else if(d.type==='updateCheck'){if(d.status==='available')openModal(tr('Доступно обновление'),loc`<p>Текущая версия: <strong>${esc(d.installed)}</strong></p><p>Новая версия: <strong>${esc(d.version)}</strong></p><p>После подтверждения программа закроется, обновлятор заменит программные файлы и запустит её снова. Пользовательские макросы и изображения сохранятся.</p>`,()=>{call('applyUpdate');closeModal()},{okText:tr('Установить обновление')});else if(d.status==='latest')openModal(tr('Обновлений нет'),loc`<p>Установлена актуальная версия <strong>${esc(d.installed)}</strong>.</p>`,null,{noOK:true});else openModal(tr('Не удалось проверить обновления'),loc`<p>${esc(d.message||tr('Проверь подключение к интернету и попробуй ещё раз.'))}</p>`,null,{noOK:true});}else if(d.type==='closeModal')closeModal();else if(d.type==='openHotkeyPicker'){
  const mode=String(d.mode||'');
  if(!['new','copy','rekey'].includes(mode))return;
  if(S.recording||S.playing||keyPickerActive||$('#overlay').classList.contains('visible')){

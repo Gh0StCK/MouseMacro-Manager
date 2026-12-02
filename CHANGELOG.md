@@ -2,6 +2,14 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.18 — 2026-12-02
+
+- Unify visual styling, spacing, typography, and responsive layout without changing the existing workspace.
+- Add contextual button states and tooltips, full-name and hotkey tooltips, selection count and nominal duration.
+- Show recording count and playback step/repeat progress using the existing UI timer and separate small messages.
+- Improve modal focus, field labels, and notification feedback in both languages.
+- Expand UI regression tests.
+
 ## 0.1.0-preview.17 — 2026-12-02
 
 - Remove hidden duplicate native GUI and unused native editor dialogs.

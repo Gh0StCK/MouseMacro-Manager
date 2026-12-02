@@ -56,7 +56,7 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                         if !saved
                             macro.name := oldName
                         RefreshList(macro.id)
-                        WebReport(saved ? UiText("Макрос переименован.", "Macro renamed.") : UiText("Переименование отменено: не удалось сохранить INI.", "Rename canceled: could not save INI."))
+                        WebReport(saved ? UiText("Макрос переименован.", "Macro renamed.") : UiText("Переименование отменено: не удалось сохранить INI.", "Rename canceled: could not save INI."), saved ? "success" : "error")
                     }
                 }
             case "rekey":
@@ -89,7 +89,7 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                         try Hotkey(macro.key, "On")
                     }
                     RefreshList(saved ? 0 : macro.id)
-                    WebReport(saved ? UiText("Макрос удалён.", "Macro deleted.") : UiText("Удаление отменено: не удалось сохранить INI.", "Deletion canceled: could not save INI."))
+                    WebReport(saved ? UiText("Макрос удалён.", "Macro deleted.") : UiText("Удаление отменено: не удалось сохранить INI.", "Deletion canceled: could not save INI."), saved ? "success" : "error")
                 }
             case "repeat":
                 if !IsRecording && !IsPlaying && !PickerOpen && String(a) ~= "^\d+$" {
@@ -103,7 +103,7 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                             macro.repeat := previousRepeat
                         RefreshList(macro.id)
                         if !saved
-                            WebReport(UiText("Число повторов не изменено: сохранить INI не удалось.", "Repeat count unchanged: could not save INI."))
+                            WebReport(UiText("Число повторов не изменено: сохранить INI не удалось.", "Repeat count unchanged: could not save INI."), "error")
                     }
                 }
             case "delay":
@@ -151,7 +151,7 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                 MsgBox(UiText("Запись: Ctrl+Alt+R. Отмена записи: Ctrl+Alt+Esc. Аварийная остановка воспроизведения: F9.`n`nЗаписываются клики и прокрутка колеса вверх/вниз (с координатами и паузами). «Редактировать шаг» меняет координаты и действие мыши. «Изменить паузы» работает сразу с несколькими шагами. Ожидание изображения останавливает макрос по тайм-ауту.", "Recording: Ctrl+Alt+R. Cancel recording: Ctrl+Alt+Esc. Emergency playback stop: F9.`n`nClicks and wheel scrolling up/down are recorded with coordinates and delays. Edit step changes coordinates and mouse action. Edit delays works on multiple steps. Wait for image stops the macro on timeout."), "MouseMacro")
         }
     } catch as err {
-        WebReport(UiText("Ошибка: ", "Error: ") err.Message)
+        WebReport(UiText("Ошибка: ", "Error: ") err.Message, "error")
     }
     PublishWebState()
 }
@@ -184,11 +184,11 @@ WebEditClick(rowRaw, xRaw, yRaw, buttonRaw, delayRaw) {
             x: Integer(xRaw), y: Integer(yRaw)}
     if !CommitStepChange(macro, before) {
         SetSelectedRow(row)
-        return WebReport(UiText("Изменение не сохранено; прежние значения восстановлены.", "Change not saved; previous values restored."))
+        return WebReport(UiText("Изменение не сохранено; прежние значения восстановлены.", "Change not saved; previous values restored."), "error")
     }
     RefreshSteps()
     SetSelectedRow(row)
-    WebReport(UiText("Шаг №", "Step #") row UiText(" обновлён: ", " updated: ") buttonRaw " (" xRaw ", " yRaw UiText("), пауза ", "), delay ") delayRaw UiText(" мс.", " ms."))
+    WebReport(UiText("Шаг №", "Step #") row UiText(" обновлён: ", " updated: ") buttonRaw " (" xRaw ", " yRaw UiText("), пауза ", "), delay ") delayRaw UiText(" мс.", " ms."), "success")
     try WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
 }
 
@@ -212,7 +212,7 @@ WebSetDelay(value) {
     saved := CommitStepChange(macro, before)
     RefreshSteps()
     SetSelectedRows(rows)
-    WebReport(saved ? UiText("Задержка обновлена для ", "Delay updated for ") rows.Length UiText(" шаг(ов).", " step(s).") : UiText("Паузы не изменены: сохранение INI не удалось.", "Delays unchanged: could not save INI."))
+    WebReport(saved ? UiText("Задержка обновлена для ", "Delay updated for ") rows.Length UiText(" шаг(ов).", " step(s).") : UiText("Паузы не изменены: сохранение INI не удалось.", "Delays unchanged: could not save INI."), saved ? "success" : "error")
 }
 
 WebSaveImage(kind, rawPath, timeoutRaw, variationRaw, delayRaw, editRowRaw) {
@@ -273,7 +273,7 @@ WebSaveImage(kind, rawPath, timeoutRaw, variationRaw, delayRaw, editRowRaw) {
     saved := CommitStepChange(macro, before)
     RefreshList(macro.id)
     SetSelectedRow(Min(row, macro.events.Length))
-    WebReport(saved ? UiText("Шаг ожидания изображения сохранён.", "Wait for image step saved.") : UiText("Шаг не изменён: сохранить INI не удалось.", "Step unchanged: could not save INI."))
+    WebReport(saved ? UiText("Шаг ожидания изображения сохранён.", "Wait for image step saved.") : UiText("Шаг не изменён: сохранить INI не удалось.", "Step unchanged: could not save INI."), saved ? "success" : "error")
     if saved
         try WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
 }
@@ -306,11 +306,11 @@ WebTestImage(rawPath, rawVariation) {
         WebGui.Show()
     }
     if (errText != "")
-        WebReport(UiText("Ошибка проверки изображения: ", "Image test error: ") errText)
+        WebReport(UiText("Ошибка проверки изображения: ", "Image test error: ") errText, "error")
     else if wasFound
         WebReport(UiText("Образец найден на экране: X=", "Template found on screen: X=") foundX ", Y=" foundY UiText(". Клик не выполнялся.", ". No click was performed."))
     else
-        WebReport(UiText("Образец на экране не найден. Проверь масштаб и допуск цвета.", "Template not found on screen. Check scaling and color tolerance."))
+        WebReport(UiText("Образец на экране не найден. Проверь масштаб и допуск цвета.", "Template not found on screen. Check scaling and color tolerance."), "warning")
 }
 
 WebImageDataUri(path) {
