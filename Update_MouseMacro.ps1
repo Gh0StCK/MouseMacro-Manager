@@ -1,6 +1,26 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# Keep the console language aligned with the application preference.
+$language = 'ru'
+try {
+    $settings = Join-Path $root 'MouseMacro.settings.ini'
+    if (Test-Path -LiteralPath $settings) {
+        $section = ''
+        foreach ($line in Get-Content -LiteralPath $settings) {
+            if ($line -match '^\s*\[([^\]]+)\]\s*$') { $section = $Matches[1] }
+            elseif ($section -eq 'Interface' -and $line -match '^\s*Language\s*=\s*(en|ru)\s*$') {
+                $language = $Matches[1].ToLowerInvariant()
+            }
+        }
+    }
+} catch { $language = 'ru' }
+
+function Select-UiText([string]$en, [string]$ru) {
+    if ($language -eq 'en') { return $en }
+    return $ru
+}
+
 $branchUrl = 'https://api.github.com/repos/Gh0StCK/MouseMacro-Manager/branches/updates'
 $manifestUrl = ''
 $packageUrl = ''
@@ -20,16 +40,16 @@ function Test-MouseMacroRunning {
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     New-Item -ItemType Directory -Path $work -Force | Out-Null
-    Write-Host 'MouseMacro: checking for updates...'
+    Write-Host (Select-UiText 'MouseMacro: checking for updates...' 'MouseMacro: проверка обновлений...')
     $branch = Invoke-RestMethod -UseBasicParsing -Uri $branchUrl -TimeoutSec 25
     $commit = [string]$branch.commit.sha
-    if ($commit -notmatch '^[0-9a-fA-F]{40}$') { throw 'Invalid commit SHA.' }
+    if ($commit -notmatch '^[0-9a-fA-F]{40}$') { throw (Select-UiText 'Invalid commit SHA.' 'Некорректный SHA коммита.') }
     $manifestUrl = 'https://raw.githubusercontent.com/Gh0StCK/MouseMacro-Manager/' + $commit + '/update.json'
     $packageUrl = 'https://codeload.github.com/Gh0StCK/MouseMacro-Manager/zip/' + $commit
-    Write-Host ('Update commit: ' + $commit.Substring(0,12))
+    Write-Host ((Select-UiText 'Update commit: ' 'Коммит обновления: ') + $commit.Substring(0,12))
     $manifest = Invoke-RestMethod -UseBasicParsing -Uri $manifestUrl -TimeoutSec 25
     if (-not $manifest.version -or $manifest.channel -ne 'updates' -or -not $manifest.files) {
-        throw 'The update manifest is invalid.'
+        throw (Select-UiText 'The update manifest is invalid.' 'Некорректный манифест обновления.')
     }
     $versionFile = Join-Path $root 'VERSION.txt'
     $current = if (Test-Path -LiteralPath $versionFile) { (Get-Content -Raw -LiteralPath $versionFile).Trim() } else { '' }
@@ -45,42 +65,42 @@ try {
         }
     }
     if ($localMatches) {
-        Write-Host ('Already up to date: ' + $current)
+        Write-Host ((Select-UiText 'Already up to date: ' 'Уже установлена актуальная версия: ') + $current)
         exit 0
     }
 
     $running = @(Test-MouseMacroRunning)
     if ($running.Count -gt 0) {
-        Write-Host 'MouseMacro is running. Requesting a normal shutdown...'
+        Write-Host (Select-UiText 'MouseMacro is running. Requesting a normal shutdown...' 'MouseMacro запущен. Запрашиваю штатное завершение...')
         foreach ($p in $running) {
             try { (Get-Process -Id $p.ProcessId -ErrorAction Stop).CloseMainWindow() | Out-Null } catch { }
         }
         Start-Sleep -Seconds 3
         if (@(Test-MouseMacroRunning).Count -gt 0) {
-            throw 'Please stop playback with F9 and close MouseMacro before retrying. Nothing was changed.'
+            throw (Select-UiText 'Please stop playback with F9 and close MouseMacro before retrying. Nothing was changed.' 'Остановите воспроизведение клавишей F9 и закройте MouseMacro перед повторной попыткой. Ничего не изменено.')
         }
     }
 
-    Write-Host ('Downloading version ' + $manifest.version + '...')
+    Write-Host ((Select-UiText 'Downloading version ' 'Загрузка версии ') + $manifest.version + '...')
     Invoke-WebRequest -UseBasicParsing -Uri $packageUrl -OutFile $archive -TimeoutSec 90
     Expand-Archive -LiteralPath $archive -DestinationPath $expanded -Force
     $unpackedDir = Get-ChildItem -LiteralPath $expanded -Directory | Select-Object -First 1
-    if (-not $unpackedDir) { throw 'Downloaded repository archive is empty.' }
+    if (-not $unpackedDir) { throw (Select-UiText 'Downloaded repository archive is empty.' 'Скачанный архив репозитория пуст.') }
     $srcRoot = $unpackedDir.FullName
     foreach ($rel in $files) {
         $src = Join-Path $srcRoot $rel
         if (-not (Test-Path -LiteralPath $src -PathType Leaf)) {
-            throw ('Missing file in downloaded package: ' + $rel)
+            throw ((Select-UiText 'Missing file in downloaded package: ' 'В скачанном пакете отсутствует файл: ') + $rel)
         }
         $expected = [string]$manifest.files.PSObject.Properties[$rel].Value
-        if ($expected -notmatch '^[0-9a-fA-F]{64}$') { throw ('Invalid checksum for: ' + $rel) }
+        if ($expected -notmatch '^[0-9a-fA-F]{64}$') { throw ((Select-UiText 'Invalid checksum for: ' 'Некорректная контрольная сумма: ') + $rel) }
         $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $src).Hash.ToLowerInvariant()
         if ($actual -ine $expected) {
-            throw ('Checksum mismatch: ' + $rel + '; expected: ' + $expected + '; actual: ' + $actual + '; commit: ' + $commit)
+            throw ((Select-UiText 'Checksum mismatch: ' 'Контрольная сумма не совпадает: ') + $rel + (Select-UiText '; expected: ' '; ожидается: ') + $expected + (Select-UiText '; actual: ' '; получено: ') + $actual + (Select-UiText '; commit: ' '; коммит: ') + $commit)
         }
     }
     if ((Get-Content -Raw -LiteralPath (Join-Path $srcRoot 'VERSION.txt')).Trim() -ne [string]$manifest.version) {
-        throw 'Package version does not match the update manifest.'
+        throw (Select-UiText 'Package version does not match the update manifest.' 'Версия пакета не совпадает с манифестом.')
     }
 
     $backup = Join-Path $root ('Backups\before-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -107,23 +127,23 @@ try {
             Copy-Item -LiteralPath $src -Destination $dst -Force
         }
     } catch {
-        Write-Host 'Copy failed. Restoring program files from backup...'
+        Write-Host (Select-UiText 'Copy failed. Restoring program files from backup...' 'Ошибка копирования. Восстановление файлов из резервной копии...')
         foreach ($rel in $applied) {
             $dst = Join-Path $root $rel
             try {
                 if ($present[$rel]) { Copy-Item -LiteralPath (Join-Path $backup $rel) -Destination $dst -Force }
                 else { Remove-Item -LiteralPath $dst -Force -ErrorAction SilentlyContinue }
-            } catch { Write-Warning ('Could not restore ' + $rel) }
+            } catch { Write-Warning ((Select-UiText 'Could not restore ' 'Не удалось восстановить ') + $rel) }
         }
         throw
     }
 
-    Write-Host ('Update completed: ' + $manifest.version)
-    Write-Host 'Saved macros and MouseMacro_Images were not modified.'
+    Write-Host ((Select-UiText 'Update completed: ' 'Обновление завершено: ') + $manifest.version)
+    Write-Host (Select-UiText 'Saved macros and MouseMacro_Images were not modified.' 'Сохранённые макросы и MouseMacro_Images не изменены.')
     try { Start-Process -FilePath (Join-Path $root 'Start_MouseMacro.ahk') -WorkingDirectory $root }
-    catch { Write-Warning 'Updated, but could not automatically start the app. Open Start_MouseMacro.ahk manually.' }
+    catch { Write-Warning (Select-UiText 'Updated, but could not automatically start the app. Open Start_MouseMacro.ahk manually.' 'Обновление установлено, но автоматически запустить программу не удалось. Откройте Start_MouseMacro.ahk вручную.') }
 } catch {
-    Write-Host ('Update error: ' + $_.Exception.Message) -ForegroundColor Red
+    Write-Host ((Select-UiText 'Update error: ' 'Ошибка обновления: ') + $_.Exception.Message) -ForegroundColor Red
     exit 1
 } finally {
     try { if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force } } catch { }

@@ -5,6 +5,8 @@ TrySaveAll() {
     } catch as err {
         MsgBox(UiText("Не удалось сохранить макросы на диск:`n", "Could not save macros to disk:`n") err.Message, "MouseMacro", "Icon!")
         return false
+    } finally {
+        InvalidateWebData()
     }
 }
 

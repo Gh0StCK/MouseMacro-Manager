@@ -36,6 +36,7 @@ RefreshList(preferredId := 0) {
 
 RefreshSteps() {
     global StepLV
+    InvalidateWebData()
     if !IsObject(StepLV)
         return
     StepLV.Opt("-Redraw")
