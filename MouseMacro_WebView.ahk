@@ -138,7 +138,7 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
     }
 
     ; Language preferences must round-trip without modifying the macro INI.
-    languageTestPath := A_Temp "\MouseMacro_language_test_" A_Pid ".ini"
+    languageTestPath := A_Temp "\MouseMacro_language_test_" ProcessExist() ".ini"
     try {
         try FileDelete(languageTestPath)
         if (ReadInterfaceLanguage(languageTestPath) != "ru")

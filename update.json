@@ -2,7 +2,7 @@
   "version": "0.1.0-preview.15",
   "channel": "updates",
   "files": {
-    "MouseMacro_WebView.ahk": "09b2f6de1f32a5aa1378d6405bebd211152fc95450ce28dc6d69ca3930d75868",
+    "MouseMacro_WebView.ahk": "0c2af03c97bdb4c335664850537d7d0dc870c788881ab0fad5a614330531e4ac",
     "Start_MouseMacro.ahk": "c960bcfbdbaf506616ddceca3464351d565b4f1db49161aad8705ea23756ca09",
     "web/index.html": "03248f78ec425981054ec6fa57292e868e76aff9497990d46171c7daa229e5f8",
     "README.txt": "f9b62a6fff9b6a81425bf98afae9ad5706024b15f9a751dcb49fbc97c9372c9e",
