@@ -33,8 +33,7 @@ SetInterfaceLanguage(language) {
         return
     }
     AppLanguage := language
-    if IsObject(StatusText)
-        StatusText.Text := UiText("Готово", "Ready")
+    StatusText := UiText("Готово", "Ready")
     if IsObject(WebGui)
         try WinSetTitle(UiText("MouseMacro — менеджер действий", "MouseMacro — macro manager"), "ahk_id " WebGui.Hwnd)
     try SetupTray()
@@ -42,11 +41,7 @@ SetInterfaceLanguage(language) {
     PublishWebState()
 }
 
-; =========================================================
-; WebView2 front-end. The previous AHK GUI is kept hidden
-; solely as a compatibility adapter for the mature editor
-; and recording/playback engine. No macro format changes.
-; =========================================================
+; WebView2 is the only application interface; editor state is plain data.
 InitWebInterface() {
     global WebGui
     WebGui := WebViewGui("+Resize MinSize850x480", UiText("MouseMacro — менеджер действий", "MouseMacro — macro manager"))
@@ -158,25 +153,21 @@ WebDataSnapshot() {
 
 PublishWebState(*) {
     global WebGui, WebLastState, Macros, SelectedId, IsRecording, IsPlaying
-    global StatusText, StepLV, AppLanguage
+    global StatusText, AppLanguage
     if !IsObject(WebGui)
         return
     tables := WebDataSnapshot()
     result := '{"type":"state","selected":' SelectedId
         . ',"recording":' (IsRecording ? 'true' : 'false')
         . ',"playing":' (IsPlaying ? 'true' : 'false')
-        . ',"status":' WebJsonQuote(StatusText.Text)
+        . ',"status":' WebJsonQuote(StatusText)
         . ',"version":' WebJsonQuote(AppVersion())
         . ',"language":' WebJsonQuote(AppLanguage)
         . ',"dataKey":' WebJsonQuote(tables.key)
     header := result
     result := ',"rows":['
-    row := 0
-    commas := 0
-    while (row := StepLV.GetNext(row)) {
-        result .= (commas ? "," : "") row
-        commas++
-    }
+    for index, row in SelectedStepRows()
+        result .= (index > 1 ? "," : "") row
     result .= ']}'
     ; Compare the small mutable portion before concatenating cached table JSON.
     stateKey := header result
@@ -190,7 +181,7 @@ PublishWebState(*) {
 
 WebReport(message) {
     global WebGui, StatusText
-    StatusText.Text := message
+    StatusText := message
     try WebGui.PostWebMessageAsJson('{"type":"toast","text":' WebJsonQuote(message) '}')
 }
 

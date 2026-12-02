@@ -102,10 +102,16 @@ cases = set(re.findall(r'\bcase\s+"([A-Za-z]\w*)":', ahk[start:end])) if end > s
 check(not (calls - cases), "Missing AHK handlers: " + str(sorted(calls - cases)))
 check("case \"applyUpdate\":" in ahk, "Update command missing")
 
+# No hidden native GUI is required for the editor anymore.
+for obsolete in ("MainGui", "MacroLV", "StepLV", "BuildGui()", "OpenImageEditor(", "ConfigureRepeats("):
+    check(not re.search(r"\b" + re.escape(obsolete), ahk), "Obsolete native UI remains: " + obsolete)
+check("SetSelectedRows(rows)" in ahk and "SelectedStepRows()" in ahk,
+      "Plain editor selection helpers missing")
+
 # Every picker entry point must use HTML; the native Hotkey control misses mouse keys.
 check("picker.AddHotkey(" not in ahk,
       "Native Hotkey input still used instead of mouse-aware picker")
-show_picker = re.search(r"ShowKeyPicker\(title, targetId, initialKey := \"\"\)\s*\{(.*?)\n\}", ahk, re.S)
+show_picker = re.search(r"OpenRecordingPicker\(\)\s*\{(.*?)\n\}", ahk, re.S)
 check(bool(show_picker) and "openHotkeyPicker" in show_picker.group(1),
       "Native entry points not routed to HTML hotkey picker")
 check("d.type==='openHotkeyPicker'" in js and "keyModal(mode)" in js,
@@ -113,7 +119,7 @@ check("d.type==='openHotkeyPicker'" in js and "keyModal(mode)" in js,
 check("d.type==='capturedHotkey'" in js,
       "Mouse buttons are not forwarded to the picker")
 check('case "picker":' in ahk, "Hotkey picker state not managed by AHK")
-check('ShowKeyPicker(UiText("Выбери клавишу для нового действия", "Choose a hotkey for the new macro"), 0)' in ahk,
+check("OpenRecordingPicker()" in ahk,
       "Ctrl+Alt+R entry path no longer opens hotkey picker")
 check("function keyModal(mode)" in js,
       "Shared HTML key picker no longer exists")
