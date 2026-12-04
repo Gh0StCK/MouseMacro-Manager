@@ -2,22 +2,24 @@
   "version": "0.1.0-preview.18",
   "channel": "updates",
   "files": {
-    "MouseMacro_WebView.ahk": "31c0ac7b54585efff52df4060b9ce08c531c18d12b989a50a8858a0e61959ff1",
-    "Start_MouseMacro.ahk": "1de4fde032b08b9037620fe925e77c1584e27f3549e1d27b19a149d5e9d004fd",
+    "MouseMacro_WebView.ahk": "18f13232da46530ca900ffb91c28856f1536e42ba2e5ded1113cecac8e4902a6",
+    "Start_MouseMacro.ahk": "af668ea8783553786ebb7a453d5dc1bf626aa3afba154f266e63b90e82e898e5",
     "web/index.html": "32d9c10572985d98ec9beab01eec335bd808e27b31bda3232627b30ae49a3d9a",
     "README.txt": "f14adca14debebb9e0aa02e8d8db8da05b93ef55d0e0a645b6764189f72b9876",
     "TEST_REPORT.txt": "cde7c6e7a76e3ce43a0e205f82ec98bd0b0f928fc8b37edfdbebfca05bae2101",
     "Update_MouseMacro.cmd": "9932dd426af6c13ff6c74855aef7c8dd0c1631c82af9e8817018af82b7c6cc22",
-    "Update_MouseMacro.ps1": "c66f0fa88a85093c5a2e1a4d559dd113b13cba0ed6d90f4875992ad90f344cfb",
+    "Update_MouseMacro.ps1": "5a8a3c575038235ac150597c078b4050e0a884cc70fa34e1eafff9ec48e1b64b",
     "VERSION.txt": "6c11fc0dc8da708e8ac3748122157bbbf9aace38820c29d9e87b72bca048f752",
-    "src/LegacyGui.ahk": "9d1c8dfa732c22ea374e110ac010a631c25bf0f284d4366850925c58bac464ee",
+    "src/LegacyGui.ahk": "d05367bddd6943188fc0d8d25b1290b32c30a3c23b3c84f1d09d9305f651d021",
     "src/Recording.ahk": "7677ad3fbc036aa1543227a026231024b87ccece0ced1bd1a026d1222935c50f",
     "src/MacroEditor.ahk": "103c9d2bdf644a6fd5109d392f2011fa8017e0b76075a802cb78268a027d2b03",
     "src/Playback.ahk": "eb3a989a1e7b0ae11d05e2070345486466ed134e97797d6be9285104e51a3899",
-    "src/Storage.ahk": "d5f0be264488edc06e8f943f6ed544bbaf9be47b22a7aadc3a4f7aa51fbb4700",
+    "src/Storage.ahk": "5aed5a47656e00318f58fb7b28eb6116260effd37b99505a64c29fd3203e30bb",
     "src/WebViewHost.ahk": "474d1d42a84331fb1711df31ef2522b22bae792137ff74c38d8760b2c5ac2bde",
     "src/WebActions.ahk": "2ff7317c8b1fd64af2fad3deeca9a7d6d9e50c97669b5504e8859ae98b375f91",
     "web/styles.css": "2b15f6d48ee2d796cb8ddf932242080b2347226e498c95182bf84f9195eb0137",
-    "web/app.js": "4a02a912ff4e0f86a445f99529d36d5973ea3da85511eaa4c672f492bc9b5a37"
+    "web/app.js": "4a02a912ff4e0f86a445f99529d36d5973ea3da85511eaa4c672f492bc9b5a37",
+    "src/Profiles.ahk": "22c1d03cb0b1adaaf822fbd0d87c1f9274dd99d3f34baf7a93b7b4bd5d47aa99",
+    "src/Hotkeys.ahk": "d1b52ec09083440b3152594a80bc8bcde4f91f891b89b4e62a90714d9b5bc7c6"
   }
 }

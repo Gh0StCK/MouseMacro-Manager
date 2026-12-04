@@ -17,7 +17,7 @@ js = (root / "web/app.js").read_text(encoding="utf-8-sig")
 css = (root / "web/styles.css").read_text(encoding="utf-8-sig")
 entry = (root / "MouseMacro_WebView.ahk").read_text(encoding="utf-8-sig")
 modules = ["LegacyGui.ahk", "Recording.ahk", "MacroEditor.ahk", "Playback.ahk",
-           "Storage.ahk", "WebViewHost.ahk", "WebActions.ahk"]
+           "Storage.ahk", "WebViewHost.ahk", "WebActions.ahk", "Profiles.ahk", "Hotkeys.ahk"]
 ahk = entry + "\n"
 for module in modules:
     path = root / "src" / module
@@ -176,13 +176,18 @@ launcher = (root / "Start_MouseMacro.ahk").read_text(encoding="utf-8-sig")
 for required in ["src\\LegacyGui.ahk", "src\\Recording.ahk",
                  "src\\MacroEditor.ahk", "src\\Playback.ahk",
                  "src\\Storage.ahk", "src\\WebViewHost.ahk",
-                 "src\\WebActions.ahk", "web\\app.js", "web\\styles.css"]:
+                 "src\\WebActions.ahk", "src\\Profiles.ahk", "src\\Hotkeys.ahk", "web\\app.js", "web\\styles.css"]:
     check(required in launcher, "Launcher does not verify a new asset: " + required)
 check("if needsRepair" in launcher and 'Update_MouseMacro.cmd' in launcher,
       "Launcher does not repair installs from older updater versions")
 
+# Profile foundation is tested before it is wired into the live application.
+check("RunProfileFoundationTests()" in entry and "ResolveProfileHotkey(" in ahk,
+      "Profile foundation regression suite missing")
+check("MouseMacro.profiles.ini*" in (root / ".gitignore").read_text(encoding="utf-8-sig"),
+      "Profile data is not excluded from Git")
 # User data must not be part of the updater's replaceable files.
-for private_file in ("MouseMacro.ini", "MouseMacro.settings.ini", "MouseMacro_Images", "Backups"):
+for private_file in ("MouseMacro.ini", "MouseMacro.profiles.ini", "MouseMacro.settings.ini", "MouseMacro_Images", "Backups"):
     check(private_file not in re.search(r"\$files\s*=\s*@\(([^\n]+)", ps1).group(1),
           "Updater targets user data: " + private_file)
 check("Get-FileHash -Algorithm SHA256" in ps1, "Update verification missing")
