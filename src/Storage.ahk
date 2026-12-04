@@ -26,15 +26,7 @@ SaveAll() {
         IniWrite(HasProp(macro, "repeat") ? macro.repeat : 1, temp, section, "Repeat")
         IniWrite(macro.events.Length, temp, section, "StepCount")
         for stepIndex, event in macro.events {
-            kind := StepKind(event)
-            if (kind = "image_click")
-                encoded := "I|" event.delay "|" event.button "|" event.timeout "|" event.variation "|" event.image
-            else if (kind = "wait_image")
-                encoded := "W|" event.delay "|" event.timeout "|" event.variation "|" event.image
-            else if (kind = "wheel")
-                encoded := "S|" event.delay "|" event.button "|" event.x "|" event.y
-            else
-                encoded := event.delay "|" event.button "|" event.x "|" event.y
+            encoded := SerializeStep(event)
             IniWrite(encoded, temp, section, "Step" stepIndex)
         }
     }
@@ -174,3 +166,201 @@ SafeNonnegativeInt(value, fallback := 0) {
 }
 
 
+
+
+; Shared event encoding for the legacy and profile stores.
+SerializeStep(event) {
+    kind := StepKind(event)
+    if (kind = "image_click")
+        return "I|" event.delay "|" event.button "|" event.timeout "|" event.variation "|" event.image
+    if (kind = "wait_image")
+        return "W|" event.delay "|" event.timeout "|" event.variation "|" event.image
+    if (kind = "wheel")
+        return "S|" event.delay "|" event.button "|" event.x "|" event.y
+    if (kind = "click")
+        return event.delay "|" event.button "|" event.x "|" event.y
+    throw ValueError("Unknown step type: " kind)
+}
+
+; Versioned profile store. Kept separate from MouseMacro.ini so a rollback to
+; older application code cannot interpret scoped hotkeys as global hotkeys.
+ProfileReadInt(path, section, key, minimum, maximum, defaultValue := "") {
+    raw := IniRead(path, section, key, defaultValue)
+    if !RegExMatch(raw, "^\d+$")
+        throw ValueError("Invalid integer: " section "." key)
+    value := Integer(raw)
+    if !ProfileIntegerValid(value, minimum, maximum)
+        throw ValueError("Out-of-range integer: " section "." key)
+    return value
+}
+
+ProfileReadText(path, section, key) {
+    value := IniRead(path, section, key, Chr(1))
+    if (value = Chr(1))
+        throw ValueError("Missing field: " section "." key)
+    return value
+}
+
+ProfileReadSteps(path, section, count, legacy := false) {
+    events := []
+    Loop count {
+        key := legacy ? String(A_Index) : "Step" A_Index
+        event := ParseStep(ProfileReadText(path, section, key))
+        if !IsObject(event)
+            throw ValueError("Invalid step: " section "." key)
+        events.Push(event)
+    }
+    return events
+}
+
+ReadProfileStore(path) {
+    if !FileExist(path)
+        throw ValueError("Profile store missing")
+    if (ProfileReadInt(path, "Settings", "SchemaVersion", 2, 2) != 2)
+        throw ValueError("Unsupported profile schema")
+    state := NewProfileState()
+    state.profiles := []
+    state.paused := ProfileReadInt(path, "Settings", "Paused", 0, 1)
+    state.nextProfileId := ProfileReadInt(path, "Settings", "NextProfileId", 2, 2147483647)
+    state.nextMacroId := ProfileReadInt(path, "Settings", "NextMacroId", 1, 2147483647)
+    count := ProfileReadInt(path, "Settings", "ProfileCount", 1, 1000)
+    Loop count {
+        section := "Profile" A_Index
+        state.profiles.Push({id: ProfileReadInt(path, section, "Id", 1, 2147483646),
+            name: ProfileReadText(path, section, "Name"), exePath: ProfileReadText(path, section, "ExePath"),
+            enabled: ProfileReadInt(path, section, "Enabled", 0, 1)})
+    }
+    count := ProfileReadInt(path, "Settings", "MacroCount", 0, 1000)
+    Loop count {
+        section := "Macro" A_Index
+        state.macros.Push({id: ProfileReadInt(path, section, "Id", 1, 2147483646),
+            profileId: ProfileReadInt(path, section, "ProfileId", 1, 2147483646),
+            enabled: ProfileReadInt(path, section, "Enabled", 0, 1),
+            name: ProfileReadText(path, section, "Name"), key: ProfileReadText(path, section, "Hotkey"),
+            repeat: ProfileReadInt(path, section, "Repeat", 1, 1000),
+            events: ProfileReadSteps(path, section, ProfileReadInt(path, section, "StepCount", 1, 10000))})
+    }
+    ValidateProfileState(state)
+    return state
+}
+
+ReadLegacyProfileState(path) {
+    ; No hotkeys are registered and the old file is never rewritten.
+    state := NewProfileState()
+    if !FileExist(path)
+        return state
+    if (IniRead(path, "Settings", "MacroCount", "") = "") {
+        count := ProfileReadInt(path, "Events", "Count", 1, 10000)
+        key := IniRead(path, "Settings", "PlaybackHotkey", "F8")
+        state.macros.Push({id: 1, profileId: 1, enabled: true,
+            name: UiText("Импортированный макрос", "Imported macro"), key: key, repeat: 1,
+            events: ProfileReadSteps(path, "Events", count, true)})
+        state.nextMacroId := 2
+    } else {
+        count := ProfileReadInt(path, "Settings", "MacroCount", 0, 1000)
+        maxId := 0
+        Loop count {
+            section := "Macro" A_Index
+            id := ProfileReadInt(path, section, "Id", 1, 2147483646)
+            state.macros.Push({id: id, profileId: 1, enabled: true,
+                name: ProfileReadText(path, section, "Name"), key: ProfileReadText(path, section, "Hotkey"),
+                repeat: ProfileReadInt(path, section, "Repeat", 1, 1000, "1"),
+                events: ProfileReadSteps(path, section, ProfileReadInt(path, section, "StepCount", 1, 10000))})
+            maxId := Max(maxId, id)
+        }
+        state.nextMacroId := Max(maxId + 1, ProfileReadInt(path, "Settings", "NextId", 1, 2147483647, "1"))
+    }
+    ; A corrupt legacy file must not be partially migrated or silently drop a macro.
+    ValidateProfileState(state)
+    return state
+}
+
+ProfileWriteText(value, path, section, key) {
+    if RegExMatch(value, "[\x00-\x1f]")
+        throw ValueError("Unsupported control character in " section "." key)
+    ; IniRead strips the surrounding quotes and preserves the enclosed spaces.
+    IniWrite('"' value '"', path, section, key)
+}
+
+WriteProfileStore(state, path) {
+    ValidateProfileState(state)
+    temp := path ".tmp"
+    try {
+        if FileExist(temp)
+            FileDelete(temp)
+        IniWrite(2, temp, "Settings", "SchemaVersion")
+        IniWrite(state.paused ? 1 : 0, temp, "Settings", "Paused")
+        IniWrite(state.profiles.Length, temp, "Settings", "ProfileCount")
+        IniWrite(state.macros.Length, temp, "Settings", "MacroCount")
+        IniWrite(state.nextProfileId, temp, "Settings", "NextProfileId")
+        IniWrite(state.nextMacroId, temp, "Settings", "NextMacroId")
+        for index, profile in state.profiles {
+            section := "Profile" index
+            IniWrite(profile.id, temp, section, "Id")
+            IniWrite(profile.enabled ? 1 : 0, temp, section, "Enabled")
+            ProfileWriteText(profile.name, temp, section, "Name")
+            ProfileWriteText(profile.exePath, temp, section, "ExePath")
+        }
+        for index, macro in state.macros {
+            section := "Macro" index
+            IniWrite(macro.id, temp, section, "Id")
+            IniWrite(macro.profileId, temp, section, "ProfileId")
+            IniWrite(macro.enabled ? 1 : 0, temp, section, "Enabled")
+            ProfileWriteText(macro.name, temp, section, "Name")
+            ProfileWriteText(macro.key, temp, section, "Hotkey")
+            IniWrite(macro.repeat, temp, section, "Repeat")
+            IniWrite(macro.events.Length, temp, section, "StepCount")
+            for stepIndex, event in macro.events
+                ProfileWriteText(SerializeStep(event), temp, section, "Step" stepIndex)
+        }
+        ; Verify the complete new file before replacing anything.
+        saved := ReadProfileStore(temp)
+        if (saved.profiles.Length != state.profiles.Length || saved.macros.Length != state.macros.Length)
+            throw Error("Profile store verification failed")
+        for index, profile in state.profiles {
+            read := saved.profiles[index]
+            if (read.id != profile.id || read.enabled != profile.enabled
+                || !(read.name == profile.name) || !(read.exePath == profile.exePath))
+                throw Error("Profile round-trip mismatch")
+        }
+        for index, macro in state.macros {
+            read := saved.macros[index]
+            if (read.id != macro.id || read.profileId != macro.profileId
+                || read.enabled != macro.enabled || !(read.name == macro.name)
+                || !(read.key == macro.key) || read.repeat != macro.repeat
+                || read.events.Length != macro.events.Length)
+                throw Error("Macro round-trip mismatch")
+            for n, event in macro.events {
+                if !(SerializeStep(read.events[n]) == SerializeStep(event))
+                    throw Error("Step round-trip mismatch")
+            }
+        }
+        if FileExist(path) {
+            ; Do not overwrite a known-good backup with a corrupt store.
+            ReadProfileStore(path)
+            FileCopy(path, path ".bak", true)
+        }
+        if !DllCall("Kernel32\MoveFileExW", "Str", temp, "Str", path, "UInt", 9, "Int")
+            throw OSError(A_LastError)
+    } finally {
+        if FileExist(temp)
+            try FileDelete(temp)
+    }
+}
+
+OpenProfileStore(path, legacyPath, settingsPath) {
+    ; Once migrated, a missing/corrupt new store is an error, not a reason to
+    ; re-import stale legacy global hotkeys. The original INI is kept intact.
+    if FileExist(path) {
+        state := ReadProfileStore(path)
+    } else {
+        if (IniRead(settingsPath, "Storage", "ProfilesMigrated", "0") != "0"
+            || FileExist(path ".bak"))
+            throw Error("Profile store missing; restore it from backup")
+        state := ReadLegacyProfileState(legacyPath)
+        WriteProfileStore(state, path)
+    }
+    if (IniRead(settingsPath, "Storage", "ProfilesMigrated", "0") != "1")
+        IniWrite(1, settingsPath, "Storage", "ProfilesMigrated")
+    return state
+}

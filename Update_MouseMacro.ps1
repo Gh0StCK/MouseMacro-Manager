@@ -24,7 +24,7 @@ function Select-UiText([string]$en, [string]$ru) {
 $branchUrl = 'https://api.github.com/repos/Gh0StCK/MouseMacro-Manager/branches/updates'
 $manifestUrl = ''
 $packageUrl = ''
-$files = @('MouseMacro_WebView.ahk','Start_MouseMacro.ahk','web/index.html','src/LegacyGui.ahk','src/Recording.ahk','src/MacroEditor.ahk','src/Playback.ahk','src/Storage.ahk','src/WebViewHost.ahk','src/WebActions.ahk','web/styles.css','web/app.js','README.txt','TEST_REPORT.txt','Update_MouseMacro.cmd','Update_MouseMacro.ps1','VERSION.txt')
+$files = @('MouseMacro_WebView.ahk','Start_MouseMacro.ahk','web/index.html','src/LegacyGui.ahk','src/Recording.ahk','src/MacroEditor.ahk','src/Playback.ahk','src/Storage.ahk','src/WebViewHost.ahk','src/WebActions.ahk','src/Profiles.ahk','src/Hotkeys.ahk','web/styles.css','web/app.js','README.txt','TEST_REPORT.txt','Update_MouseMacro.cmd','Update_MouseMacro.ps1','VERSION.txt')
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ('mousemacro-update-' + [guid]::NewGuid().ToString('N'))
 $archive = Join-Path $work 'package.zip'
 $expanded = Join-Path $work 'expanded'

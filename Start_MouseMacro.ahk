@@ -20,7 +20,7 @@ if !FileExist(engine) {
 requiredFiles := [
     "src\LegacyGui.ahk", "src\Recording.ahk", "src\MacroEditor.ahk",
     "src\Playback.ahk", "src\Storage.ahk", "src\WebViewHost.ahk",
-    "src\WebActions.ahk", "web\styles.css", "web\app.js"
+    "src\WebActions.ahk", "src\Profiles.ahk", "src\Hotkeys.ahk", "web\styles.css", "web\app.js"
 ]
 needsRepair := false
 for relativePath in requiredFiles {

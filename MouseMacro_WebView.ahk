@@ -208,6 +208,8 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
         if SelectedId
             throw Error("Empty macro list retained an invalid selection.")
 
+        RunProfileFoundationTests()
+
         ; F9 must cancel a macro scheduled to start after a mouse-button release.
         PendingPlaybackId := 42
         PendingPlaybackDeadline := A_TickCount + 5000
@@ -270,3 +272,123 @@ F9::StopPlayback()
 #Include src\Storage.ahk
 #Include src\WebViewHost.ahk
 #Include src\WebActions.ahk
+#Include src\Profiles.ahk
+#Include src\Hotkeys.ahk
+
+
+; Phase-one profile regression suite, isolated from the real user INI and input hooks.
+RunProfileFoundationTests() {
+    state := NewProfileState()
+    state := ProfileAdd(state, "App A", "C:\Tools\A.exe").state
+    state := ProfileAdd(state, "App B", "C:\Tools\B.exe").state
+    events := [{delay: 25, button: "LButton", x: 10, y: 20},
+        {type: "wheel", delay: 50, button: "WheelUp", x: -10, y: 30},
+        {type: "wait_image", delay: 5, timeout: 1000, variation: 0, image: "MouseMacro_Images\sample.png"},
+        ParseStep("I|100|LButton|500|0|old.png")]
+    for index, profile in state.profiles
+        state.macros.Push({id: index, profileId: profile.id, enabled: true, name: "Macro " index,
+            key: "^!F6", repeat: 2, events: CloneMacroSteps(events)})
+    state.nextMacroId := 4
+    if (CanonicalMacroKey("!^F6") != "^!f6" || CanonicalMacroKey("F9") != ""
+        || CanonicalMacroKey("^^F6") != "" || CanonicalMacroKey("~F6") != "")
+        throw Error("Hotkey normalization or reserved key protection failed")
+    index := BuildProfileHotkeyIndex(state)
+    if (ResolveProfileHotkey(index, "!^f6", "C:\TOOLS\A.EXE") != 2
+        || ResolveProfileHotkey(index, "^!F6", "C:\Tools\B.exe") != 3
+        || ResolveProfileHotkey(index, "^!F6", "C:\Tools\Other.exe") != 1
+        || ResolveProfileHotkey(index, "F8", "C:\Tools\A.exe") != 0
+        || ResolveProfileHotkey(index, "^!F6", "") != 0
+        || ResolveProfileHotkey(index, "^!F6", "C:\Tools\A.exe", true) != 0)
+        throw Error("Context dispatch failed")
+    state.macros[2].enabled := false
+    if (ResolveProfileHotkey(BuildProfileHotkeyIndex(state), "^!F6", "C:\Tools\A.exe") != 1)
+        throw Error("Disabled macro did not fall back to common")
+    state.macros[2].enabled := true
+    state.profiles[2].enabled := false
+    if (ResolveProfileHotkey(BuildProfileHotkeyIndex(state), "^!F6", "C:\Tools\A.exe") != 1)
+        throw Error("Disabled profile did not fall back to common")
+    state.profiles[2].enabled := true
+    state.paused := true
+    if ResolveProfileHotkey(BuildProfileHotkeyIndex(state), "^!F6", "C:\Tools\A.exe")
+        throw Error("Global pause failed")
+    state.paused := false
+    rejected := false
+    try ProfileAdd(state, "Duplicate", "c:/tools/./a.exe")
+    catch ValueError
+        rejected := true
+    if !rejected
+        throw Error("Duplicate executable accepted")
+    rejected := false
+    try ProfileTransferMacro(state, 1, 2, "!^f6")
+    catch ValueError
+        rejected := true
+    if (!rejected || state.macros.Length != 3)
+        throw Error("Conflict must not mutate source state")
+    copy := ProfileTransferMacro(state, 1, 2, "F7")
+    copied := ProfileFindMacro(copy.state, copy.id)
+    copied.events[1].delay := 999
+    if (copy.id != 4 || copied.profileId != 2 || state.macros[1].events[1].delay != 25
+        || state.macros.Length != 3 || copied.events.Length != 4)
+        throw Error("Independent macro copy failed")
+    moved := ProfileTransferMacro(copy.state, 4, 3, "F7", true)
+    if (moved.id != 4 || ProfileFindMacro(moved.state, 4).profileId != 3
+        || ProfileFindMacro(copy.state, 4).profileId != 2)
+        throw Error("Move did not retain ID or preserve original model")
+
+    dir := A_Temp "\MouseMacro_profile_test_" ProcessExist() "_" A_TickCount
+    DirCreate(dir)
+    try {
+        legacy := dir "\MouseMacro.ini", path := dir "\MouseMacro.profiles.ini", settings := dir "\settings.ini"
+        IniWrite(1, legacy, "Settings", "MacroCount")
+        IniWrite(23, legacy, "Settings", "NextId")
+        IniWrite(22, legacy, "Macro1", "Id")
+        IniWrite("Мой макрос", legacy, "Macro1", "Name")
+        IniWrite("F8", legacy, "Macro1", "Hotkey")
+        IniWrite(2, legacy, "Macro1", "Repeat")
+        IniWrite(events.Length, legacy, "Macro1", "StepCount")
+        for n, event in events
+            IniWrite(SerializeStep(event), legacy, "Macro1", "Step" n)
+        original := FileRead(legacy)
+        imported := OpenProfileStore(path, legacy, settings)
+        if (imported.macros.Length != 1 || imported.macros[1].id != 22
+            || imported.macros[1].profileId != 1 || imported.nextMacroId != 23
+            || imported.macros[1].name != "Мой макрос" || imported.macros[1].events.Length != 4
+            || FileRead(legacy) != original)
+            throw Error("Legacy migration changed or lost data")
+        state.macros[1].name := ' Macro "quoted" '
+        WriteProfileStore(state, path)
+        saved := OpenProfileStore(path, legacy, settings)
+        if (saved.macros[1].name != state.macros[1].name || saved.profiles.Length != 3
+            || saved.macros.Length != 3 || !FileExist(path ".bak") || FileRead(legacy) != original)
+            throw Error("Profile round-trip or backup failed")
+        if (ResolveProfileHotkey(BuildProfileHotkeyIndex(saved), "^!F6", "C:\Tools\B.exe") != 3)
+            throw Error("Profile dispatch after reload failed")
+        FileMove(path, path ".saved")
+        rejected := false
+        try OpenProfileStore(path, legacy, settings)
+        catch Error
+            rejected := true
+        if (!rejected || FileExist(path))
+            throw Error("Missing migrated store must not re-import legacy globals")
+        FileMove(path ".saved", path)
+        IniWrite(999, path, "Settings", "SchemaVersion")
+        rejected := false
+        try OpenProfileStore(path, legacy, settings)
+        catch Error
+            rejected := true
+        if (!rejected || IniRead(path, "Settings", "SchemaVersion") != "999")
+            throw Error("Unknown schema must fail closed")
+        invalid := dir "\bad.ini", invalidNew := dir "\bad-profiles.ini", invalidSettings := dir "\bad-settings.ini"
+        FileCopy(legacy, invalid)
+        IniWrite("invalid step", invalid, "Macro1", "Step2")
+        invalidOriginal := FileRead(invalid)
+        rejected := false
+        try OpenProfileStore(invalidNew, invalid, invalidSettings)
+        catch Error
+            rejected := true
+        if (!rejected || FileExist(invalidNew) || FileRead(invalid) != invalidOriginal)
+            throw Error("Corrupt legacy data must never be partially imported")
+    } finally {
+        try DirDelete(dir, true)
+    }
+}
