@@ -13,12 +13,12 @@ NormalizeProfileExe(path) {
         return ""
     if RegExMatch(path, '[\x00-\x1f"<>|?*]')
         return ""
-    buffer := Buffer(65536, 0)
-    length := DllCall("Kernel32\GetFullPathNameW", "Str", path, "UInt", buffer.Size // 2,
-        "Ptr", buffer, "Ptr", 0, "UInt")
-    if (!length || length >= buffer.Size // 2)
+    pathBuffer := Buffer(65536, 0)
+    length := DllCall("Kernel32\GetFullPathNameW", "Str", path, "UInt", pathBuffer.Size // 2,
+        "Ptr", pathBuffer, "Ptr", 0, "UInt")
+    if (!length || length >= pathBuffer.Size // 2)
         return ""
-    return StrLower(StrGet(buffer, length, "UTF-16"))
+    return StrLower(StrGet(pathBuffer, length, "UTF-16"))
 }
 
 ProfileFind(state, id) {
