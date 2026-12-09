@@ -1,8 +1,9 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
+#Warn VarUnset, StdOut
 #Include Lib\WebViewToo.ahk
 
-; MouseMacro Manager - multiple mouse-click macros, AutoHotkey v2 / Windows.
+; MouseMacro - multiple mouse-click macros, AutoHotkey v2 / Windows.
 ; Ctrl+Alt+R   Start a new recording / stop and save current recording.
 ; Ctrl+Alt+Esc Cancel current recording.
 ; F9           Emergency stop during playback.
@@ -18,8 +19,24 @@ SetMouseDelay(-1)
 global IniPath := A_ScriptDir "\MouseMacro.ini"
 global InterfaceSettingsPath := A_ScriptDir "\MouseMacro.settings.ini"
 global AppLanguage := "ru"
+global StartMinimized := false
+global ProfileNotifications := true
+global LastObservedProfile := 0
+global ErrorLogPath := ""
 global Macros := []
 global NextId := 1
+global ProfileStorePath := A_ScriptDir "\MouseMacro.profiles.ini"
+global Profiles := NewProfileState().profiles
+global NextProfileId := 2
+global SelectedProfileId := 1
+global EditorModalOpen := false
+global RecordingWindowTarget := ""
+global MacrosPaused := false
+global ProfileHotkeyIndex := ""
+global RegisteredProfileKeys := Map()
+global ProfileRuntimeReady := false
+global ProfileMutationInProgress := false
+global PendingPlaybackTarget := ""
 global Draft := ""
 ; 0 means a new macro; a nonzero ID means record extra steps for an existing one.
 global RecordingTargetId := 0
@@ -109,13 +126,34 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             try FileDelete(languageTestPath)
             if (ReadInterfaceLanguage(languageTestPath) != "ru")
                 throw Error("Missing language preference must default to Russian.")
+            if ReadStartMinimized(languageTestPath)
+                throw Error("Missing startup preference must default to visible")
             WriteInterfaceLanguage(languageTestPath, "en")
+            IniWrite(1, languageTestPath, "Storage", "ProfilesMigrated")
+            if !ReadProfileNotifications(languageTestPath)
+                throw Error("Missing notification preference must default to enabled")
+            IniWrite("retained", languageTestPath, "Interface", "OtherSetting")
+            WriteAppSettings(languageTestPath, 1, 0)
+            if (!ReadStartMinimized(languageTestPath) || ReadProfileNotifications(languageTestPath)
+                || ReadInterfaceLanguage(languageTestPath) != "en"
+                || IniRead(languageTestPath, "Storage", "ProfilesMigrated", "0") != "1"
+                || IniRead(languageTestPath, "Interface", "OtherSetting", "") != "retained")
+                throw Error("Interface preferences did not round-trip or modified other settings")
+            WriteAppSettings(languageTestPath, 0, 1)
+            if (ReadStartMinimized(languageTestPath) || !ReadProfileNotifications(languageTestPath))
+                throw Error("Visible startup or enabled notification preference did not round-trip")
+            IniWrite("invalid", languageTestPath, "Interface", "StartMinimized")
+            if ReadStartMinimized(languageTestPath)
+                throw Error("Invalid startup preference must default to visible")
+            WriteAppSettings(languageTestPath, 1, 0)
             if (ReadInterfaceLanguage(languageTestPath) != "en")
                 throw Error("English language preference did not round-trip.")
             AppLanguage := "en"
             if (UiText("Готово", "Ready") != "Ready")
                 throw Error("English native localization failed.")
             WriteInterfaceLanguage(languageTestPath, "ru")
+            if (!ReadStartMinimized(languageTestPath) || ReadProfileNotifications(languageTestPath))
+                throw Error("Changing language overwrote interface preferences")
             AppLanguage := "ru"
             if (ReadInterfaceLanguage(languageTestPath) != "ru" || UiText("Готово", "Ready") != "Готово")
                 throw Error("Russian language preference or native localization failed.")
@@ -127,7 +165,8 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
         }
 
         ; Cached table data must be refreshed after a model edit or language change.
-        Macros := [{id: 42, name: "Макрос", key: "F8", repeat: 1, events: [{delay: 10, button: "LButton", x: 1, y: 2}]}]
+        NextId := 43
+        Macros := [{id: 42, profileId: 1, enabled: true, name: "Макрос", key: "F8", repeat: 1, events: [{delay: 10, button: "LButton", x: 1, y: 2}]}]
         SelectedId := 42
         firstSnapshot := WebDataSnapshot()
         if (firstSnapshot.key != WebDataSnapshot().key || firstSnapshot.json != WebDataSnapshot().json)
@@ -162,10 +201,10 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
         if SelectedStepRows().Length
             throw Error("Refresh did not clear obsolete selection.")
         ; Exercise the real editor and INI writer with isolated temporary data.
-        previousIniPath := IniPath
+        previousIniPath := ProfileStorePath
         testDir := A_Temp "\MouseMacro_editor_test_" ProcessExist() "_" A_TickCount
         DirCreate(testDir)
-        IniPath := testDir "\test.ini"
+        ProfileStorePath := testDir "\test.ini"
         try {
             SelectedId := 42
             macro := GetSelected()
@@ -191,15 +230,15 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             UndoStepChange()
             if (macro.events.Length != 5 || macro.events[3].delay != 55)
                 throw Error("Undo after deletion failed.")
-            if (IniRead(IniPath, "Macro1", "StepCount", "") != "5" || !FileExist(IniPath ".bak"))
+            if (IniRead(ProfileStorePath, "Macro1", "StepCount", "") != "5" || !FileExist(ProfileStorePath ".bak"))
                 throw Error("INI persistence or backup failed.")
             ; Historical image-click data must remain readable and writable.
             macro.events.Push(ParseStep("I|100|LButton|500|0|old.png"))
             SaveAll()
-            if (IniRead(IniPath, "Macro1", "Step6", "") != "I|100|LButton|500|0|old.png")
+            if (IniRead(ProfileStorePath, "Macro1", "Step6", "") != "I|100|LButton|500|0|old.png")
                 throw Error("Legacy image-click data was not preserved.")
         } finally {
-            IniPath := previousIniPath
+            ProfileStorePath := previousIniPath
             try DirDelete(testDir, true)
         }
         Macros := []
@@ -207,6 +246,8 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
         RefreshList()
         if SelectedId
             throw Error("Empty macro list retained an invalid selection.")
+
+        RunProfileFoundationTests()
 
         ; F9 must cancel a macro scheduled to start after a mouse-button release.
         PendingPlaybackId := 42
@@ -221,9 +262,130 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
     ExitApp(0)
 }
 
+; Native window and icon smoke test; no user storage or WebView startup.
+if (A_Args.Length > 0 && A_Args[1] = "--test-tray") {
+    testIcon := A_Temp "\MouseMacro-test-" ProcessExist() ".ico"
+    try {
+        WebGui := Gui("+Resize", "MouseMacro")
+        WebGui.OnEvent("Close", OnWindowClose)
+        OnMessage(0x0112, OnWindowSystemCommand)
+        SetupTray()
+        if (A_IconTip != "MouseMacro" || A_TrayMenu.ClickCount != 2)
+            throw Error("Tray identity or double-click behavior is incorrect")
+        InstallAppIcon(WebGui, testIcon)
+        ErrorLogPath := testIcon ".log"
+        if FileExist(ErrorLogPath)
+            FileDelete(ErrorLogPath)
+        WebReport("normal status", "info")
+        WebReport("normal warning", "warning")
+        if FileExist(ErrorLogPath)
+            throw Error("Non-error reports must not create an error log")
+        LogAppError("test_event", "first")
+        LogAppError("test_event", "second", Error("sample exception"))
+        errorLog := FileRead(ErrorLogPath, "UTF-8")
+        if !InStr(errorLog, "test_event | first") || !InStr(errorLog, "sample exception")
+            throw Error("Error log did not append")
+        FileAppend(Format("{:262144}", ""), ErrorLogPath, "UTF-8")
+        LogAppError("test_event", "after rotation")
+        if !FileExist(ErrorLogPath ".1.log") || !InStr(FileRead(ErrorLogPath, "UTF-8"), "after rotation")
+            throw Error("Error log rotation failed")
+        ErrorLogPath := ""
+        testPng := testIcon ".png", testExePng := testIcon ".exe.png", testLink := testIcon ".lnk"
+        ExportNoticeIcon(testIcon, testPng, true)
+        ExportNoticeIcon(A_AhkPath, testExePng)
+        for png in [testPng, testExePng] {
+            raw := FileRead(png, "RAW")
+            if (raw.Size < 24 || NumGet(raw, 0, "UInt") != 0x474E5089
+                || NumGet(raw, 16, "UInt") != 0x60000000 || NumGet(raw, 20, "UInt") != 0x60000000)
+                throw Error("Notification icon PNG is invalid or not 96x96")
+        }
+        SaveNoticeShortcut(testLink, "Gh0StCK.MouseMacro.Test", testIcon)
+        if !FileExist(testLink)
+            throw Error("Notification shortcut could not be saved")
+        xml := BuildProfileToastXml("App & <test>", "Profile activated", testPng)
+        if !InStr(xml, "App &amp; &lt;test&gt;") || !InStr(xml, 'silent="true"')
+            throw Error("Notification XML escaped text or silent audio missing")
+        WithNoticeRuntime(TestProfileToastXml, xml)
+        if (!NoticeMaySubmit(-2147023728, 0) || !NoticeMaySubmit(0, 0)
+            || NoticeMaySubmit(0, 1) || NoticeMaySubmit(0, 2)
+            || NoticeMaySubmit(0, 3) || NoticeMaySubmit(0, 4) || NoticeMaySubmit(0, 5))
+            throw Error("Notification setting lookup failure or explicit denial handling is incorrect")
+        hwnd := WebGui.Hwnd
+        if !DllCall("User32\SendMessageW", "Ptr", hwnd, "UInt", 0x7F, "UPtr", 0, "Ptr", 0, "Ptr")
+            || !DllCall("User32\SendMessageW", "Ptr", hwnd, "UInt", 0x7F, "UPtr", 1, "Ptr", 0, "Ptr")
+            throw Error("Window icon not installed")
+        ShowInitialWindow(WebGui, true)
+        if WebWindowVisible()
+            throw Error("Minimized startup displayed the window")
+        WebLastState := "test-hidden-state"
+        PublishWebState()
+        if (WebLastState != "test-hidden-state")
+            throw Error("Hidden editor state must not be published")
+        ShowWindow()
+        if !WebWindowVisible() || WebLastState != ""
+            throw Error("Minimized startup could not restore or invalidate editor state")
+        HideToTray()
+        ShowInitialWindow(WebGui, false)
+        if !DllCall("User32\IsWindowVisible", "Ptr", hwnd)
+            throw Error("Normal startup did not display the window")
+        ; Exercise the same native system command as the minimize button.
+        DllCall("User32\PostMessageW", "Ptr", hwnd, "UInt", 0x0112, "UPtr", 0xF020, "Ptr", 0)
+        Sleep(150)
+        if DllCall("User32\IsWindowVisible", "Ptr", hwnd)
+            throw Error("Minimize did not hide the window")
+        ShowWindow()
+        if !DllCall("User32\IsWindowVisible", "Ptr", hwnd)
+            throw Error("Tray restore did not show the original window")
+        EditorModalOpen := true
+        if (OnWindowSystemCommand(0xF020, 0, 0x0112, hwnd) != 0
+            || !DllCall("User32\IsWindowVisible", "Ptr", hwnd))
+            throw Error("Minimize hid an active dialog")
+        EditorModalOpen := false
+        HideToTray()
+        if DllCall("User32\IsWindowVisible", "Ptr", hwnd)
+            throw Error("Recording hide failed")
+        ShowWindow()
+        DllCall("User32\ShowWindow", "Ptr", hwnd, "Int", 6)
+        ShowWindow()
+        if DllCall("User32\IsIconic", "Ptr", hwnd)
+            throw Error("Tray restore left the window minimized")
+        AppLanguage := "en"
+        SetupTray()
+        if (A_TrayMenu.Default != "Open MouseMacro" || A_IconTip != "MouseMacro")
+            throw Error("English tray identity is incorrect")
+    } catch as err {
+        FileAppend(err.Message "`n" err.Extra "`n" err.Stack "`n" err.File ":" err.Line, "*", "UTF-8")
+        ExitApp(1)
+    } finally {
+        if IsObject(WebGui)
+            WebGui.Destroy()
+        try FileDelete(testIcon)
+        try FileDelete(testIcon ".png")
+        try FileDelete(testIcon ".exe.png")
+        try FileDelete(testIcon ".lnk")
+        try FileDelete(testIcon ".log")
+        try FileDelete(testIcon ".log.1.log")
+    }
+    ; The actual close callback must terminate this process, not hide it.
+    OnWindowClose()
+    FileAppend("Close callback returned instead of exiting", "*", "UTF-8")
+    ExitApp(1)
+}
+
+ErrorLogPath := A_ScriptDir "\MouseMacro.errors.log"
+; Remove only the obsolete temporary diagnostic file from older test builds.
+try FileDelete(A_ScriptDir "\MouseMacro.notifications.log")
+OnError(LogUnhandledAppError)
 OnExit(ReleaseMouseGuard)
 AppLanguage := ReadInterfaceLanguage(InterfaceSettingsPath)
-LoadAll()
+StartMinimized := ReadStartMinimized(InterfaceSettingsPath)
+ProfileNotifications := ReadProfileNotifications(InterfaceSettingsPath)
+try LoadAll()
+catch as err {
+    LogAppError("storage.load", "Could not open profile store", err)
+    MsgBox(UiText("Не удалось открыть хранилище профилей. Макросы не активированы. Исходные данные не изменялись. Проверь MouseMacro.profiles.ini и резервную копию.`n`n", "Could not open profile storage. Macros were not activated. Original data was not modified. Check MouseMacro.profiles.ini and its backup.`n`n") err.Message, "MouseMacro", "Icon!")
+    ExitApp(1)
+}
 StatusText := UiText("Готово", "Ready")
 RefreshList()
 SetupTray()
@@ -233,11 +395,13 @@ InitWebInterface()
 ^!Esc::CancelRecording()
 F9::StopPlayback()
 
+#HotIf IsRecording && !PickerOpen
 ~*LButton::RecordClick("LButton")
 ~*RButton::RecordClick("RButton")
 ~*MButton::RecordClick("MButton")
 ~*WheelUp::RecordClick("WheelUp")
 ~*WheelDown::RecordClick("WheelDown")
+#HotIf
 
 ; Mouse-key capture must stay active while the hotkey picker is open,
 ; even if a mouse driver briefly shifts focus away from WebView2.
@@ -270,3 +434,235 @@ F9::StopPlayback()
 #Include src\Storage.ahk
 #Include src\WebViewHost.ahk
 #Include src\WebActions.ahk
+#Include src\Profiles.ahk
+#Include src\Hotkeys.ahk
+
+
+; Phase-one profile regression suite, isolated from the real user INI and input hooks.
+RunProfileFoundationTests() {
+    global RegisteredProfileKeys
+    state := NewProfileState()
+    state := ProfileAdd(state, "App A", "C:\Tools\A.exe").state
+    state := ProfileAdd(state, "App B", "C:\Tools\B.exe").state
+    events := [{delay: 25, button: "LButton", x: 10, y: 20},
+        {type: "wheel", delay: 50, button: "WheelUp", x: -10, y: 30},
+        {type: "wait_image", delay: 5, timeout: 1000, variation: 0, image: "MouseMacro_Images\sample.png"},
+        ParseStep("I|100|LButton|500|0|old.png")]
+    for index, profile in state.profiles
+        state.macros.Push({id: index, profileId: profile.id, enabled: true, name: "Macro " index,
+            key: "^!F6", repeat: 2, events: CloneMacroSteps(events)})
+    state.nextMacroId := 4
+    if (CanonicalMacroKey("!^F6") != "^!f6" || CanonicalMacroKey("F9") != ""
+        || CanonicalMacroKey("^^F6") != "" || CanonicalMacroKey("~F6") != "")
+        throw Error("Hotkey normalization or reserved key protection failed")
+    index := BuildProfileHotkeyIndex(state)
+    try {
+        PrepareProfileHotkeys(index)
+        if (RegisteredProfileKeys.Count != 1)
+            throw Error("One OS hotkey variant must cover all three profiles")
+    } finally {
+        PruneProfileHotkeys("")
+    }
+    if RegisteredProfileKeys.Count
+        throw Error("Hotkey variant cleanup failed")
+    ; Editor selection must never constrain foreground dispatch.
+    for editorId in [1, 2, 3] {
+        state.selectedProfileId := editorId
+        index := BuildProfileHotkeyIndex(state)
+        if (ResolveProfileHotkey(index, "!^f6", "C:\TOOLS\A.EXE") != 1
+            || ResolveProfileHotkey(index, "^!F6", "C:\Tools\B.exe") != 1
+            || ResolveProfileHotkey(index, "^!F6", "C:\Tools\Other.exe") != 1
+            || ResolveProfileHotkey(index, "F8", "C:\Tools\A.exe") != 0
+            || ResolveProfileHotkey(index, "^!F6", "") != 0
+            || ResolveProfileHotkey(index, "^!F6", "C:\Tools\A.exe", true) != 0)
+            throw Error("Common precedence or unknown context failed")
+        if (ResolveForegroundProfile(index, "c:\tools\a.exe") != 2
+            || ResolveForegroundProfile(index, "c:\tools\b.exe") != 3
+            || ResolveForegroundProfile(index, "c:\tools\other.exe") != 1
+            || ResolveForegroundProfile(index, "") != 0)
+            throw Error("Foreground indicator follows editor instead of EXE")
+    }
+    state.macros[1].enabled := false
+    for editorId in [1, 2, 3] {
+        state.selectedProfileId := editorId
+        index := BuildProfileHotkeyIndex(state)
+        if (ResolveProfileHotkey(index, "^!F6", "C:\Tools\A.exe") != 2
+            || ResolveProfileHotkey(index, "^!F6", "C:\Tools\B.exe") != 3
+            || ResolveProfileHotkey(index, "^!F6", "C:\Elsewhere\A.exe") != 0)
+            throw Error("Automatic foreground selection or full-path match failed")
+    }
+    state.macros[1].enabled := true
+    state.profiles[2].includeCommon := false
+    index := BuildProfileHotkeyIndex(state)
+    if (ResolveProfileHotkey(index, "^!F6", "C:\Tools\A.exe") != 2
+        || ResolveProfileHotkey(index, "^!F6", "C:\Tools\B.exe") != 1
+        || ResolveProfileHotkey(index, "^!F6", "C:\Tools\Other.exe") != 1)
+        throw Error("Independent per-app Common preference failed")
+    state.macros[2].enabled := false
+    if ResolveProfileHotkey(BuildProfileHotkeyIndex(state), "^!F6", "C:\Tools\A.exe")
+        throw Error("Disabled macro dispatched")
+    state.macros[2].enabled := true
+    state.profiles[2].enabled := false
+    index := BuildProfileHotkeyIndex(state)
+    if (ResolveProfileHotkey(index, "^!F6", "C:\Tools\A.exe") != 1
+        || ResolveForegroundProfile(index, "c:\tools\a.exe") != 1)
+        throw Error("Disabled profile must fall back to Common")
+    state.profiles[2].enabled := true
+    state.profiles[1].enabled := false
+    index := BuildProfileHotkeyIndex(state)
+    if (ResolveProfileHotkey(index, "^!F6", "C:\Tools\A.exe") != 2
+        || ResolveProfileHotkey(index, "^!F6", "C:\Tools\B.exe") != 3
+        || ResolveProfileHotkey(index, "^!F6", "C:\Tools\Other.exe") != 0)
+        throw Error("Disabled Common profile dispatched or blocked app macros")
+    state.profiles[1].enabled := true
+    state.selectedProfileId := 2
+    state.paused := true
+    index := BuildProfileHotkeyIndex(state)
+    if (ResolveProfileHotkey(index, "^!F6", "C:\Tools\A.exe")
+        || ResolveProfileHotkey(index, "^!F6", "C:\Tools\B.exe")
+        || ResolveForegroundProfile(index, "c:\tools\a.exe"))
+        throw Error("Global pause failed")
+    state.paused := false
+    ; Alt+Tab through Common, unknown or unmatched apps must not repeat
+    ; a notice. A different application profile still produces a new notice.
+    observed := 0, announcements := []
+    for current in [0, 1, -1, 2, 2, 0, 2, 1, 2, -1, 2, 3, 0, 3, 1, 3, -1, 3, 2, 1, 2] {
+        next := NextObservedProfile(observed, current)
+        if (next != observed && next > 1)
+            announcements.Push(next)
+        observed := next
+    }
+    if (announcements.Length != 3 || announcements[1] != 2 || announcements[2] != 3
+        || announcements[3] != 2)
+        throw Error("Profile notification Alt+Tab deduplication failed")
+    state.profiles[1].enabled := false
+    if ResolveForegroundProfile(BuildProfileHotkeyIndex(state), "c:\tools\other.exe", -1) != -1
+        throw Error("Unmatched context must not enable Common")
+    state.profiles[1].enabled := true
+    rejected := false
+    try ProfileAdd(state, "Duplicate", "c:/tools/./a.exe")
+    catch ValueError
+        rejected := true
+    if !rejected
+        throw Error("Duplicate executable accepted")
+    rejected := false
+    try ProfileTransferBatch(state, [{id: 1, key: "!^f6"}], 2)
+    catch ValueError
+        rejected := true
+    if (!rejected || state.macros.Length != 3)
+        throw Error("Conflict must not mutate source state")
+    copy := ProfileTransferBatch(state, [{id: 1, key: "F7"}], 2)
+    copied := ProfileFindMacro(copy.state, copy.ids[1])
+    copied.events[1].delay := 999
+    if (copy.ids[1] != 4 || copied.profileId != 2 || state.macros[1].events[1].delay != 25
+        || state.macros.Length != 3 || copied.events.Length != 4)
+        throw Error("Independent macro copy failed")
+    moved := ProfileTransferBatch(copy.state, [{id: 4, key: "F7"}], 3, true)
+    if (moved.ids[1] != 4 || ProfileFindMacro(moved.state, 4).profileId != 3
+        || ProfileFindMacro(copy.state, 4).profileId != 2)
+        throw Error("Move did not retain ID or preserve original model")
+
+    rejected := false
+    try ProfileTransferBatch(state, [{id: 1, key: "F7"}, {id: 2, key: "F7"}], 3)
+    catch ValueError
+        rejected := true
+    if (!rejected || state.macros.Length != 3 || state.nextMacroId != 4)
+        throw Error("Batch conflict changed original state")
+    batch := ProfileTransferBatch(state, [{id: 1, key: "F7"}, {id: 2, key: "F8"}], 3)
+    if (batch.ids.Length != 2 || batch.ids[1] != 4 || batch.ids[2] != 5
+        || batch.state.macros.Length != 5 || state.macros.Length != 3)
+        throw Error("Batch copy IDs or count invalid")
+    batch.state.macros[4].events[1].delay := 999
+    if (state.macros[1].events[1].delay != 25)
+        throw Error("Batch copy shared mutable events")
+    batchMove := ProfileTransferBatch(state, [{id: 1, key: "F7"}, {id: 2, key: "F8"}], 3, true)
+    if (batchMove.state.macros.Length != 3 || batchMove.ids[1] != 1 || batchMove.ids[2] != 2
+        || batchMove.state.macros[1].profileId != 3 || state.macros[1].profileId != 1)
+        throw Error("Batch move ownership invalid")
+    same := ProfileTransferBatch(state, [{id: 1, key: "F7"}], 1)
+    if (same.ids[1] != 4 || same.state.macros[4].profileId != 1
+        || same.state.macros[4].name = state.macros[1].name || state.macros.Length != 3)
+        throw Error("Copy within same profile failed")
+    rejected := false
+    try ProfileTransferBatch(state, [{id: 1, key: "F7"}], 1, true)
+    catch ValueError
+        rejected := true
+    if !rejected
+        throw Error("Move to existing owner accepted")
+    mixed := ProfileTransferBatch(state, [{id: 1, key: "F7"}, {id: 2, key: "F8"}], 1)
+    if (mixed.state.macros.Length != 5 || mixed.state.macros[4].profileId != 1
+        || mixed.state.macros[5].profileId != 1 || mixed.state.macros[5].name != state.macros[2].name)
+        throw Error("Mixed source copy failed")
+    rejected := false
+    try ProfileTransferBatch(state, [{id: 1, key: "F7"}, {id: 1, key: "F8"}], 3)
+    catch ValueError
+        rejected := true
+    if !rejected
+        throw Error("Duplicate batch ID accepted")
+
+    dir := A_Temp "\MouseMacro_profile_test_" ProcessExist() "_" A_TickCount
+    DirCreate(dir)
+    try {
+        legacy := dir "\MouseMacro.ini", path := dir "\MouseMacro.profiles.ini", settings := dir "\settings.ini"
+        IniWrite(1, legacy, "Settings", "MacroCount")
+        IniWrite(23, legacy, "Settings", "NextId")
+        IniWrite(22, legacy, "Macro1", "Id")
+        IniWrite("Мой макрос", legacy, "Macro1", "Name")
+        IniWrite("F8", legacy, "Macro1", "Hotkey")
+        IniWrite(2, legacy, "Macro1", "Repeat")
+        IniWrite(events.Length, legacy, "Macro1", "StepCount")
+        for n, event in events
+            IniWrite(SerializeStep(event), legacy, "Macro1", "Step" n)
+        original := FileRead(legacy)
+        imported := OpenProfileStore(path, legacy, settings)
+        if (imported.macros.Length != 1 || imported.macros[1].id != 22
+            || imported.macros[1].profileId != 1 || imported.nextMacroId != 23
+            || imported.macros[1].name != "Мой макрос" || imported.macros[1].events.Length != 4
+            || FileRead(legacy) != original)
+            throw Error("Legacy migration changed or lost data")
+        state.macros[1].name := ' Macro "quoted" '
+        WriteProfileStore(state, path)
+        saved := OpenProfileStore(path, legacy, settings)
+        if (saved.macros[1].name != state.macros[1].name || saved.profiles.Length != 3
+            || saved.macros.Length != 3 || !FileExist(path ".bak") || FileRead(legacy) != original)
+            throw Error("Profile round-trip or backup failed")
+        if (saved.selectedProfileId != 2 || saved.profiles[2].includeCommon || !saved.profiles[3].includeCommon
+            || ResolveProfileHotkey(BuildProfileHotkeyIndex(saved), "^!F6", "C:\Tools\A.exe") != 2
+            || ResolveProfileHotkey(BuildProfileHotkeyIndex(saved), "^!F6", "C:\Tools\B.exe") != 1)
+            throw Error("Selected profile/Common preference after reload failed")
+        ; Simulate pre-test.4 schema 2: new fields have compatible defaults.
+        IniDelete(path, "Settings", "SelectedProfileId")
+        for i, profile in state.profiles
+            IniDelete(path, "Profile" i, "IncludeCommon")
+        earlier := ReadProfileStore(path)
+        if (earlier.selectedProfileId != 1 || !earlier.profiles[2].includeCommon || earlier.macros.Length != 3)
+            throw Error("Old schema 2 compatibility failed")
+        FileMove(path, path ".saved")
+        rejected := false
+        try OpenProfileStore(path, legacy, settings)
+        catch Error
+            rejected := true
+        if (!rejected || FileExist(path))
+            throw Error("Missing migrated store must not re-import legacy globals")
+        FileMove(path ".saved", path)
+        IniWrite(999, path, "Settings", "SchemaVersion")
+        rejected := false
+        try OpenProfileStore(path, legacy, settings)
+        catch Error
+            rejected := true
+        if (!rejected || IniRead(path, "Settings", "SchemaVersion") != "999")
+            throw Error("Unknown schema must fail closed")
+        invalid := dir "\bad.ini", invalidNew := dir "\bad-profiles.ini", invalidSettings := dir "\bad-settings.ini"
+        FileCopy(legacy, invalid)
+        IniWrite("invalid step", invalid, "Macro1", "Step2")
+        invalidOriginal := FileRead(invalid)
+        rejected := false
+        try OpenProfileStore(invalidNew, invalid, invalidSettings)
+        catch Error
+            rejected := true
+        if (!rejected || FileExist(invalidNew) || FileRead(invalid) != invalidOriginal)
+            throw Error("Corrupt legacy data must never be partially imported")
+    } finally {
+        try DirDelete(dir, true)
+    }
+}

@@ -1,26 +1,27 @@
-PlayById(id, *) {
-    global IsRecording, IsPlaying, StopRequested, PickerOpen, StatusText, CursorRestoreDelayMs, PlaybackProgress
-    if (IsRecording || IsPlaying || PickerOpen)
+PlayById(id, target := "") {
+    global IsRecording, IsPlaying, StopRequested, PickerOpen, StatusText, CursorRestoreDelayMs, PlaybackProgress, MacrosPaused, ProfileMutationInProgress, AppUpdatePending
+    if (IsRecording || IsPlaying || PickerOpen || MacrosPaused || ProfileMutationInProgress || AppUpdatePending)
         return
     macro := FindById(id)
     if (!IsObject(macro) || macro.events.Length = 0)
         return
 
-    ; Older INI files may contain image-click actions. Keep them in the file for
-    ; non-destructive migration, but never execute an unsupported click action.
-    for event in macro.events {
-        if (StepKind(event) = "image_click") {
-            MsgBox(UiText("Этот макрос содержит устаревший шаг «Клик по изображению».`n", "This macro contains an obsolete Image click step.`n")
-                . UiText("Функция удалена: удали этот шаг и замени обычным кликом. `n", "This feature was removed. Delete the step and replace it with a normal click. `n")
-                . UiText("Исходные данные сохранены в MouseMacro.ini.", "Original data is preserved in MouseMacro.ini."), "MouseMacro", "Icon!")
-            return
-        }
+    profile := FindProfile(macro.profileId)
+    if (!macro.enabled || !IsObject(profile) || !profile.enabled)
+        return
+    if (macro.profileId != 1) {
+        if !IsObject(target) || target.path != NormalizeProfileExe(profile.exePath)
+            || !ProfileTargetMatches(target, ActiveWindowContext())
+            return WebReport(UiText("Целевое окно не активно.", "Target window is not active."), "warning")
+    } else if (IsObject(target) && !ProfileTargetMatches(target, ActiveWindowContext())) {
+        return
     }
 
-    ; Validate image file references before blocking physical mouse input.
+    ; Preserve legacy INI data, but never execute any part of an obsolete macro.
     for event in macro.events {
-        if (StepKind(event) = "wait_image" && !FileExist(ResolveTemplatePath(event.image))) {
-            MsgBox(UiText("Не найден файл образца:`n", "Template file not found:`n") event.image UiText("`n`nПроверь папку MouseMacro_Images.", "`n`nCheck the MouseMacro_Images folder."), "MouseMacro", "Icon!")
+        kind := StepKind(event)
+        if (kind != "click" && kind != "wheel") {
+            WebReport(UiText("Макрос содержит устаревшие шаги. Удали их перед запуском.", "Macro contains obsolete steps. Remove them before playback."), "warning")
             return
         }
     }
@@ -28,10 +29,14 @@ PlayById(id, *) {
     ; A mouse-bound hotkey fires on button-down. Wait asynchronously for
     ; its release before enabling the physical mouse-blocking guard.
     if PhysicalMouseButtonHeld() {
-        QueuePlaybackAfterRelease(id)
+        QueuePlaybackAfterRelease(id, target)
         return
     }
 
+    if !ProfileWindowActive(target)
+        return
+    if (macro.profileId = 1)
+        target := ""
     MouseGetPos(&startX, &startY)
     IsPlaying := true
     StopRequested := false
@@ -55,9 +60,9 @@ PlayById(id, *) {
             for index, event in macro.events {
                 PlaybackProgress.step := index
                 targetTick += event.delay
-                while (!StopRequested && A_TickCount < targetTick)
+                while (!PlaybackShouldStop(target) && A_TickCount < targetTick)
                     Sleep(Min(10, targetTick - A_TickCount))
-                if StopRequested {
+                if PlaybackShouldStop(target) {
                     wasStopped := true
                     break
                 }
@@ -66,45 +71,42 @@ PlayById(id, *) {
                     ; Replay one physical wheel notch at the recorded pointer position.
                     ; The next event keeps its own recorded delay.
                     MouseMove(event.x, event.y, 0)
+                    if PlaybackShouldStop(target) || !PlaybackPointInTarget(target) {
+                        stopReason := UiText("Действие отменено: указатель вне целевого окна.", "Action canceled: pointer outside the target window.")
+                        wasStopped := true
+                        break
+                    }
                     SendEvent("{" event.button "}")
-                    continue
-                }
-                if (kind = "wait_image") {
-                    found := FindImageWithTimeout(event, &foundX, &foundY)
-                    if StopRequested {
-                        wasStopped := true
-                        break
-                    }
-                    if !found {
-                        stopReason := UiText("Изображение не появилось за ", "Image did not appear within ") event.timeout UiText(" мс: ", " ms: ") event.image
-                        wasStopped := true
-                        break
-                    }
-                    targetTick := A_TickCount
                     continue
                 }
                 clickX := event.x
                 clickY := event.y
                 clickButton := event.button
                 MouseMove(clickX, clickY, 0)
+                if PlaybackShouldStop(target) || !PlaybackPointInTarget(target) {
+                    stopReason := UiText("Действие отменено: указатель вне целевого окна.", "Action canceled: pointer outside the target window.")
+                    wasStopped := true
+                    break
+                }
                 heldButton := clickButton
                 SendEvent("{" heldButton " down}")
                 Sleep(50)
                 SendEvent("{" heldButton " up}")
                 heldButton := ""
             }
-            if (wasStopped || StopRequested)
+            if (wasStopped || PlaybackShouldStop(target))
                 break
         }
         ; Allow the last mouse-up to reach the target before restoring position.
         if (!wasStopped && !StopRequested) {
             endTick := A_TickCount + CursorRestoreDelayMs
-            while (!StopRequested && A_TickCount < endTick)
+            while (!PlaybackShouldStop(target) && A_TickCount < endTick)
                 Sleep(Min(10, endTick - A_TickCount))
-            if StopRequested
+            if PlaybackShouldStop(target)
                 wasStopped := true
         }
     } catch as err {
+        LogAppError("playback", "Playback failed", err)
         errorText := err.Message
     } finally {
         if (heldButton != "")
@@ -118,6 +120,8 @@ PlayById(id, *) {
 
         if (errorText != "")
             StatusText := UiText("Ошибка воспроизведения: ", "Playback error: ") errorText
+        else if !ProfileWindowActive(target)
+            StatusText := UiText("Воспроизведение остановлено: целевое окно потеряло фокус.", "Playback stopped: target window lost focus.")
         else if (stopReason != "")
             StatusText := stopReason
         else
@@ -127,35 +131,20 @@ PlayById(id, *) {
         MsgBox(UiText("Воспроизведение прервано:`n", "Playback interrupted:`n") errorText, "MouseMacro", "Icon!")
 }
 
-FindImageWithTimeout(event, &foundX, &foundY) {
-    global StopRequested
-    path := ResolveTemplatePath(event.image)
-    if !FileExist(path)
-        throw Error(UiText("Отсутствует образец изображения: ", "Image template missing: ") path)
-    left := SysGet(76)   ; SM_XVIRTUALSCREEN (may be negative)
-    top := SysGet(77)    ; SM_YVIRTUALSCREEN
-    width := SysGet(78)  ; SM_CXVIRTUALSCREEN
-    height := SysGet(79) ; SM_CYVIRTUALSCREEN
-    if (width < 1 || height < 1)
-        throw Error(UiText("Не удалось определить размеры рабочего стола.", "Could not determine desktop dimensions."))
-    imageSize := GetTemplateSize(path)
-    if (imageSize.w > width || imageSize.h > height)
-        return false
-    options := "*" event.variation " " path
-    deadline := A_TickCount + event.timeout
-    Loop {
-        if StopRequested
-            return false
-        if ImageSearch(&foundX, &foundY, left, top, left + width - 1, top + height - 1, options)
-            return true
-        if (event.timeout = 0 || A_TickCount >= deadline)
-            return false
-        Sleep(Min(100, Max(1, deadline - A_TickCount)))
-    }
+PlaybackPointInTarget(target) {
+    if !IsObject(target)
+        return true
+    MouseGetPos(,, &under)
+    return under = target.hwnd || (under && DllCall("User32\GetAncestor", "Ptr", under, "UInt", 2, "Ptr") = target.hwnd)
 }
 
-; WH_MOUSE_LL: suppress physical mouse events, but let our SendEvent/MouseMove through.
-; Unlike BlockInput On, it leaves keyboard input (including emergency F9) available.
+PlaybackShouldStop(target) {
+    global StopRequested
+    if !ProfileWindowActive(target)
+        StopRequested := true
+    return StopRequested
+}
+
 StartMouseGuard() {
     global MouseGuardHook, MouseGuardCallback, MouseGuardActive
     if MouseGuardHook {
@@ -217,14 +206,16 @@ PhysicalMouseButtonHeld() {
 }
 
 CancelPendingPlayback() {
-    global PendingPlaybackId, PendingPlaybackDeadline
+    global PendingPlaybackId, PendingPlaybackDeadline, PendingPlaybackTarget
+    PendingPlaybackTarget := ""
     PendingPlaybackId := 0
     PendingPlaybackDeadline := 0
     SetTimer(PlayPendingAfterRelease, 0)
 }
 
-QueuePlaybackAfterRelease(id) {
-    global PendingPlaybackId, PendingPlaybackDeadline, StatusText
+QueuePlaybackAfterRelease(id, target := "") {
+    global PendingPlaybackId, PendingPlaybackDeadline, PendingPlaybackTarget, StatusText
+    PendingPlaybackTarget := target
     PendingPlaybackId := id
     PendingPlaybackDeadline := A_TickCount + 5000
     StatusText := UiText("Отпусти кнопку мыши для запуска макроса. F9 — отмена.", "Release the mouse button to start the macro. F9 — cancel.")
@@ -232,14 +223,14 @@ QueuePlaybackAfterRelease(id) {
 }
 
 PlayPendingAfterRelease(*) {
-    global PendingPlaybackId, PendingPlaybackDeadline
-    global IsRecording, IsPlaying, PickerOpen, StatusText
+    global PendingPlaybackId, PendingPlaybackDeadline, PendingPlaybackTarget
+    global IsRecording, IsPlaying, PickerOpen, StatusText, MacrosPaused, EditorModalOpen
     id := PendingPlaybackId
     if !id {
         SetTimer(PlayPendingAfterRelease, 0)
         return
     }
-    if (IsRecording || IsPlaying || PickerOpen) {
+    if (IsRecording || IsPlaying || PickerOpen || EditorModalOpen || MacrosPaused || !ProfileWindowActive(PendingPlaybackTarget)) {
         CancelPendingPlayback()
         return
     }
@@ -250,8 +241,9 @@ PlayPendingAfterRelease(*) {
     }
     if PhysicalMouseButtonHeld()
         return
+    target := PendingPlaybackTarget
     CancelPendingPlayback()
     ; Run outside the originating mouse-hotkey callback and only after release.
-    PlayById(id)
+    PlayById(id, target)
 }
 

@@ -117,3 +117,15 @@ jobs:
           }
           if (Test-Path $stderr) { Get-Content $stderr | ForEach-Object { Write-Host $_ } }
           if ($p.ExitCode -ne 0) { throw "Version regression tests failed: $($p.ExitCode)" }
+
+      - name: Test native tray window and application icon
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP\ahk" -Filter AutoHotkey64.exe -Recurse | Select-Object -First 1
+          $out = Join-Path $env:RUNNER_TEMP 'tray_test_output.txt'
+          $err = Join-Path $env:RUNNER_TEMP 'tray_test_error.txt'
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList @('/ErrorStdOut=UTF-8', ('"' + (Join-Path $PWD 'MouseMacro_WebView.ahk') + '"'), '--test-tray') -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          $null = $p.Handle
+          if (!$p.WaitForExit(20000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; throw 'Native tray test timed out' }
+          Get-Content -LiteralPath $out,$err | ForEach-Object { Write-Host $_ }
+          if ($p.ExitCode -ne 0) { throw "Native tray test failed: $($p.ExitCode)" }

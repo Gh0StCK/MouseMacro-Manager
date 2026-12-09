@@ -1,25 +1,69 @@
 WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g := "", h := "") {
     global SelectedId, Macros, StatusText
     global IsRecording, IsPlaying, PickerOpen, WebGui, WebLastState
+    global SelectedProfileId, EditorModalOpen, ProfileMutationInProgress
+    if ProfileMutationInProgress
+        return
     try {
         switch command {
+            case "modalState":
+                EditorModalOpen := String(a) = "on"
+                if EditorModalOpen
+                    CancelPendingPlayback()
+            case "selectProfile":
+                SelectApplicationProfile(Integer(a))
+            case "showCommon":
+                SetProfileCommon(String(a) = "1")
+            case "profileSave":
+                if ProfileOperationsAllowed() {
+                    SaveApplicationProfile(Integer(a), String(b), String(c), Integer(d))
+                    WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
+                }
+            case "profileToggle":
+                if ProfileOperationsAllowed() {
+                    ToggleApplicationProfile(Integer(a))
+                    WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
+                }
+            case "profileDelete":
+                if ProfileOperationsAllowed() {
+                    DeleteApplicationProfile(Integer(a), String(b))
+                    WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
+                }
+            case "listApps":
+                if ProfileOperationsAllowed()
+                    ListProfileApplications()
+            case "browseProfileExe":
+                if ProfileOperationsAllowed() {
+                    path := FileSelect(1,, UiText("Выбери программу", "Select application"), "Applications (*.exe)")
+                    if path
+                        WebGui.PostWebMessageAsJson('{"type":"profileExe","path":' WebJsonQuote(path) '}')
+                }
+            case "transferBatch":
+                if ProfileOperationsAllowed()
+                    TransferApplicationBatch(String(a), Integer(b), String(c))
+            case "batchMacro":
+                if ProfileOperationsAllowed()
+                    BatchApplicationMacros(String(a), String(b))
+            case "pauseMacros":
+                ToggleMacroPause()
             case "setLanguage":
                 SetInterfaceLanguage(String(a))
+            case "setAppSettings":
+                SetAppSettings(String(a), String(b))
             case "checkUpdate":
                 CheckAppUpdates()
             case "applyUpdate":
                 ApplyAppUpdate()
             case "ready":
                 WebLastState := ""
-                PublishWebState()
+                PublishWebState(true)
             case "picker":
                 PickerOpen := (String(a) = "on")
-                for macro in Macros {
-                    try Hotkey(macro.key, PickerOpen ? "Off" : "On")
-                }
+                if PickerOpen
+                    CancelPendingPlayback()
             case "selectMacro":
                 id := Integer(a)
-                if !IsObject(FindById(id))
+                if !ProfileMacroVisible(FindById(id))
                     return
                 SelectedId := id
                 RefreshSteps()
@@ -32,18 +76,13 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                 SetSelectedRows(rows)
             case "startRecording":
                 if !IsRecording && !IsPlaying && !PickerOpen
-                    BeginNewRecording(String(a))
+                    BeginNewRecording(String(a), String(b) = "" ? 0 : Integer(b))
             case "finishRecording":
                 FinishRecording()
             case "cancelRecording":
                 CancelRecording()
             case "recordExtra":
                 AddStepsToSelected()
-            case "play":
-                ; Return the synchronous WebView2 bridge callback before executing
-                ; a possibly long macro; F9 and UI state remain responsive.
-                if !IsRecording && !IsPlaying && !PickerOpen
-                    SetTimer(PlaySelected, -30)
             case "stop":
                 StopPlayback()
             case "rename":
@@ -62,35 +101,6 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
             case "rekey":
                 if !IsRecording && !IsPlaying && !PickerOpen && CheckKey(String(a), SelectedId)
                     ApplyNewKey(SelectedId, String(a))
-            case "copy":
-                if !IsRecording && !IsPlaying && !PickerOpen && CheckKey(String(a))
-                    CopyMacro(SelectedId, String(a))
-            case "deleteMacro":
-                if !IsRecording && !IsPlaying && !PickerOpen {
-                    macro := GetSelected()
-                    if !IsObject(macro)
-                        return
-                    removedIndex := 0
-                    for index, item in Macros {
-                        if (item.id = macro.id) {
-                            removedIndex := index
-                            break
-                        }
-                    }
-                    if !removedIndex
-                        return
-                    try Hotkey(macro.key, "Off")
-                    Macros.RemoveAt(removedIndex)
-                    SelectedId := 0
-                    saved := TrySaveAll()
-                    if !saved {
-                        Macros.InsertAt(removedIndex, macro)
-                        SelectedId := macro.id
-                        try Hotkey(macro.key, "On")
-                    }
-                    RefreshList(saved ? 0 : macro.id)
-                    WebReport(saved ? UiText("Макрос удалён.", "Macro deleted.") : UiText("Удаление отменено: не удалось сохранить INI.", "Deletion canceled: could not save INI."), saved ? "success" : "error")
-                }
             case "repeat":
                 if !IsRecording && !IsPlaying && !PickerOpen && String(a) ~= "^\d+$" {
                     count := Integer(a)
@@ -122,36 +132,13 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                 MoveStep(-1)
             case "moveDown":
                 MoveStep(1)
-            case "browseImage":
-                path := FileSelect(1,, UiText("Выбери файл образца", "Select template file"), UiText("Изображения (*.png; *.bmp; *.jpg; *.jpeg)", "Images (*.png; *.bmp; *.jpg; *.jpeg)"))
-                if (path != "") {
-                    photo := ""
-                    try photo := WebImageDataUri(path)
-                    WebGui.PostWebMessageAsJson('{"type":"imagePicked","path":' WebJsonQuote(path)
-                        . ',"preview":' WebJsonQuote(photo) '}')
-                }
-            case "previewImage":
-                path := ResolveTemplatePath(String(a))
-                if FileExist(path) {
-                    photo := ""
-                    try photo := WebImageDataUri(path)
-                    WebGui.PostWebMessageAsJson('{"type":"imagePicked","path":' WebJsonQuote(String(a))
-                        . ',"preview":' WebJsonQuote(photo) '}')
-                }
-            case "imageSave":
-                if !IsRecording && !IsPlaying && !PickerOpen
-                    WebSaveImage(String(a), String(b), String(c), String(d), String(e), String(f))
-            case "testImage":
-                ; Do not hide WebView during a synchronous JS-to-AHK callback.
-                ; Schedule the probe immediately after the bridge call returns.
-                SetTimer(WebTestImage.Bind(String(a), String(b)), -30)
             case "exit":
                 ExitManager()
             case "help":
-                MsgBox(UiText("Запись: Ctrl+Alt+R. Отмена записи: Ctrl+Alt+Esc. Аварийная остановка воспроизведения: F9.`n`nЗаписываются клики и прокрутка колеса вверх/вниз (с координатами и паузами). «Редактировать шаг» меняет координаты и действие мыши. «Изменить паузы» работает сразу с несколькими шагами. Ожидание изображения останавливает макрос по тайм-ауту.", "Recording: Ctrl+Alt+R. Cancel recording: Ctrl+Alt+Esc. Emergency playback stop: F9.`n`nClicks and wheel scrolling up/down are recorded with coordinates and delays. Edit step changes coordinates and mouse action. Edit delays works on multiple steps. Wait for image stops the macro on timeout."), "MouseMacro")
+                MsgBox(UiText("Запись: Ctrl+Alt+R. Отмена записи: Ctrl+Alt+Esc. Аварийная остановка воспроизведения: F9.`n`nЗаписываются клики и прокрутка колеса вверх/вниз (с координатами и паузами). «Редактировать» меняет действие и паузу одного шага или паузы нескольких выбранных шагов. Запуск макросов — назначенными горячими клавишами.", "Recording: Ctrl+Alt+R. Cancel recording: Ctrl+Alt+Esc. Emergency playback stop: F9.`n`nClicks and wheel scrolling up/down are recorded with coordinates and delays. Edit changes a single step or the delays of multiple selected steps. Run macros using their assigned hotkeys."), "MouseMacro")
         }
     } catch as err {
-        WebReport(UiText("Ошибка: ", "Error: ") err.Message, "error")
+        WebReport(UiText("Ошибка: ", "Error: ") err.Message, "error", err)
     }
     PublishWebState()
 }
@@ -193,7 +180,7 @@ WebEditClick(rowRaw, xRaw, yRaw, buttonRaw, delayRaw) {
 }
 
 WebSetDelay(value) {
-
+    global WebGui
     macro := GetSelected()
     if !IsObject(macro)
         return
@@ -206,6 +193,11 @@ WebSetDelay(value) {
         WebReport(UiText("Сначала выдели один или несколько шагов.", "Select one or more steps first."), "warning")
         return
     }
+    for row in rows {
+        kind := StepKind(macro.events[row])
+        if (kind != "click" && kind != "wheel")
+            return WebReport(UiText("Устаревший шаг: удали его.", "Obsolete step: remove it."), "warning")
+    }
     before := CloneMacroSteps(macro.events)
     for row in rows
         macro.events[row].delay := Integer(value)
@@ -213,121 +205,6 @@ WebSetDelay(value) {
     RefreshSteps()
     SetSelectedRows(rows)
     WebReport(saved ? UiText("Задержка обновлена для ", "Delay updated for ") rows.Length UiText(" шаг(ов).", " step(s).") : UiText("Паузы не изменены: сохранение INI не удалось.", "Delays unchanged: could not save INI."), saved ? "success" : "error")
-}
-
-WebSaveImage(kind, rawPath, timeoutRaw, variationRaw, delayRaw, editRowRaw) {
-    global WebGui
-    macro := GetSelected()
-    if !IsObject(macro)
-        return
-    if (kind != "wait_image") {
-        WebReport(UiText("Клик по изображению удалён. Доступно только ожидание изображения.", "Image clicking was removed. Only Wait for image is available."), "warning")
-        return
-    }
-    if !(timeoutRaw ~= "^\d+$") || Integer(timeoutRaw) > 60000
-        return WebReport(UiText("Ожидание: от 0 до 60000 мс.", "Wait: 0 to 60000 ms."), "warning")
-    if !(variationRaw ~= "^\d+$") || Integer(variationRaw) > 255
-        return WebReport(UiText("Допуск цвета: от 0 до 255.", "Color tolerance: 0 to 255."), "warning")
-    if !(delayRaw ~= "^\d+$") || Integer(delayRaw) > 600000
-        return WebReport(UiText("Пауза: от 0 до 600000 мс.", "Delay: 0 to 600000 ms."), "warning")
-    path := ResolveTemplatePath(Trim(rawPath, ' "'))
-    if !FileExist(path)
-        return WebReport(UiText("Файл образца не найден.", "Template file not found."), "warning")
-    SplitPath(path, , , &ext)
-    if !InStr("|png|bmp|jpg|jpeg|", "|" StrLower(ext) "|")
-        return WebReport(UiText("Допустимы только PNG, BMP, JPG.", "Only PNG, BMP and JPG are supported."), "warning")
-    try {
-        size := GetTemplateSize(path)
-        if (size.w < 1 || size.h < 1)
-            throw Error(UiText("Файл не является изображением.", "The file is not an image."))
-    } catch as err {
-        return WebReport(UiText("Не удалось прочитать изображение: ", "Could not read the image: ") err.Message, "error")
-    }
-    row := (editRowRaw ~= "^\d+$") ? Integer(editRowRaw) : 0
-    if (row < 1 || row > macro.events.Length)
-        row := 0
-    if !row {
-        if (macro.events.Length >= 10000)
-            return WebReport(UiText("Нельзя добавить шаг: достигнут предел 10000 шагов.", "Cannot add a step: the 10,000-step limit was reached."), "warning")
-        rows := SelectedStepRows()
-        selectedRow := rows.Length ? rows[1] : 0
-        if (rows.Length > 1)
-            return WebReport(UiText("Для вставки выбери один шаг или сними выделение.", "Select one step for insertion or clear the selection."), "warning")
-    }
-    if row {
-        prev := macro.events[row]
-        if (StepKind(prev) = "click" || StepKind(prev) = "wheel")
-            return WebReport(UiText("Редактирование образца доступно только шагам с изображением.", "Template editing is only available for image steps."), "warning")
-        stored := (ResolveTemplatePath(prev.image) = path) ? prev.image : StoreTemplate(path)
-    } else {
-        stored := StoreTemplate(path)
-    }
-    before := CloneMacroSteps(macro.events)
-    action := {type: kind, image: stored, timeout: Integer(timeoutRaw), variation: Integer(variationRaw), delay: Integer(delayRaw)}
-    if row {
-        macro.events[row] := action
-    } else {
-        row := selectedRow ? selectedRow + 1 : macro.events.Length + 1
-        macro.events.InsertAt(row, action)
-    }
-    saved := CommitStepChange(macro, before)
-    RefreshList(macro.id)
-    SetSelectedRow(Min(row, macro.events.Length))
-    WebReport(saved ? UiText("Шаг ожидания изображения сохранён.", "Wait for image step saved.") : UiText("Шаг не изменён: сохранить INI не удалось.", "Step unchanged: could not save INI."), saved ? "success" : "error")
     if saved
         try WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
-}
-
-WebTestImage(rawPath, rawVariation) {
-    global WebGui, IsRecording, IsPlaying, PickerOpen
-    if (IsRecording || IsPlaying || PickerOpen)
-        return WebReport(UiText("Проверка доступна только когда макрос не выполняется.", "Testing is only available while no macro is running."), "warning")
-    if !(rawVariation ~= "^\d+$") || Integer(rawVariation) > 255
-        return WebReport(UiText("Допуск цвета: от 0 до 255.", "Color tolerance: 0 to 255."), "warning")
-    path := ResolveTemplatePath(Trim(rawPath, ' "'))
-    if !FileExist(path)
-        return WebReport(UiText("Сначала выбери существующий файл изображения.", "Select an existing image file first."), "warning")
-    SplitPath(path, , , &ext)
-    if !InStr("|png|bmp|jpg|jpeg|", "|" StrLower(ext) "|")
-        return WebReport(UiText("Для проверки поддерживаются PNG, BMP и JPG.", "PNG, BMP and JPG are supported for testing."), "warning")
-    wasFound := false
-    errText := ""
-    foundX := 0
-    foundY := 0
-    try {
-        ; The browser preview must not be included in the image-search area.
-        WinHide("ahk_id " WebGui.Hwnd)
-        Sleep(200)
-        event := {image: path, variation: Integer(rawVariation), timeout: 0}
-        wasFound := FindImageWithTimeout(event, &foundX, &foundY)
-    } catch as err {
-        errText := err.Message
-    } finally {
-        WebGui.Show()
-    }
-    if (errText != "")
-        WebReport(UiText("Ошибка проверки изображения: ", "Image test error: ") errText, "error")
-    else if wasFound
-        WebReport(UiText("Образец найден на экране: X=", "Template found on screen: X=") foundX ", Y=" foundY UiText(". Клик не выполнялся.", ". No click was performed."), "success")
-    else
-        WebReport(UiText("Образец на экране не найден. Проверь масштаб и допуск цвета.", "Template not found on screen. Check scaling and color tolerance."), "warning")
-}
-
-WebImageDataUri(path) {
-    SplitPath(path, , , &ext)
-    format := StrLower(ext) = "png" ? "image/png" : (StrLower(ext) = "bmp" ? "image/bmp" : "image/jpeg")
-    ; Check the size before reading a potentially huge file into memory.
-    if FileGetSize(path) > 1500000
-        return ""
-    bytes := FileRead(path, "RAW")
-    if bytes.Size > 1500000
-        return ""
-    flags := 0x40000001 ; CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF
-    chars := 0
-    if !DllCall("Crypt32\CryptBinaryToStringW", "ptr", bytes.Ptr, "uint", bytes.Size, "uint", flags, "ptr", 0, "uint*", &chars)
-        return ""
-    output := Buffer(chars * 2, 0)
-    if !DllCall("Crypt32\CryptBinaryToStringW", "ptr", bytes.Ptr, "uint", bytes.Size, "uint", flags, "ptr", output.Ptr, "uint*", &chars)
-        return ""
-    return "data:" format ";base64," StrGet(output.Ptr, "UTF-16")
 }

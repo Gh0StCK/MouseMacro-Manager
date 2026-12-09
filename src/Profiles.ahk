@@ -1,0 +1,475 @@
+; Application profile domain model. ID 1 is the permanent common profile.
+; No GUI, filesystem writes, hotkey registration or OS input side effects here.
+
+NewProfileState() {
+    return {profiles: [{id: 1, name: "", exePath: "", enabled: true, includeCommon: true}],
+        macros: [], nextProfileId: 2, nextMacroId: 1, paused: false, selectedProfileId: 1}
+}
+
+NormalizeProfileExe(path) {
+    path := StrReplace(Trim(String(path)), "/", "\")
+    ; Normal drive-letter and UNC executable paths only; no relative/device paths.
+    if !RegExMatch(path, "i)^(?:[a-z]:\\|\\\\[^\\?\.][^\\]*\\[^\\]+\\).+\.exe$")
+        return ""
+    if RegExMatch(path, '[\x00-\x1f"<>|?*]')
+        return ""
+    pathBuffer := Buffer(65536, 0)
+    length := DllCall("Kernel32\GetFullPathNameW", "Str", path, "UInt", pathBuffer.Size // 2,
+        "Ptr", pathBuffer, "Ptr", 0, "UInt")
+    if (!length || length >= pathBuffer.Size // 2)
+        return ""
+    return StrLower(StrGet(pathBuffer, length, "UTF-16"))
+}
+
+ProfileFind(state, id) {
+    for profile in state.profiles {
+        if (profile.id = id)
+            return profile
+    }
+    return ""
+}
+
+ProfileFindMacro(state, id) {
+    for macro in state.macros {
+        if (macro.id = id)
+            return macro
+    }
+    return ""
+}
+
+ProfileNameValid(name) {
+    return Trim(name) != "" && StrLen(name) <= 1024 && !RegExMatch(name, "[\x00-\x1f]")
+}
+
+ProfileIntegerValid(value, minimum, maximum) {
+    return Type(value) = "Integer" && value >= minimum && value <= maximum
+}
+
+ValidateProfileState(state) {
+    ; Reject malformed or ambiguous state before any registrations or persistence.
+    if (!ProfileIntegerValid(state.profiles.Length, 1, 1000)
+        || state.macros.Length > 1000 || !ProfileIntegerValid(state.paused, 0, 1))
+        throw ValueError("Invalid profile store counts or pause state")
+    ids := Map(), paths := Map(), macroIds := Map(), keys := Map()
+    maxProfileId := 0, maxMacroId := 0
+    for profile in state.profiles {
+        if (!ProfileIntegerValid(profile.id, 1, 2147483646)
+            || ids.Has(profile.id) || !ProfileIntegerValid(profile.enabled, 0, 1)
+            || !ProfileIntegerValid(profile.includeCommon, 0, 1))
+            throw ValueError("Invalid or duplicate profile ID")
+        ids[profile.id] := true
+        maxProfileId := Max(maxProfileId, profile.id)
+        if (profile.id = 1) {
+            if (profile.exePath != "" || profile.name != "")
+                throw ValueError("Common profile cannot have an application or custom name")
+            continue
+        }
+        normalized := NormalizeProfileExe(profile.exePath)
+        if (!ProfileNameValid(profile.name) || normalized = "" || paths.Has(normalized))
+            throw ValueError("Invalid or duplicate application profile")
+        paths[normalized] := profile.id
+    }
+    if !ids.Has(1)
+        throw ValueError("Common profile missing")
+    if (!ProfileIntegerValid(state.selectedProfileId, 1, 2147483646) || !ids.Has(state.selectedProfileId))
+        throw ValueError("Invalid selected profile")
+    for macro in state.macros {
+        if (!ProfileIntegerValid(macro.id, 1, 2147483646) || macroIds.Has(macro.id)
+            || !ProfileIntegerValid(macro.profileId, 1, 2147483646) || !ids.Has(macro.profileId)
+            || !ProfileIntegerValid(macro.enabled, 0, 1) || !ProfileNameValid(macro.name)
+            || !ProfileIntegerValid(macro.repeat, 1, 1000)
+            || !ProfileIntegerValid(macro.events.Length, 1, 10000))
+            throw ValueError("Invalid macro or profile ownership")
+        canonical := CanonicalMacroKey(macro.key)
+        if (canonical = "")
+            throw ValueError("Invalid or reserved macro hotkey: " macro.key)
+        compound := macro.profileId ":" canonical
+        if keys.Has(compound)
+            throw ValueError("Duplicate hotkey within profile: " compound)
+        keys[compound] := true
+        macroIds[macro.id] := true
+        maxMacroId := Max(maxMacroId, macro.id)
+    }
+    if (!ProfileIntegerValid(state.nextProfileId, maxProfileId + 1, 2147483647)
+        || !ProfileIntegerValid(state.nextMacroId, maxMacroId + 1, 2147483647))
+        throw ValueError("Invalid next identifier")
+    return true
+}
+
+ProfileStateClone(state) {
+    ; Copy collection ownership. Individual records are replaced, not mutated.
+    return {profiles: state.profiles.Clone(), macros: state.macros.Clone(),
+        nextProfileId: state.nextProfileId, nextMacroId: state.nextMacroId, paused: state.paused,
+        selectedProfileId: state.selectedProfileId}
+}
+
+ProfileAdd(state, name, exePath) {
+    candidate := ProfileStateClone(state)
+    id := candidate.nextProfileId
+    candidate.profiles.Push({id: id, name: Trim(name), exePath: exePath, enabled: true, includeCommon: true})
+    candidate.nextProfileId += 1
+    ValidateProfileState(candidate)
+    return {state: candidate, id: id}
+}
+
+; Batch operations build one independent candidate, then validate once.
+ProfileTransferBatch(state, requests, targetId, move := false) {
+    if (!IsObject(ProfileFind(state, targetId)) || !requests.Length || requests.Length > 1000)
+        throw ValueError("Invalid transfer destination or selection")
+    if (!move && state.macros.Length + requests.Length > 1000)
+        throw ValueError(UiText("Превышен предел 1000 макросов.", "The 1,000-macro limit would be exceeded."))
+    candidate := ProfileStateClone(state)
+    positions := Map(), seen := Map(), resultIds := []
+    for i, macro in state.macros
+        positions[macro.id] := i
+    for request in requests {
+        if (!positions.Has(request.id) || seen.Has(request.id))
+            throw ValueError("Invalid or duplicate macro ID")
+        seen[request.id] := true
+        index := positions[request.id]
+        original := state.macros[index]
+        if (move && original.profileId = targetId)
+            throw ValueError(UiText("Макрос уже находится в целевом профиле.", "A macro already belongs to the destination profile."))
+        if (CanonicalMacroKey(request.key) = "")
+            throw ValueError(UiText("Недопустимая горячая клавиша: ", "Invalid hotkey: ") request.key)
+        macro := original.Clone()
+        macro.profileId := targetId
+        macro.key := request.key
+        if move {
+            candidate.macros[index] := macro
+        } else {
+            macro.id := candidate.nextMacroId
+            candidate.nextMacroId += 1
+            macro.events := CloneMacroSteps(original.events)
+            if (original.profileId = targetId) {
+                suffix := UiText(" (копия)", " (copy)")
+                macro.name := SubStr(original.name, 1, 1024 - StrLen(suffix)) suffix
+            }
+            candidate.macros.Push(macro)
+        }
+        resultIds.Push(macro.id)
+    }
+    ValidateProfileState(candidate)
+    return {state: candidate, ids: resultIds}
+}
+
+ParseVisibleMacroIds(raw) {
+    ids := [], seen := Map()
+    for part in StrSplit(raw, ",") {
+        if !(part ~= "^\d{1,10}$")
+            throw ValueError("Invalid macro selection")
+        id := Integer(part)
+        if (seen.Has(id) || !ProfileMacroVisible(FindById(id)))
+            throw ValueError(UiText("Выбор макросов изменился. Выбери их снова.", "Macro selection changed. Select the macros again."))
+        seen[id] := true
+        ids.Push(id)
+    }
+    if (!ids.Length || ids.Length > 1000)
+        throw ValueError("Invalid macro selection size")
+    return ids
+}
+
+TransferApplicationBatch(raw, targetId, mode) {
+    global WebGui
+    if !ProfileOperationsAllowed()
+        return
+    if (mode != "copy" && mode != "move")
+        throw ValueError("Invalid transfer operation")
+    requests := [], ids := ""
+    for part in StrSplit(raw, ",") {
+        pair := StrSplit(part, ":")
+        if (pair.Length != 2 || !(pair[1] ~= "^\d{1,10}$"))
+            throw ValueError("Invalid transfer request")
+        ids .= (A_Index > 1 ? "," : "") pair[1]
+        requests.Push({id: Integer(pair[1]), key: pair[2]})
+    }
+    ParseVisibleMacroIds(ids)
+    result := ProfileTransferBatch(CurrentProfileState(), requests, targetId, mode = "move")
+    preferred := 0
+    if (targetId = result.state.selectedProfileId || (targetId = 1 && SelectedIncludesCommon()))
+        preferred := result.ids[1]
+    CommitProfileEdit(result.state, result.state.selectedProfileId, preferred)
+    WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
+    WebReport((mode = "move" ? UiText("Перемещено макросов: ", "Macros moved: ") : UiText("Скопировано макросов: ", "Macros copied: ")) result.ids.Length, "success")
+}
+
+BatchApplicationMacros(raw, operation) {
+    global SelectedProfileId, StepUndoHistory, WebGui, Macros
+    if !ProfileOperationsAllowed()
+        return
+    if (operation != "delete" && operation != "enable" && operation != "disable")
+        throw ValueError("Invalid macro operation")
+    ids := ParseVisibleMacroIds(raw)
+    wanted := Map()
+    for id in ids
+        wanted[id] := true
+    candidate := ProfileStateClone(CurrentProfileState())
+    candidate.macros := []
+    for macro in Macros {
+        if !wanted.Has(macro.id) {
+            candidate.macros.Push(macro)
+        } else if (operation != "delete") {
+            changed := macro.Clone()
+            changed.enabled := operation = "enable"
+            candidate.macros.Push(changed)
+        }
+    }
+    CommitProfileEdit(candidate, SelectedProfileId, operation = "delete" ? 0 : ids[1])
+    if (operation = "delete") {
+        kept := []
+        for change in StepUndoHistory {
+            if !wanted.Has(change.id)
+                kept.Push(change)
+        }
+        StepUndoHistory := kept
+    }
+    WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
+    WebReport(UiText("Обработано макросов: ", "Macros processed: ") ids.Length, "success")
+}
+
+CurrentProfileState() {
+    global Profiles, Macros, NextProfileId, NextId, MacrosPaused, SelectedProfileId
+    return {profiles: Profiles, macros: Macros, nextProfileId: NextProfileId,
+        nextMacroId: NextId, paused: MacrosPaused, selectedProfileId: SelectedProfileId}
+}
+
+FindProfile(id) {
+    global Profiles
+    for profile in Profiles {
+        if (profile.id = id)
+            return profile
+    }
+    return ""
+}
+
+ProfileLabel(id) {
+    profile := FindProfile(id)
+    return id = 1 ? UiText("Общий", "Common") : IsObject(profile) ? profile.name : "?"
+}
+
+ActiveWindowContext() {
+    hwnd := DllCall("User32\GetForegroundWindow", "Ptr")
+    return WindowContext(hwnd)
+}
+
+WindowContext(hwnd) {
+    if !hwnd
+        return ""
+    try {
+        pid := WinGetPID("ahk_id " hwnd)
+        path := NormalizeProfileExe(WinGetProcessPath("ahk_id " hwnd))
+        if (path = "")
+            return ""
+        return {hwnd: hwnd, pid: pid, path: path}
+    } catch {
+        return ""
+    }
+}
+
+ProfileTargetMatches(target, current) {
+    return IsObject(target) && IsObject(current) && target.hwnd = current.hwnd
+        && target.pid = current.pid && target.path = current.path
+}
+
+ProfileWindowActive(target) {
+    ; Empty target is a common macro, which retains its original behavior.
+    if !IsObject(target)
+        return true
+    if (DllCall("User32\GetForegroundWindow", "Ptr") != target.hwnd)
+        return false
+    try return WinGetPID("ahk_id " target.hwnd) = target.pid
+    catch
+        return false
+}
+
+SelectedIncludesCommon() {
+    global SelectedProfileId
+    profile := FindProfile(SelectedProfileId)
+    return SelectedProfileId = 1 || (IsObject(profile) && profile.includeCommon)
+}
+
+ProfileMacroVisible(macro) {
+    global SelectedProfileId
+    return IsObject(macro) && (macro.profileId = SelectedProfileId
+        || (macro.profileId = 1 && SelectedIncludesCommon()))
+}
+
+ProfileForegroundId(unmatched := 0) {
+    global ProfileHotkeyIndex
+    if ProfileDispatchBlocked() || !IsObject(ProfileHotkeyIndex)
+        return 0
+    context := ActiveWindowContext()
+    if (!IsObject(context) || context.pid = ProcessExist())
+        return 0
+    return ResolveForegroundProfile(ProfileHotkeyIndex, context.path, unmatched)
+}
+
+SelectApplicationProfile(id) {
+    global SelectedProfileId
+    if !ProfileOperationsAllowed() || id = SelectedProfileId || !IsObject(FindProfile(id))
+        return
+    candidate := ProfileStateClone(CurrentProfileState())
+    CommitProfileEdit(candidate, id)
+}
+
+SetProfileCommon(enabled) {
+    global SelectedProfileId, SelectedId
+    if !ProfileOperationsAllowed() || SelectedProfileId = 1
+        return
+    candidate := ProfileStateClone(CurrentProfileState())
+    for i, profile in candidate.profiles {
+        if profile.id = SelectedProfileId {
+            if profile.includeCommon = enabled
+                return
+            changed := profile.Clone()
+            changed.includeCommon := enabled
+            candidate.profiles[i] := changed
+            CommitProfileEdit(candidate, SelectedProfileId, SelectedId)
+            return
+        }
+    }
+}
+
+ProfileOperationsAllowed() {
+    global IsRecording, IsPlaying, PickerOpen, ProfileMutationInProgress
+    return !IsRecording && !IsPlaying && !PickerOpen && !ProfileMutationInProgress
+}
+
+CommitProfileEdit(candidate, profileId, macroId := 0) {
+    candidate.selectedProfileId := profileId
+    CommitProfileState(candidate)
+    RefreshList(macroId)
+}
+
+SaveApplicationProfile(id, name, exePath, duplicateId := 0) {
+    current := CurrentProfileState()
+    name := Trim(name), exePath := Trim(exePath)
+    normalized := NormalizeProfileExe(exePath)
+    if (!ProfileNameValid(name) || normalized = "")
+        throw ValueError(UiText("Укажи название и полный путь к EXE.", "Enter a name and a full EXE path."))
+    original := ProfileFind(current, id)
+    if (!IsObject(original) || original.exePath != exePath) {
+        attrs := FileExist(exePath)
+        if (!attrs || InStr(attrs, "D"))
+            throw ValueError(UiText("Исполняемый файл не найден.", "Executable file not found."))
+    }
+    for profile in current.profiles {
+        if (profile.id != id && profile.id != 1 && NormalizeProfileExe(profile.exePath) = normalized)
+            throw ValueError(UiText("Для этого приложения уже существует профиль.", "A profile already exists for this application."))
+    }
+    if id {
+        if (id = 1 || !IsObject(original))
+            throw ValueError(UiText("Этот профиль нельзя изменить.", "This profile cannot be edited."))
+        candidate := ProfileStateClone(current)
+        for index, profile in candidate.profiles {
+            if (profile.id = id) {
+                candidate.profiles[index] := {id: id, name: name, exePath: exePath, enabled: profile.enabled, includeCommon: profile.includeCommon}
+                break
+            }
+        }
+    } else {
+        added := ProfileAdd(current, name, exePath)
+        candidate := added.state, id := added.id
+        if duplicateId {
+            source := ProfileFind(current, duplicateId)
+            if !IsObject(source)
+                throw ValueError("Unknown source profile")
+            candidate.profiles[candidate.profiles.Length].includeCommon := source.includeCommon
+            requests := []
+            for macro in current.macros {
+                if (macro.profileId = duplicateId)
+                    requests.Push({id: macro.id, key: macro.key})
+            }
+            if requests.Length
+                candidate := ProfileTransferBatch(candidate, requests, id).state
+        }
+    }
+    CommitProfileEdit(candidate, id)
+    WebReport(UiText("Профиль сохранён.", "Profile saved."), "success")
+}
+
+ToggleApplicationProfile(id) {
+    state := ProfileStateClone(CurrentProfileState())
+    for i, profile in state.profiles {
+        if (profile.id = id) {
+            changed := profile.Clone()
+            changed.enabled := !profile.enabled
+            state.profiles[i] := changed
+            CommitProfileEdit(state, state.selectedProfileId)
+            return
+        }
+    }
+}
+
+DeleteApplicationProfile(id, mode) {
+    global StepUndoHistory
+    state := CurrentProfileState()
+    if (id = 1 || !IsObject(ProfileFind(state, id)) || (mode != "move" && mode != "delete"))
+        throw ValueError(UiText("Недопустимое удаление профиля.", "Invalid profile deletion."))
+    candidate := ProfileStateClone(state)
+    candidate.profiles := [], candidate.macros := []
+    removed := Map(), commonKeys := Map()
+    for profile in state.profiles {
+        if (profile.id != id)
+            candidate.profiles.Push(profile)
+    }
+    for macro in state.macros {
+        if (macro.profileId = 1)
+            commonKeys[CanonicalMacroKey(macro.key)] := true
+    }
+    for macro in state.macros {
+        if (macro.profileId != id) {
+            candidate.macros.Push(macro)
+            continue
+        }
+        if (mode = "delete") {
+            removed[macro.id] := true
+        } else {
+            if commonKeys.Has(CanonicalMacroKey(macro.key))
+                throw ValueError(UiText("Конфликт клавиш при переносе в общий профиль: ", "Hotkey conflict when moving to Common: ") macro.key)
+            moved := macro.Clone()
+            moved.profileId := 1
+            candidate.macros.Push(moved)
+        }
+    }
+    CommitProfileEdit(candidate, state.selectedProfileId = id ? 1 : state.selectedProfileId)
+    kept := []
+    for change in StepUndoHistory {
+        if !removed.Has(change.id)
+            kept.Push(change)
+    }
+    StepUndoHistory := kept
+    WebReport(UiText("Профиль удалён.", "Profile deleted."), "success")
+}
+
+ToggleMacroPause() {
+    global SelectedProfileId, SelectedId
+    if !ProfileOperationsAllowed()
+        return
+    state := ProfileStateClone(CurrentProfileState())
+    state.paused := !state.paused
+    CommitProfileEdit(state, SelectedProfileId, SelectedId)
+    try SetupTray()
+}
+
+ListProfileApplications() {
+    global WebGui
+    seen := Map(), json := '[', count := 0
+    for hwnd in WinGetList() {
+        try {
+            title := WinGetTitle("ahk_id " hwnd)
+            if !title
+                continue
+            context := WindowContext(hwnd)
+            if !IsObject(context) || context.pid = ProcessExist() || seen.Has(context.path)
+                continue
+            cloaked := 0
+            if (DllCall("Dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 14, "UInt*", &cloaked, "UInt", 4, "Int") = 0 && cloaked)
+                continue
+            seen[context.path] := true
+            SplitPath(context.path, &exe)
+            json .= (count++ ? "," : "") '{"path":' WebJsonQuote(context.path) ',"name":' WebJsonQuote(exe) ',"title":' WebJsonQuote(title) '}'
+        }
+    }
+    WebGui.PostWebMessageAsJson('{"type":"profileApplications","items":' json ']}')
+}

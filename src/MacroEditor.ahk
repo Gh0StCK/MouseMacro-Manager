@@ -1,10 +1,26 @@
 ; Editor state is independent of native Windows controls.
 RefreshList(preferredId := 0) {
-    global Macros, SelectedId
-    if (preferredId && IsObject(FindById(preferredId)))
+    global Macros, SelectedId, SelectedProfileId
+    preferred := FindById(preferredId)
+    if ProfileMacroVisible(preferred) {
         SelectedId := preferredId
-    else if !IsObject(FindById(SelectedId))
-        SelectedId := Macros.Length ? Macros[1].id : 0
+    } else if !ProfileMacroVisible(FindById(SelectedId)) {
+        SelectedId := 0
+        for macro in Macros {
+            if (macro.profileId = SelectedProfileId) {
+                SelectedId := macro.id
+                break
+            }
+        }
+        if !SelectedId {
+            for macro in Macros {
+                if ProfileMacroVisible(macro) {
+                    SelectedId := macro.id
+                    break
+                }
+            }
+        }
+    }
     RefreshSteps()
 }
 
@@ -70,56 +86,17 @@ ApplyNewKey(id, newKey) {
         return
     if (StrLower(newKey) = StrLower(macro.key))
         return
-    try {
-        Hotkey(newKey, PlayById.Bind(id), "On")
-    } catch as err {
-        MsgBox(UiText("Не удалось назначить «", "Could not assign «") newKey "».`n" err.Message, "MouseMacro")
+    if !CheckKey(newKey, id)
         return
-    }
     previousKey := macro.key
-    try Hotkey(previousKey, "Off")
     macro.key := newKey
     saved := TrySaveAll()
-    if !saved {
+    if !saved
         macro.key := previousKey
-        try Hotkey(newKey, "Off")
-        try Hotkey(previousKey, "On")
-    }
     RefreshList(id)
     StatusText := saved ? UiText("Новая клавиша действия «", "New hotkey for «") macro.name "»: " newKey
         : UiText("Клавиша не изменена: не удалось сохранить INI.", "Hotkey unchanged: could not save INI.")
 }
-
-CopyMacro(id, key) {
-    global Macros, NextId, SelectedId, StatusText
-    original := FindById(id)
-    if !IsObject(original)
-        return
-    if (Macros.Length >= 1000)
-        return WebReport(UiText("Достигнут предел 1000 макросов.", "The 1,000-macro limit was reached."), "warning")
-    copiedEvents := CloneMacroSteps(original.events)
-    copy := {id: NextId, name: original.name UiText(" (копия)", " (copy)"), key: key,
-        repeat: (HasProp(original, "repeat") ? original.repeat : 1), events: copiedEvents}
-    try {
-        Hotkey(key, PlayById.Bind(copy.id), "On")
-    } catch as err {
-        MsgBox(UiText("Не удалось назначить клавишу «", "Could not assign hotkey «") key "».`n" err.Message, "MouseMacro")
-        return
-    }
-    NextId += 1
-    Macros.Push(copy)
-    SelectedId := copy.id
-    saved := TrySaveAll()
-    if !saved {
-        try Hotkey(key, "Off")
-        Macros.Pop()
-        NextId -= 1
-        SelectedId := original.id
-    }
-    RefreshList(saved ? copy.id : original.id)
-    StatusText := saved ? UiText("Создана копия макроса: ", "Macro copy created: ") copy.name : UiText("Копирование отменено: не удалось сохранить INI.", "Copy canceled: could not save INI.")
-}
-
 
 ; Step snapshots are independent clones: editing a delay must never modify undo history.
 CloneMacroSteps(events) {
@@ -148,11 +125,17 @@ UndoStepChange(*) {
     global StepUndoHistory, IsRecording, IsPlaying, PickerOpen, SelectedId
     if (IsRecording || IsPlaying || PickerOpen)
         return
-    while StepUndoHistory.Length {
-        change := StepUndoHistory[StepUndoHistory.Length]
+    pos := StepUndoHistory.Length
+    while pos > 0 {
+        change := StepUndoHistory[pos]
         macro := FindById(change.id)
         if !IsObject(macro) {
-            StepUndoHistory.Pop()
+            StepUndoHistory.RemoveAt(pos)
+            pos -= 1
+            continue
+        }
+        if !ProfileMacroVisible(macro) {
+            pos -= 1
             continue
         }
         current := CloneMacroSteps(macro.events)
@@ -163,7 +146,7 @@ UndoStepChange(*) {
             WebReport(UiText("Не удалось отменить действие: сохранение INI завершилось ошибкой.", "Could not undo the action: INI save failed."), "error")
             return
         }
-        StepUndoHistory.Pop()
+        StepUndoHistory.RemoveAt(pos)
         SelectedId := macro.id
         RefreshList(macro.id)
         SetSelectedRow(1)
@@ -233,51 +216,8 @@ MoveStep(direction) {
     StatusText := saved ? UiText("Шаг перемещён. Его задержка перемещена вместе с ним.", "Step moved along with its delay.") : UiText("Не удалось сохранить перемещение — изменение отменено.", "Could not save the move — change reverted.")
 }
 
-; New image commands are implemented with native AutoHotkey v2 ImageSearch,
-; not with code or binary components from Pulover's Macro Creator.
 StepKind(event) {
     return HasProp(event, "type") ? event.type : "click"
-}
-
-ResolveTemplatePath(path) {
-    if (path = "")
-        return ""
-    ; Absolute Windows paths (including UNC) are supported for legacy and manual input.
-    if RegExMatch(path, "i)^[a-z]:\\|^\\\\")
-        return path
-    return A_ScriptDir "\" path
-}
-
-StoreTemplate(sourcePath) {
-    targetDir := A_ScriptDir "\MouseMacro_Images"
-    if !DirExist(targetDir)
-        DirCreate(targetDir)
-    SplitPath(sourcePath, , , &ext)
-    ; Keep a local copy so the original picture may be deleted or moved later.
-    Loop 100 {
-        name := "sample_" A_NowUTC "_" A_TickCount "_" A_Index "." StrLower(ext)
-        targetPath := targetDir "\" name
-        if !FileExist(targetPath) {
-            FileCopy(sourcePath, targetPath)
-            return "MouseMacro_Images\" name
-        }
-    }
-    throw Error(UiText("Не удалось подобрать уникальное имя файла изображения.", "Could not find a unique image filename."))
-}
-
-; LoadPicture returns an HBITMAP when no OutImageType is supplied.
-GetTemplateSize(path) {
-    hBitmap := LoadPicture(path)
-    if !hBitmap
-        throw Error(UiText("Не удалось загрузить ", "Could not load ") path)
-    try {
-        bm := Buffer(32, 0)
-        if !DllCall("GetObjectW", "Ptr", hBitmap, "Int", bm.Size, "Ptr", bm, "Int")
-            throw Error(UiText("Не удалось получить размер картинки.", "Could not get image dimensions."))
-        return {w: NumGet(bm, 4, "Int"), h: NumGet(bm, 8, "Int")}
-    } finally {
-        DllCall("DeleteObject", "Ptr", hBitmap)
-    }
 }
 
 RemoveStep(*) {
@@ -330,12 +270,5 @@ RemoveStep(*) {
     SetSelectedRow(Min(rows[1], macro.events.Length))
     StatusText := saved
         ? (rows.Length = 1 ? UiText("Шаг удалён.", "Step deleted.") : UiText("Удалено шагов: ", "Deleted steps: ") rows.Length ".") UiText(" Паузы до следующих шагов сохранены.", " Delays before remaining steps preserved.")
-        : UiText("Удаление отменено: изменения не удалось сохранить в MouseMacro.ini.", "Deletion canceled: could not save changes to MouseMacro.ini.")
+        : UiText("Удаление отменено: изменения не удалось сохранить в MouseMacro.profiles.ini.", "Deletion canceled: could not save changes to MouseMacro.profiles.ini.")
 }
-
-PlaySelected(*) {
-    global SelectedId
-    if SelectedId
-        PlayById(SelectedId)
-}
-

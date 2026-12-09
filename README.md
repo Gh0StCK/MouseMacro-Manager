@@ -1,17 +1,17 @@
-# MouseMacro Manager
+# MouseMacro
 
 [![Windows CI](https://github.com/Gh0StCK/MouseMacro-Manager/actions/workflows/validate-ahk.yml/badge.svg?branch=main)](https://github.com/Gh0StCK/MouseMacro-Manager/actions/workflows/validate-ahk.yml)
 
 A local mouse macro recorder and manager for Windows, built with AutoHotkey v2 and WebView2. Record mouse actions, edit their timing, and replay them with a configurable hotkey.
 
-**Current preview:** `0.1.0-preview.18` · [Download ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) · [Changelog](CHANGELOG.md) · [Russian user guide](README.txt)
+**Current public preview:** `0.1.0-preview.19` · [Download ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) · [Changelog](CHANGELOG.md) · [Russian user guide](README.txt)
 
 ## Features
 
 - Record left, right and middle mouse clicks and vertical scrolling, including screen coordinates and actual intervals between actions.
 - Replay macros with configurable hotkeys and repeat counts.
 - Edit, reorder, duplicate and delete steps; change multiple delays at once and undo step edits.
-- Wait for a screen image to appear using AutoHotkey's built-in ImageSearch.
+- Automatically activate the matching foreground application profile, independently of the persistent editor selection; optionally include Common macros, which win conflicting hotkeys. Copy or move individual or multiple macros between profiles.
 - Block physical mouse input during playback, restore the cursor afterwards, and stop playback with **F9**.
 - Store macros locally; verify application update files using SHA-256.
 
@@ -21,8 +21,8 @@ A local mouse macro recorder and manager for Windows, built with AutoHotkey v2 a
 
 1. [Download the ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) and extract it into its own folder.
 2. Run `Start_MouseMacro.ahk`. On the first launch it may ask permission to download the pinned [WebViewToo](https://github.com/The-CoDingman/WebViewToo) library from GitHub.
-3. Select a hotkey, record mouse actions, and save the macro.
-4. Use the assigned hotkey or the Play button to run it. Press **F9** to stop.
+3. In the intended application, press **Ctrl+Alt+R**, select a hotkey, record mouse actions, then press **Ctrl+Alt+R** again to save.
+4. Use the assigned hotkey to run it. Press **F9** to stop.
 
 Choose Russian or English using the language selector at the upper-right of the menu bar. Your choice is saved locally in `MouseMacro.settings.ini` and restored at startup; macro names and data remain unchanged. `Ctrl+Alt+R` starts or saves recording; `Ctrl+Alt+Esc` cancels recording. Assigned global hotkeys intercept their usual actions in other applications.
 
@@ -30,7 +30,13 @@ Choose Russian or English using the language selector at the upper-right of the 
 
 Use **Справка → Проверить обновления** (Help → Check for updates) or run `Update_MouseMacro.cmd`. Updates come from the `updates` branch, with checksum verification and backups of replaced application files. The launcher can complete installation of missing modules after upgrading from an older updater.
 
-Your macros are saved in `MouseMacro.ini`; image templates are stored in `MouseMacro_Images/`. Back up these files before important changes. Do not commit them, their backups, or the `Backups/` directory.
+Macros and profiles are saved in `MouseMacro.profiles.ini` (schema 2), with a `.bak` backup. The original `MouseMacro.ini` is preserved on first migration. Back up both data files and `MouseMacro.settings.ini` before upgrading. Older versions do not see changes made to the new profile store. Do not commit these files, their backups, legacy image templates, or `Backups/`.
+
+## Profiles and editing
+
+Select a profile in the editor to view, edit or record its macros. Runtime dispatch automatically matches the foreground executable, independently of editor selection. An enabled application profile uses its own macros and, if its Common checkbox is on, Common macros with priority on conflicts. Apps without an enabled matching profile use Common. Background processes do not select runtime profiles. Editor selection and per-profile Common preferences are remembered. Prefer choosing a running application when setting up a profile, especially for games whose launcher and actual process have different EXE paths. The manager itself disables macro hotkeys.
+
+Use Ctrl/Shift-click to select rows, and Edit to modify one step or the delays of several selected steps. Move steps with the visible arrows. Pause or resume all macros from File or the system tray. Minimizing hides the window in the tray; double-click the tray icon to restore it. File → Settings… → Start minimized to tray saves a preference for future launches in `MouseMacro.settings.ini` (off by default). The same dialog includes silent Windows notifications when the foreground application activates a different application profile (on by default); Common, editor focus, unconfigured apps and Alt+Tab back to the last announced application profile do not repeat notices. Switching to a different application profile announces it. Native Windows toast notifications use the MouseMacro sender name and the active application's extracted icon (MouseMacro logo as fallback). First use registers the notification identity for the current Windows user, creates a Start menu shortcut and a local PNG cache. The older silent tray notification is used if native toast setup fails. Windows notification settings can suppress these notices. Runtime errors are recorded in `MouseMacro.errors.log` beside the application, created only when needed, preserved across restarts, and rotated at approximately 256 KiB into `MouseMacro.errors.log.1.log`. Routine activity is not logged. Closing the window or choosing Exit quits the application. The generated `MouseMacro.ico` can be used for shortcuts. Manual playback and image-wait creation have been removed; old image steps remain in the data but block playback until removed.
 
 ## Project structure
 

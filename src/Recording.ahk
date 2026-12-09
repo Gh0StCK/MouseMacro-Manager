@@ -1,18 +1,15 @@
-BeginNewRecording(key) {
+BeginNewRecording(key, profileId := 0) {
     global WebGui
     global Draft, NextId, IsRecording, LastRecordedAt, StatusText, Macros
-    global RecordingTargetId, RecordingAfterStep
+    global RecordingTargetId, RecordingAfterStep, SelectedProfileId, RecordingWindowTarget
     if (Macros.Length >= 1000)
         return WebReport(UiText("Достигнут предел 1000 макросов.", "The 1,000-macro limit was reached."), "warning")
-    if !CheckKey(key)
+    profileId := profileId ? profileId : SelectedProfileId
+    if !IsObject(FindProfile(profileId)) || !CheckKey(key, 0, profileId)
         return
-    candidate := {id: NextId, name: UiText("Действие ", "Macro ") NextId, key: key, repeat: 1, events: []}
-    try {
-        Hotkey(key, PlayById.Bind(candidate.id), "On")
-    } catch as err {
-        MsgBox(UiText("Не удалось назначить клавишу «", "Could not assign hotkey «") key "».`n" err.Message, "MouseMacro")
-        return
-    }
+    CancelPendingPlayback()
+    RecordingWindowTarget := ""
+    candidate := {id: NextId, profileId: profileId, enabled: true, name: UiText("Действие ", "Macro ") NextId, key: key, repeat: 1, events: []}
     NextId += 1
     Draft := candidate
     RecordingTargetId := 0
@@ -22,13 +19,13 @@ BeginNewRecording(key) {
 
     StatusText := UiText("ИДЁТ ЗАПИСЬ: ", "RECORDING: ") candidate.name " [" key UiText("]. Нажимай мышью за пределами окна.", "]. Click outside the window.")
     ToolTip(UiText("Запись мыши: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Mouse recording: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel"), 16, 16)
-    WinMinimize("ahk_id " WebGui.Hwnd)
+    HideToTray()
 }
 
 AddStepsToSelected(*) {
     global WebGui
     global IsRecording, IsPlaying, PickerOpen, Draft, LastRecordedAt
-    global RecordingTargetId, RecordingAfterStep, StatusText
+    global RecordingTargetId, RecordingAfterStep, StatusText, RecordingWindowTarget
     if (IsRecording || IsPlaying || PickerOpen)
         return
     macro := GetSelected()
@@ -46,16 +43,18 @@ AddStepsToSelected(*) {
         MsgBox(UiText("Для добавления действий выбери один шаг или сними выделение, чтобы добавить в конец.", "Select one step or clear the selection to append actions."), "MouseMacro")
         return
     }
+    CancelPendingPlayback()
+    RecordingWindowTarget := ""
     RecordingTargetId := macro.id
     RecordingAfterStep := rows.Length ? rows[1] : macro.events.Length
-    Draft := {id: macro.id, name: macro.name, key: macro.key, events: []}
+    Draft := {id: macro.id, profileId: macro.profileId, name: macro.name, key: macro.key, events: []}
     LastRecordedAt := A_TickCount
     IsRecording := true
 
     insertHint := (RecordingAfterStep = macro.events.Length) ? UiText("в конец", "at the end") : UiText("после шага №", "after step #") RecordingAfterStep
     StatusText := UiText("ДОЗАПИСЬ «", "ADDING TO «") macro.name "» (" insertHint UiText("). Ctrl+Alt+R — сохранить.", "). Ctrl+Alt+R — save.")
     ToolTip(UiText("Добавление действий мыши: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Adding mouse actions: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel"), 16, 16)
-    WinMinimize("ahk_id " WebGui.Hwnd)
+    HideToTray()
 }
 
 RemainingRecordingSteps(targetId) {
@@ -65,7 +64,7 @@ RemainingRecordingSteps(targetId) {
 
 RecordClick(button) {
     global WebGui
-    global IsRecording, IsPlaying, Draft, LastRecordedAt, RecordingTargetId
+    global IsRecording, IsPlaying, Draft, LastRecordedAt, RecordingTargetId, RecordingWindowTarget
     ; Prevent the save/cancel hotkeys from changing Draft during this click handler.
     Critical()
     if (!IsRecording || IsPlaying || !IsObject(Draft))
@@ -83,6 +82,16 @@ RecordClick(button) {
         }
     }
 
+    if (Draft.profileId != 1) {
+        profile := FindProfile(Draft.profileId)
+        context := WindowContext(windowId)
+        if (!IsObject(profile) || !IsObject(context) || context.path != NormalizeProfileExe(profile.exePath))
+            return
+        if !IsObject(RecordingWindowTarget)
+            RecordingWindowTarget := context
+        else if !ProfileTargetMatches(RecordingWindowTarget, context)
+            return
+    }
     now := A_TickCount
     delay := Max(0, now - LastRecordedAt)
     if (button = "WheelUp" || button = "WheelDown")
@@ -108,16 +117,13 @@ FinishRecording(*) {
     insertAfter := RecordingAfterStep
     IsRecording := false
     ToolTip()
-    WinRestore("ahk_id " WebGui.Hwnd)
     if (Draft.events.Length = 0) {
-        if (targetId = 0)
-            try Hotkey(Draft.key, "Off")
         Draft := ""
         RecordingTargetId := 0
         RecordingAfterStep := 0
 
         StatusText := targetId ? UiText("Новых действий мыши нет — макрос не изменился.", "No new mouse actions — macro unchanged.") : UiText("Запись пустая — действие не создано.", "Recording is empty — no macro was created.")
-        WebGui.Show()
+        ShowWindow()
         return true
     }
 
@@ -131,7 +137,7 @@ FinishRecording(*) {
             RecordingTargetId := 0
             RecordingAfterStep := 0
 
-            WebGui.Show()
+            ShowWindow()
             MsgBox(UiText("Действие для дозаписи больше не найдено.", "The macro to append to was not found."), "MouseMacro")
             return false
         }
@@ -156,7 +162,6 @@ FinishRecording(*) {
         ; The unsaved newly created hotkey must not stay registered.
         for index, entry in Macros {
             if (entry.id = savedId) {
-                try Hotkey(entry.key, "Off")
                 Macros.RemoveAt(index)
                 break
             }
@@ -172,9 +177,9 @@ FinishRecording(*) {
         else
             StatusText := UiText("Сохранено действие с ", "Saved macro with ") savedCount UiText(" шагами. Можно менять название, клавишу и паузы.", " step(s). You can edit its name, hotkey and delays.")
     } else {
-        StatusText := UiText("Не удалось сохранить запись. Изменения отменены, проверь доступность MouseMacro.ini.", "Could not save recording. Changes reverted; check MouseMacro.ini access.")
+        StatusText := UiText("Не удалось сохранить запись. Изменения отменены, проверь доступность MouseMacro.profiles.ini.", "Could not save recording. Changes reverted; check MouseMacro.profiles.ini access.")
     }
-    WebGui.Show()
+    ShowWindow()
     return wasSaved
 }
 
@@ -187,13 +192,10 @@ CancelRecording(*) {
     wasAdding := RecordingTargetId != 0
     IsRecording := false
     ToolTip()
-    if !wasAdding
-        try Hotkey(Draft.key, "Off")
     Draft := ""
     RecordingTargetId := 0
     RecordingAfterStep := 0
-    WinRestore("ahk_id " WebGui.Hwnd)
-    WebGui.Show()
+    ShowWindow()
 
     if wasAdding
         StatusText := UiText("Дозапись отменена — существующее действие не изменилось.", "Recording additional steps canceled — existing macro unchanged.")

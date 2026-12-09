@@ -20,7 +20,7 @@ if !FileExist(engine) {
 requiredFiles := [
     "src\LegacyGui.ahk", "src\Recording.ahk", "src\MacroEditor.ahk",
     "src\Playback.ahk", "src\Storage.ahk", "src\WebViewHost.ahk",
-    "src\WebActions.ahk", "web\styles.css", "web\app.js"
+    "src\WebActions.ahk", "src\Profiles.ahk", "src\Hotkeys.ahk", "web\styles.css", "web\app.js"
 ]
 needsRepair := false
 for relativePath in requiredFiles {
@@ -30,6 +30,10 @@ for relativePath in requiredFiles {
     }
 }
 if needsRepair {
+    if FileExist(A_ScriptDir "\.testing-channel") {
+        MsgBox(LauncherText("В тестовой установке не хватает файлов. Запусти Update_MouseMacro_Test.cmd.", "Test installation files are missing. Run Update_MouseMacro_Test.cmd."), "MouseMacro", "Icon!")
+        ExitApp()
+    }
     updater := A_ScriptDir "\Update_MouseMacro.cmd"
     if !FileExist(updater) || !FileExist(A_ScriptDir "\Update_MouseMacro.ps1") {
         MsgBox(LauncherText("Не хватает файлов программы. Запусти Update_MouseMacro.cmd из полного архива новой версии.", "Program files are missing. Run Update_MouseMacro.cmd from the full archive of the new version."), "MouseMacro", "Icon!")

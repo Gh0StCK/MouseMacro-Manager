@@ -1,6 +1,9 @@
 """Static integration contracts for MouseMacro's HTML/WebView2/AHK bridge."""
 from pathlib import Path
 import hashlib
+import base64
+import struct
+import zlib
 import io
 import json
 import os
@@ -17,7 +20,7 @@ js = (root / "web/app.js").read_text(encoding="utf-8-sig")
 css = (root / "web/styles.css").read_text(encoding="utf-8-sig")
 entry = (root / "MouseMacro_WebView.ahk").read_text(encoding="utf-8-sig")
 modules = ["LegacyGui.ahk", "Recording.ahk", "MacroEditor.ahk", "Playback.ahk",
-           "Storage.ahk", "WebViewHost.ahk", "WebActions.ahk"]
+           "Storage.ahk", "WebViewHost.ahk", "WebActions.ahk", "Profiles.ahk", "Hotkeys.ahk"]
 ahk = entry + "\n"
 for module in modules:
     path = root / "src" / module
@@ -59,6 +62,28 @@ check('MouseMacro.settings.ini' in entry and 'ReadInterfaceLanguage(InterfaceSet
       "Language setting is not loaded from a separate local file")
 check('WriteInterfaceLanguage(InterfaceSettingsPath, language)' in ahk,
       "Language setting is not persisted")
+check('data-action="settings"' in html and "function settingsModal()" in js,
+      "Application settings entry missing")
+check("call('setAppSettings'," in js and 'case "setAppSettings":' in ahk,
+      "Application preference bridge missing")
+check("ProfileNotifications := ReadProfileNotifications(InterfaceSettingsPath)" in entry
+      and "UpdateProfileNotice(activeProfile)" in ahk
+      and "ShowProfileNotice(profile)" in ahk
+      and 'template="ToastGeneric"' in ahk and 'placement="appLogoOverride"' in ahk
+      and 'silent="true"' in ahk and "0x34)" in ahk,
+      "Silent profile notifications must use the runtime profile and persisted preference")
+check("OnError(LogUnhandledAppError)" in entry and "MouseMacro.errors.log" in entry
+      and "LogAppError(area, message" in ahk and "NoticeTrace(" not in ahk
+      and "NoticeTraceContext(" not in ahk and "InitNoticeTrace()" not in entry,
+      "Error-only diagnostics must replace temporary tracing")
+check('ComCall(8, notifier, "Int*", &setting, "Int")' in ahk
+      and "NoticeMaySubmit(hr, setting)" in ahk
+      and 'LogAppError("notification.setting"' in ahk,
+      "A failed informational permission query must not prevent native toast submission")
+check("StartMinimized := ReadStartMinimized(InterfaceSettingsPath)" in entry
+      and "ShowInitialWindow(WebGui, StartMinimized)" in ahk
+      and 'gui.Show("w1100 h600 Center" (minimized ? " Hide" : ""))' in ahk,
+      "Startup visibility preference is not applied")
 check("MouseMacro.settings.ini" in (root / ".gitignore").read_text(encoding="utf-8-sig"),
       "Local interface settings are not ignored by Git")
 translations = re.search(r"// BEGIN UI TRANSLATIONS\n(.*?)\n// END UI TRANSLATIONS", js, re.S)
@@ -90,6 +115,10 @@ if node:
     check(result.returncode == 0, "UI render regression tests: " + result.stderr.strip())
 check('WebDataSnapshot()' in ahk and 'InvalidateWebData()' in ahk,
       "Native table snapshot cache missing")
+check("if !visible {" in ahk and "if IsRecording\n            PublishWebActivity()" in ahk
+      and "(visible || ProfileNotifications) ? ProfileForegroundId(-1) : 0" in ahk,
+      "Hidden editor must skip heavy state refresh while retaining recording telemetry")
+check("SafeNonnegativeInt(" not in ahk, "Unused legacy numeric helper remains")
 check("MouseMacro.settings.ini" in ps1 and "Select-UiText" in ps1,
       "Updater language preference not connected")
 
@@ -100,7 +129,21 @@ end = ahk.find("\nWebEditClick(", start)
 check(start >= 0 and end > start, "WebAction dispatcher not found")
 cases = set(re.findall(r'\bcase\s+"([A-Za-z]\w*)":', ahk[start:end])) if end > start else set()
 check(not (calls - cases), "Missing AHK handlers: " + str(sorted(calls - cases)))
+for obsolete in ("transferMacro", "toggleMacro", "copy", "deleteMacro", "play", "playWindow", "imageSave", "testImage", "browseImage", "previewImage"):
+    check(obsolete not in cases, "Obsolete duplicate native command: " + obsolete)
+check('case "transferBatch":' in ahk and 'case "batchMacro":' in ahk,
+      "Shared macro mutation commands missing")
+check("ProfileTransferMacro(" not in ahk and "CopyMacro(" not in ahk,
+      "Obsolete separate macro copy implementation remains")
+check('data-action="transferProfile"' in html and 'data-action="copyToProfile"' not in html
+      and 'data-action="moveToProfile"' not in html, "Duplicate transfer UI commands remain")
+for obsolete in ("play", "new", "wait_image", "delay", "macroMore", "stepMore"):
+    check(f'data-action="{obsolete}"' not in html, "Obsolete visible command: " + obsolete)
+for obsolete in ("FindImageWithTimeout(", "ImageSearch(", "StoreTemplate(", "ScheduleManualPlayback(", "PlaySelected("):
+    check(obsolete not in ahk, "Obsolete execution path: " + obsolete)
+check('class="step-order"' in html and "↑" in html and "↓" in html, "Step arrows missing")
 check("case \"applyUpdate\":" in ahk, "Update command missing")
+check("ApplyAppUpdate()" in ahk and "ProcessExist() : \"\"" in ahk and "Update_MouseMacro_Test.cmd" in ahk, "Private update dispatch missing")
 
 # No hidden native GUI is required for the editor anymore.
 for obsolete in ("MainGui", "MacroLV", "StepLV", "BuildGui()", "OpenImageEditor(", "ConfigureRepeats("):
@@ -121,7 +164,7 @@ check("d.type==='capturedHotkey'" in js,
 check('case "picker":' in ahk, "Hotkey picker state not managed by AHK")
 check("OpenRecordingPicker()" in ahk,
       "Ctrl+Alt+R entry path no longer opens hotkey picker")
-check("function keyModal(mode)" in js,
+check("function keyModal(mode,transfer=null)" in js,
       "Shared HTML key picker no longer exists")
 
 # Mouse side-button capture must survive focus loss while selecting a hotkey.
@@ -141,7 +184,7 @@ check("window.removeEventListener('mouseup',keyMouseReleaseListener,true)" in js
       "Mouse capture listeners are not removed after key selection")
 
 # Mouse-bound playback must not freeze physical cursor movement.
-playback_start = ahk.find("PlayById(id, *) {")
+playback_start = ahk.find('PlayById(id, target := "") {')
 playback_end = ahk.find("StartMouseGuard() {", playback_start)
 playback = ahk[playback_start:playback_end] if playback_start >= 0 and playback_end > playback_start else ""
 check(bool(playback), "Playback function not found")
@@ -153,7 +196,7 @@ check("ReleaseMouseGuard()" in playback, "Playback cleanup must release old hook
 
 # Macro hotkeys on mouse buttons fire while the trigger is physically pressed.
 # Playback must defer until release, and F9 must cancel that pending start.
-check("if PhysicalMouseButtonHeld()" in ahk and "QueuePlaybackAfterRelease(id)" in ahk,
+check("if PhysicalMouseButtonHeld()" in ahk and "QueuePlaybackAfterRelease(id, target)" in ahk,
       "Mouse hotkey still refuses to start rather than waiting for release")
 check("PlayPendingAfterRelease" in ahk and "SetTimer(PlayPendingAfterRelease, 20)" in ahk,
       "Mouse release callback/timer missing")
@@ -168,6 +211,50 @@ if about_pos >= 0:
     check("noOK:true" in js[about_pos:about_pos+450],
           "About dialog unexpectedly has an action button")
 check("launch" not in version.lower(), "Unexpected version format")
+check("<title>MouseMacro</title>" in html and 'WebViewGui("+Resize MinSize850x480", "MouseMacro")' in ahk,
+      "Application title differs")
+check('A_IconTip := "MouseMacro"' in ahk and "A_TrayMenu.ClickCount := 2" in ahk,
+      "Tray identity or restore gesture differs")
+check("WebGui.Hide()" in ahk and "CheckUpdatesFromTray" in ahk and "trayCheckUpdate" in js,
+      "Tray hide or shared update route missing")
+check("OnMessage(0x0112, OnWindowSystemCommand)" in ahk and "(wParam & 0xFFF0) != 0xF020" in ahk,
+      "Native minimize command is not routed to tray")
+close_handler = re.search(r"OnWindowClose\(\*\) \{(.*?)\n\}", ahk, re.S)
+check(bool(close_handler) and "ExitManager()" in close_handler.group(1) and "HideToTray()" not in close_handler.group(1),
+      "Close button must exit, not hide")
+recording_source = (root / "src/Recording.ahk").read_text(encoding="utf-8-sig")
+check(recording_source.count("HideToTray()") == 2 and "WinMinimize(" not in recording_source and "WinRestore(" not in recording_source,
+      "Recording must use the shared tray lifecycle")
+icon_match = re.search(r'data:image/x-icon;base64,([A-Za-z0-9+/=]+)"', html)
+check(bool(icon_match), "Bundled ICO missing")
+if icon_match:
+    ico = base64.b64decode(icon_match.group(1), validate=True)
+    reserved, kind, count = struct.unpack_from("<HHH", ico)
+    check(reserved == 0 and kind == 1 and count == 8, "Invalid ICO header")
+    dimensions = []
+    for i in range(count):
+        w, h, _, _, planes, depth, length, offset = struct.unpack_from("<BBBBHHII", ico, 6 + 16*i)
+        w, h = w or 256, h or 256
+        dimensions.append(w)
+        check(w == h and planes == 1 and depth == 32 and offset + length <= len(ico), "Invalid ICO entry")
+        frame = ico[offset:offset+length]
+        if frame.startswith(b"\x89PNG\r\n\x1a\n"):
+            pw, ph = struct.unpack_from(">II", frame, 16)
+            check((pw, ph) == (w, h), "PNG icon dimensions differ")
+            pos = 8
+            compressed = b""
+            while pos < len(frame):
+                size, tag = struct.unpack_from(">I4s", frame, pos)
+                payload = frame[pos+8:pos+8+size]
+                check(zlib.crc32(tag+payload) == struct.unpack_from(">I", frame, pos+8+size)[0], "PNG icon CRC mismatch")
+                if tag == b"IDAT":
+                    compressed += payload
+                pos += 12+size
+            check(len(zlib.decompress(compressed)) == h*(1+4*w), "PNG icon pixel length differs")
+        else:
+            header, dw, dh = struct.unpack_from("<Iii", frame)
+            check(header == 40 and (dw, dh) == (w, h*2), "DIB icon dimensions differ")
+    check(dimensions == [16, 20, 24, 32, 48, 64, 128, 256], "Missing multi-size icon frames")
 
 # Updating from an older release must install newly introduced source assets.
 # The old updater copied only its original hard-coded list. The new launcher
@@ -176,13 +263,31 @@ launcher = (root / "Start_MouseMacro.ahk").read_text(encoding="utf-8-sig")
 for required in ["src\\LegacyGui.ahk", "src\\Recording.ahk",
                  "src\\MacroEditor.ahk", "src\\Playback.ahk",
                  "src\\Storage.ahk", "src\\WebViewHost.ahk",
-                 "src\\WebActions.ahk", "web\\app.js", "web\\styles.css"]:
+                 "src\\WebActions.ahk", "src\\Profiles.ahk", "src\\Hotkeys.ahk", "web\\app.js", "web\\styles.css"]:
     check(required in launcher, "Launcher does not verify a new asset: " + required)
 check("if needsRepair" in launcher and 'Update_MouseMacro.cmd' in launcher,
       "Launcher does not repair installs from older updater versions")
 
+# All dynamic registrations must be centralized in Hotkeys.ahk.
+for module in modules:
+    if module != "Hotkeys.ahk":
+        check(not re.search(r"\bHotkey\(", (root / "src" / module).read_text(encoding="utf-8-sig")), "Direct registration outside Hotkeys: " + module)
+check("PrepareProfileHotkeys(index)" in ahk and "ProfileHotkeyAllowed(hotkey)" in ahk,
+      "Contextual hotkey runtime missing")
+# Profile foundation regression tests remain active.
+check('title="Профиль для редактирования; рабочий профиль определяется активным приложением"' in html,
+      "Editor scope is not explained")
+resolver = (root / "src/Hotkeys.ahk").read_text(encoding="utf-8-sig")
+check("selectedProfileId" not in resolver and "SelectedProfileId" not in resolver,
+      "Editor selection leaked into runtime hotkey index")
+check("ResolveForegroundProfile(ProfileHotkeyIndex, context.path, unmatched)" in ahk,
+      "Foreground indicator must use runtime resolver")
+check("RunProfileFoundationTests()" in entry and "ResolveProfileHotkey(" in ahk,
+      "Profile foundation regression suite missing")
+check("MouseMacro.profiles.ini*" in (root / ".gitignore").read_text(encoding="utf-8-sig"),
+      "Profile data is not excluded from Git")
 # User data must not be part of the updater's replaceable files.
-for private_file in ("MouseMacro.ini", "MouseMacro.settings.ini", "MouseMacro_Images", "Backups"):
+for private_file in ("MouseMacro.ini", "MouseMacro.profiles.ini", "MouseMacro.settings.ini", "MouseMacro_Images", "Backups"):
     check(private_file not in re.search(r"\$files\s*=\s*@\(([^\n]+)", ps1).group(1),
           "Updater targets user data: " + private_file)
 check("Get-FileHash -Algorithm SHA256" in ps1, "Update verification missing")
@@ -203,7 +308,8 @@ for relative_path, expected_hash in expected_files.items():
     if source_file.is_file():
         # GitHub's ZIP contains Git blob bytes (LF), while Windows checkout can
         # change line endings to CRLF. Hash the Git blob, not the worktree.
-        blob = subprocess.run(["git", "show", "HEAD:" + relative_path],
+        prefix = subprocess.run(["git", "rev-parse", "--show-prefix"], cwd=root, capture_output=True, check=True, text=True).stdout.strip()
+        blob = subprocess.run(["git", "show", "HEAD:" + prefix + relative_path],
                               cwd=root, capture_output=True, check=True).stdout
         actual_hash = hashlib.sha256(blob).hexdigest()
         check(actual_hash.lower() == str(expected_hash).lower(),
