@@ -2,6 +2,26 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.19 — 2026-12-09
+
+- Add persistent application profiles, automatic foreground EXE dispatch independent of editor selection, and per-application Common inclusion with Common hotkey priority.
+- Add transactional bulk macro copy/move and grouped selection; preserve independent copies and data during migration.
+- Simplify macro and step editor controls, combine step editing and batch delay editing, and expose move arrows.
+- Remove manual recording/playback buttons and image-wait execution. Preserve obsolete image steps in storage and block playback until corrected.
+- Improve profile EXE guidance, pause access in File and the system tray, and keep bulk edit dialogs open on save failure.
+
+- Refine the macro header, contextual controls and grouped selection; prevent accidental numeric changes, repeated confirmations and unintended dialog dismissal.
+- Standardize the application name as MouseMacro and add a multi-resolution Windows icon.
+- Keep the application running in the system tray when its window is minimized; close quits the application; restore it on double-click and expose update checking from the tray menu.
+- Add a minimal Settings dialog with an optional start-minimized-to-tray preference, saved locally and off by default.
+- Avoid full editor refresh while hidden, retain recording feedback, and consolidate redundant CSS and hotkey normalization.
+- Add optional silent Windows notifications for foreground application profile activation, with duplicate suppression and no extra timer.
+- Use native Windows ToastGeneric notifications with MouseMacro identity, extracted application icon, silent audio, and tray fallback.
+- Suppress repeated profile notifications when Alt+Tab returns to the last announced application profile, while still announcing different application profiles.
+- Replace temporary notification tracing with a bounded, persistent error-only runtime log; remove the obsolete diagnostic file.
+- Do not abort native toast submission when the informational Setting query fails; still respect explicit notification denial.
+- Optimize JSON escaping and profile serialization; expand regression coverage for native tray behavior, application icons and upgrade recovery.
+
 ## 0.1.0-preview.18 — 2026-12-02
 
 - Unify visual styling, spacing, typography, and responsive layout without changing the existing workspace.
