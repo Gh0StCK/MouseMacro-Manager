@@ -74,42 +74,18 @@ input, select {
 }
 input[type=number] { width: 104px; font-variant-numeric: tabular-nums; }
 input[type=text] { width: 100%; }
-.menubar, .footer, .activity { flex-shrink: 0; }
-.menubar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 2px;
-  min-height: 36px;
-  padding: 2px 12px;
-  background: var(--ui);
-  border-bottom: 1px solid var(--line);
-}
-.menu-wrap { position: relative; }
-.menu-button { min-height: 30px; padding: 4px 12px; border: 0; background: transparent; }
-.dropdown {
-  display: none;
-  position: absolute;
-  z-index: 10;
-  top: 100%;
-  left: 0;
-  width: 224px;
-  padding: 4px;
-  background: var(--white);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 6px 18px #172b421c;
-}
-.menu-wrap.open .dropdown { display: block; }
-.dropdown button {
-  width: 100%;
-  justify-content: flex-start;
-  text-align: left;
-  border: 0;
-  background: transparent;
-}
-.dropdown button:disabled { color: var(--disabled); }
-#interface-language { margin-left: auto; min-height: 28px; padding: 3px 8px; min-width: 96px; }
+.footer, .activity { flex-shrink: 0; }
+.appbar{display:flex;flex:0 0 auto;align-items:center;gap:12px;padding:6px 12px;border-bottom:1px solid var(--border);background:var(--ui);min-width:0}
+.app-tools { display:flex; flex:0 0 auto; align-items:center; gap:4px; margin-left:auto; }
+.tool-divider { align-self:stretch; width:1px; margin:4px 2px; background:var(--border); }
+#interface-language { width:100%; }
+button.icon-button { flex:0 0 32px; width:32px; min-width:32px; min-height:32px; padding:5px; }
+/* Lucide's original 24-unit geometry is preserved at the approved 20/16px sizes. */
+button.icon-button svg, button.tool-button svg { display:block; width:20px; height:20px; flex:0 0 20px; }
+button.icon-button[aria-pressed="true"],button.icon-button.paused { color:#784b16; border-color:#dfc79e; background:#fff7e8; }
+button[data-icon="pause"] .icon-resume,button[data-icon="pause"].paused .icon-pause { display:none; }
+button[data-icon="pause"].paused .icon-resume { display:block; }
+button[data-icon="power"][data-state="disabled"] { color:var(--accent); background:#e4f0ff; border-color:#83b3e3; }
 .field { display: flex; align-items: center; gap: 8px; }
 .field input { width: 80px; }
 .workspace {
@@ -147,7 +123,7 @@ input[type=text] { width: 100%; }
   font-weight: 600;
 }
 #step-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.step-heading-tools { flex-shrink: 0; }
+.step-heading-tools { flex-shrink: 0; display: flex; gap: 4px; }
 .step-meta {
   display: flex;
   flex: 0 0 auto;
@@ -220,7 +196,9 @@ tbody tr:focus-visible { outline-offset: -2px; }
 #side-status { max-width: 100%; white-space: normal; margin-left: auto; }
 .state-lamp { flex: 0 0 10px; height: 10px; border-radius: 50%; background: #278343; margin-right: 8px; }
 .state-lamp.recording { background: #c92f32; }
-.state-lamp.playing { background: #b87819; }
+.state-lamp.playing { background: #2672c5; }
+.state-lamp.paused,.state-lamp.waiting,.state-lamp.checking,.state-lamp.updating { background: #b87819; }
+.state-lamp.error { background: #c92f32; }
 .overlay {
   display: none;
   position: fixed;
@@ -259,6 +237,16 @@ tbody tr:focus-visible { outline-offset: -2px; }
 .modal-content label { display: block; font-weight: 500; margin-bottom: 8px; }
 .modal-content p { margin: 0 0 12px; }
 .modal-content p:last-child { margin-bottom: 0; }
+.delete-macro-list { list-style:none; margin:0; padding:0; max-height:min(200px,35vh); overflow:auto; border:1px solid var(--border); border-radius:5px; background:var(--white); }
+.delete-macro-list li { padding:8px 10px; overflow-wrap:anywhere; }
+.delete-macro-list li + li { border-top:1px solid var(--line); }
+.delete-macro-list li strong,.delete-macro-list li span { display:block; }
+.delete-macro-list li span { font-size:12px; color:var(--muted); margin-top:3px; }
+.delete-macro-list + .hint,.delete-macro-list + .form-row { margin-top:10px; }
+.modal-object strong,.modal-object span { display:block; overflow-wrap:anywhere; }
+.modal-object span { font-size:12px; color:var(--muted); margin-top:3px; }
+.modal-object { padding-bottom:8px; border-bottom:1px solid var(--line); }
+.delete-step-ranges { max-height:min(120px,25vh); overflow:auto; overflow-wrap:anywhere; padding:8px 10px; background:var(--white); border:1px solid var(--border); border-radius:5px; }
 .hint { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 8px 0 12px; }
 .modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
 .modal-actions button { min-width: 88px; }
@@ -295,19 +283,19 @@ tbody tr:focus-visible { outline-offset: -2px; }
 }
 
 /* Profile controls remain independent of the action toolbar. */
-.profilebar{display:flex;flex:0 0 auto;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:8px 16px;background:var(--ui);border-bottom:1px solid var(--line);min-width:0}
-.profilebar select{width:clamp(130px,24vw,300px);max-width:100%;text-overflow:ellipsis}
-.profilebar button,.profilebar select{min-height:32px}
-.shared-toggle{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
-.shared-toggle input,.modal-content input[type=radio],.modal-content input[type=checkbox]{min-height:0;width:16px;height:16px;flex-shrink:0;accent-color:var(--accent);vertical-align:middle}
-.active-profile{flex:1 1 160px;min-width:0;text-align:right;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profilebar{display:flex;flex:0 0 auto;flex-direction:column;gap:4px;min-width:0;padding:0 0 9px;border-bottom:1px solid var(--line)}
+.profilebar>label{font-size:12px;color:var(--muted);font-weight:500}
+.profile-controls{display:flex;gap:6px;align-items:center;min-width:0}
+#profile-select{flex:1 1 auto;width:0;min-width:0;text-overflow:ellipsis}
+.modal-content input[type=radio],.modal-content input[type=checkbox]{min-height:0;width:16px;height:16px;flex-shrink:0;accent-color:var(--accent);vertical-align:middle}
+.active-profile{flex:1 1 auto;min-width:0;text-align:left;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .macro-name,.macro-origin{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .macro-origin{font-size:11px;color:var(--muted)}
 .inactive-macro:not(.selected){color:var(--muted)}
 .macro-owner{flex:1 0 100%;font-size:12px;color:#784b16}
 .profile-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #profile-running,#manage-profile,#transfer-profile{width:100%;max-width:100%}
-@media(max-width:850px){.profilebar{padding:6px 12px;gap:6px}.active-profile{flex-basis:100%;text-align:left}}
+
 
 /* Scoped controls: profile bar, macro list, selected macro editor. */
 .leftpanel .heading{gap:4px}
@@ -340,21 +328,27 @@ tbody tr:focus-visible { outline-offset: -2px; }
 .macro-section td{height:25px;padding:4px 8px;font-size:12px;font-weight:600;color:var(--muted);background:#edf1f6;text-align:left!important;border-bottom:1px solid var(--border)}
 tbody tr.macro-section{cursor:default}
 tbody tr.macro-section:hover td{background:#edf1f6}
-.edit-name{flex:0 0 auto;min-width:26px;min-height:24px;padding:0 5px;font-size:14px}
+.detail-title .icon-button{flex:0 0 26px;width:26px;min-width:26px;min-height:26px;padding:3px}
+.detail-title .icon-button svg{width:16px;height:16px;flex-basis:16px}
 #transfer-mode{width:100%}
 
 /* Direct actions, no secondary toolbar menus. */
 .macro-actions{display:flex;flex-wrap:wrap;gap:6px;flex-shrink:0}
-.macro-actions button{flex:1 1 auto;min-height:32px}
+.macro-actions .tool-button{flex:0 1 auto;min-height:32px;padding:5px 8px}
+.macro-actions [data-action="deleteMacro"],.step-tools [data-action="deleteStep"]{margin-left:auto}
+.macro-actions,.step-tools{padding-top:2px}
+button.icon-button[data-icon="select"][aria-pressed="true"],#step-detail-toggle[aria-pressed="true"]{color:var(--accent);border-color:#83b3e3;background:#e4f0ff}
+.settings-section{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.settings-section .hint{margin:0 0 8px}
 .step-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex-shrink:0}
-.step-tools>button{flex:1 1 auto;min-height:32px;padding:5px 8px}
+.step-tools>.tool-button{flex:0 1 auto;min-height:32px;padding:5px 8px}
 .step-order{display:flex;gap:4px;flex:0 0 auto}
-.step-order button{min-width:34px;min-height:32px;padding:4px 8px;font-size:16px}
+.step-order button{min-height:32px}
 
 /* Application path picker and compact, persistent pause indication. */
 .fileline{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .fileline input{flex:1 1 200px;min-width:0}
 .fileline button{flex:0 0 auto}
-.active-profile.paused{font-weight:600;color:#784b16}
+
 
 .modal-content .setting-check{display:flex;align-items:center;gap:8px;cursor:pointer}

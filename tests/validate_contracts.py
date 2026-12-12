@@ -52,9 +52,9 @@ if node:
 
 
 # RU/EN localization: verify both dictionaries and protect user-supplied values.
-check('id="interface-language"' in html and 'value="ru"' in html and 'value="en"' in html,
+check('id="interface-language"' in js and 'value="ru"' in js and 'value="en"' in js,
       "Missing bilingual language selector")
-check("call('setLanguage',next)" in js and 'case "setLanguage":' in ahk,
+check("call('setAppSettings',...values())" in js and 'case "setAppSettings":' in ahk,
       "Language selector is not connected to the native host")
 check("applyInterfaceLanguage(S.language)" in js and 'WebJsonQuote(AppLanguage)' in ahk,
       "Selected language is not sent to the WebView")
@@ -76,6 +76,10 @@ check("OnError(LogUnhandledAppError)" in entry and "MouseMacro.errors.log" in en
       and "LogAppError(area, message" in ahk and "NoticeTrace(" not in ahk
       and "NoticeTraceContext(" not in ahk and "InitNoticeTrace()" not in entry,
       "Error-only diagnostics must replace temporary tracing")
+check('StartDiagnostics(A_ScriptDir' not in entry
+      and 'call(\'pickerTrace\'' not in js
+      and "StartDiagnostics(diagnosticPath, false)" in entry,
+      "Public runtime must not start temporary measurements or transmit picker traces")
 check('ComCall(8, notifier, "Int*", &setting, "Int")' in ahk
       and "NoticeMaySubmit(hr, setting)" in ahk
       and 'LogAppError("notification.setting"' in ahk,
@@ -115,12 +119,63 @@ if node:
     check(result.returncode == 0, "UI render regression tests: " + result.stderr.strip())
 check('WebDataSnapshot()' in ahk and 'InvalidateWebData()' in ahk,
       "Native table snapshot cache missing")
+check("includeTables := forceActivity || tables.key != lastSentTableKey" in ahk
+      and "function acceptWebState(d)" in js and "RefreshSteps(false)" in ahk,
+      "Unchanged table payload must not be retransmitted; full snapshots must remain recoverable")
+check("CountAppendedCompactSteps(" in ahk and "DuplicateStepRows(" in ahk and "RemainingStepRows(" in ahk,
+      "Bounded recording and linear batch editing paths missing")
 check("if !visible {" in ahk and "if IsRecording\n            PublishWebActivity()" in ahk
-      and "(visible || ProfileNotifications) ? ProfileForegroundId(-1) : 0" in ahk,
+      and "(visible || ProfileNotifications || IsObject(Diagnostics)) ? ProfileForegroundId(-1) : 0" in ahk,
       "Hidden editor must skip heavy state refresh while retaining recording telemetry")
 check("SafeNonnegativeInt(" not in ahk, "Unused legacy numeric helper remains")
 check("MouseMacro.settings.ini" in ps1 and "Select-UiText" in ps1,
       "Updater language preference not connected")
+
+# Keyboard capture is explicit and uses VK/SC down/up records; no text buffer.
+check('InputHook("V L0 I101")' in ahk and 'hook.KeyOpt("{All}", "NI")' in ahk
+      and 'hook.OnKeyDown := RecordKeyboard.Bind(true)' in ahk
+      and 'hook.OnKeyUp := RecordKeyboard.Bind(false)' in ahk
+      and "StopKeyboardRecording()" in ahk and "FinalizeKeyboardEvents(" in ahk,
+      "Keyboard capture lifecycle or physical key codes missing")
+check("KeyboardPlaybackStep(event, PlaybackHeldKeys, SendEvent)" in ahk
+      and "ReleasePlaybackKeys()" in ahk and "KeyboardStepKind(kind)" in ahk,
+      "Keyboard playback or cleanup missing")
+check('case "editKey":' in ahk and "function keyboardStepModal(step,release=null)" in js
+      and "KeyboardTapAt(" in ahk and "CompactStepCount(" in ahk,
+      "Keyboard step editor missing")
+
+check("KeyboardLayoutContext()" in ahk and "GetKeyboardLayoutList" in ahk
+      and "EnsurePlaybackLayout(event, layoutChanges, target)" in ahk
+      and "RestorePlaybackLayouts(layoutChanges)" in ahk
+      and 'case "macroLayout":' in ahk and 'data-action="macroSettings"' in html,
+      "Optional keyboard layout capture/playback or preference missing")
+
+check('CoordMode("ToolTip", "Screen")' in ahk
+      and "MonitorGetWorkArea(MonitorGetPrimary()" in ahk
+      and "ShowRecordingHint(hint " in ahk,
+      "Recording tooltip must stay near the bottom of the monitor work area")
+
+check('FileOpen(temp, "w", "UTF-16")' in ahk
+      and "WriteProfileSection(file, text)" in ahk
+      and "FlushFileBuffers" in ahk
+      and "saved := ReadProfileStore(temp)" in ahk
+      and 'FileCopy(path, path ".bak", true)' in ahk
+      and "MoveFileExW" in ahk,
+      "Buffered store writer must retain verification and atomic replacement")
+check("MergeRecordedSteps(macro.events, Draft.events, insertIndex)" in ahk,
+      "Recorded step insertion must use the linear merge")
+
+check("context := AutoRecordProfile ? WindowContext(RecordingSourceHwnd)" in ahk
+      and "RecordingProfileForContext(" in ahk and "ReadAutoRecordProfile(" in ahk
+      and "SaveApplicationProfile(0, baseName, context.path)" in ahk
+      and 'id="auto-record-profile"' in js,
+      "Automatic recording destination and opt-out missing")
+
+check("StartPickerDiagnostics()" in ahk and "StopPickerDiagnostics()" in ahk
+      and "WebGui.Control.MoveFocus(0)" in ahk and "PickerProbeKey(" in ahk
+      and 'case "pickerTrace":' in ahk and "pickerTrace('dom_key'" in js
+      and "'#key-preview').focus()" in js,
+      "Picker focus and temporary scoped diagnostics missing")
 
 # Every HTML-to-AHK bridge call must be handled by the command dispatcher.
 calls = set(re.findall(r"\bcall\(\s*['\"]([A-Za-z]\w*)['\"]", js))
@@ -141,7 +196,13 @@ for obsolete in ("play", "new", "wait_image", "delay", "macroMore", "stepMore"):
     check(f'data-action="{obsolete}"' not in html, "Obsolete visible command: " + obsolete)
 for obsolete in ("FindImageWithTimeout(", "ImageSearch(", "StoreTemplate(", "ScheduleManualPlayback(", "PlaySelected("):
     check(obsolete not in ahk, "Obsolete execution path: " + obsolete)
-check('class="step-order"' in html and "↑" in html and "↓" in html, "Step arrows missing")
+check('class="step-order"' in html and 'data-icon="up"' in html and 'data-icon="down"' in html, "Step arrows missing")
+check('class="menubar"' not in html and 'data-menu=' not in html and '.menu-wrap' not in js,
+      "Classic menu still present")
+check('id="show-common"' not in html and 'id="profile-include-common"' in js, "Common macro preference must live in profile edit")
+check('class="app-tools"' in html and 'data-action="settings"' in html
+      and 'class="icon-button macro-settings"' in html and 'class="icon-button profile-settings"' in html,
+      "Scoped settings controls missing")
 check("case \"applyUpdate\":" in ahk, "Update command missing")
 check("ApplyAppUpdate()" in ahk and "ProcessExist() : \"\"" in ahk and "Update_MouseMacro_Test.cmd" in ahk, "Private update dispatch missing")
 
@@ -157,14 +218,14 @@ check("picker.AddHotkey(" not in ahk,
 show_picker = re.search(r"OpenRecordingPicker\(\)\s*\{(.*?)\n\}", ahk, re.S)
 check(bool(show_picker) and "openHotkeyPicker" in show_picker.group(1),
       "Native entry points not routed to HTML hotkey picker")
-check("d.type==='openHotkeyPicker'" in js and "keyModal(mode)" in js,
+check("d.type==='openHotkeyPicker'" in js and "keyModal(mode,null,Number(d.profileId)||0)" in js,
       "WebView is missing native-to-HTML hotkey-picker message handler")
 check("d.type==='capturedHotkey'" in js,
       "Mouse buttons are not forwarded to the picker")
 check('case "picker":' in ahk, "Hotkey picker state not managed by AHK")
 check("OpenRecordingPicker()" in ahk,
       "Ctrl+Alt+R entry path no longer opens hotkey picker")
-check("function keyModal(mode,transfer=null)" in js,
+check("function keyModal(mode,transfer=null,recordProfileId=0)" in js,
       "Shared HTML key picker no longer exists")
 
 # Mouse side-button capture must survive focus loss while selecting a hotkey.
@@ -174,8 +235,10 @@ if picker_hotkeys:
     for button in ("XButton1", "XButton2", "MButton"):
         check(f"*{button}::OnWebSideButton(\"{button}\")" in picker_hotkeys.group(1),
               "Picker cannot capture " + button)
-check("WebWindowIsActive() && !PickerOpen" in ahk,
-      "Foreground mouse handler must exclude active hotkey picker")
+check("|| PickerOpen || EditorModalOpen || MacrosPaused || WebWindowIsActive()" not in ahk
+      and "context.pid = ProcessExist()" not in (root / "src/Hotkeys.ahk").read_text(encoding="utf-8-sig")
+      and "#HotIf WebWindowIsActive() && !PickerOpen" not in ahk,
+      "Manager window must support assigned macro hotkeys outside picker/modal")
 check("window.addEventListener('mouseup',suppressMouseNavigation,true)" in js
       and "window.addEventListener('auxclick',suppressMouseNavigation,true)" in js,
       "Browser side-button navigation not suppressed during key capture")
@@ -193,10 +256,18 @@ check("StartMouseGuard()" in playback,
 check(playback.find("StartMouseGuard()") < playback.find("Loop repeatCount"),
       "Mouse guard must start before the playback loop")
 check("ReleaseMouseGuard()" in playback, "Playback cleanup must release old hooks")
+check("target := PlaybackScopeTarget(macro.profileId, target)" in playback
+      and playback.find("target := PlaybackScopeTarget") < playback.find("QueuePlaybackAfterRelease")
+      and 'return profileId = 1 ? "" : target' in ahk,
+      "Common macros must not inherit application window constraints")
+check('PlaybackStopCause := "focus_lost"' in ahk
+      and 'PlaybackStopCause := "manual_stop"' in ahk
+      and 'PlaybackStopCause := "pointer_outside_target"' in ahk,
+      "Playback stop cause must be recorded")
 
 # Macro hotkeys on mouse buttons fire while the trigger is physically pressed.
 # Playback must defer until release, and F9 must cancel that pending start.
-check("if PhysicalMouseButtonHeld()" in ahk and "QueuePlaybackAfterRelease(id, target)" in ahk,
+check("if PhysicalMouseButtonHeld()" in ahk and 'QueuePlaybackAfterRelease(id, target, hasKeyboard ? macro.key : "")' in ahk,
       "Mouse hotkey still refuses to start rather than waiting for release")
 check("PlayPendingAfterRelease" in ahk and "SetTimer(PlayPendingAfterRelease, 20)" in ahk,
       "Mouse release callback/timer missing")
@@ -204,11 +275,11 @@ check("CancelPendingPlayback()" in ahk,
       "Pending mouse-hotkey launch cannot be cancelled with F9")
 
 # The route to updates must be unique; About is informational.
-check(html.count('data-action="checkUpdate"') == 1, "Duplicate update menu entry")
+check(html.count('data-action="checkUpdate"') == 0 and js.count('id="settings-update"') == 1, "Update entry must live in settings")
 about_pos = js.find("if(action==='about')")
 check(about_pos >= 0, "About dialog missing")
 if about_pos >= 0:
-    check("noOK:true" in js[about_pos:about_pos+450],
+    check("noOK:true" in js[about_pos:about_pos+900],
           "About dialog unexpectedly has an action button")
 check("launch" not in version.lower(), "Unexpected version format")
 check("<title>MouseMacro</title>" in html and 'WebViewGui("+Resize MinSize850x480", "MouseMacro")' in ahk,
@@ -223,8 +294,13 @@ close_handler = re.search(r"OnWindowClose\(\*\) \{(.*?)\n\}", ahk, re.S)
 check(bool(close_handler) and "ExitManager()" in close_handler.group(1) and "HideToTray()" not in close_handler.group(1),
       "Close button must exit, not hide")
 recording_source = (root / "src/Recording.ahk").read_text(encoding="utf-8-sig")
-check(recording_source.count("HideToTray()") == 2 and "WinMinimize(" not in recording_source and "WinRestore(" not in recording_source,
-      "Recording must use the shared tray lifecycle")
+check(recording_source.count("HideToTray()") == 2 and "WinMinimize(" not in recording_source and "WinRestore(" not in recording_source
+      and "RecordingKeepsEditor(profileId, RecordingSourceHwnd)" in recording_source
+      and "RecordingKeepsEditor(macro.profileId)" in recording_source,
+      "Recording must keep the manager visible when it is the target")
+check(recording_source.count("RecordingStepDelay(Draft.events, now, LastRecordedAt, RecordingTargetId)") == 2
+      and "!targetId && events.Length = 0 ? 0" in recording_source,
+      "New keyboard and mouse recordings must start at zero delay")
 icon_match = re.search(r'data:image/x-icon;base64,([A-Za-z0-9+/=]+)"', html)
 check(bool(icon_match), "Bundled ICO missing")
 if icon_match:
@@ -275,13 +351,17 @@ for module in modules:
 check("PrepareProfileHotkeys(index)" in ahk and "ProfileHotkeyAllowed(hotkey)" in ahk,
       "Contextual hotkey runtime missing")
 # Profile foundation regression tests remain active.
-check('title="Профиль для редактирования; рабочий профиль определяется активным приложением"' in html,
+check('title="Редактируемый профиль. Активный зависит от приложения."' in html,
       "Editor scope is not explained")
 resolver = (root / "src/Hotkeys.ahk").read_text(encoding="utf-8-sig")
 check("selectedProfileId" not in resolver and "SelectedProfileId" not in resolver,
       "Editor selection leaked into runtime hotkey index")
 check("ResolveForegroundProfile(ProfileHotkeyIndex, context.path, unmatched)" in ahk,
       "Foreground indicator must use runtime resolver")
+check("StatusText" not in ahk and "S.status" not in js,
+      "Operation text must not overwrite live runtime state")
+check("DeferredWebNotice" in ahk and "FlushDeferredWebNotice()" in ahk,
+      "Hidden-window failures must not disappear before the editor opens")
 check("RunProfileFoundationTests()" in entry and "ResolveProfileHotkey(" in ahk,
       "Profile foundation regression suite missing")
 check("MouseMacro.profiles.ini*" in (root / ".gitignore").read_text(encoding="utf-8-sig"),

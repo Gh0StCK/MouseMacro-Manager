@@ -22,6 +22,7 @@ SaveAll() {
 CommitProfileState(state) {
     global Profiles, Macros, NextId, NextProfileId, MacrosPaused, SelectedProfileId
     global ProfileStorePath, ProfileRuntimeReady, ProfileHotkeyIndex, ProfileMutationInProgress
+    diagnosticStart := DiagnosticClock(), committed := false
     nextIndex := BuildProfileHotkeyIndex(state)
     previous := ProfileMutationInProgress
     ProfileMutationInProgress := true
@@ -40,10 +41,13 @@ CommitProfileState(state) {
         SelectedProfileId := state.selectedProfileId
         ProfileHotkeyIndex := nextIndex
         InvalidateWebData()
+        committed := true
     } finally {
         if ProfileRuntimeReady
             PruneProfileHotkeys(ProfileHotkeyIndex)
         ProfileMutationInProgress := previous
+        DiagnosticEvent("store_commit", "ok=" committed " | elapsed_ms=" (DiagnosticClock() - diagnosticStart)
+            " | profiles=" state.profiles.Length " | macros=" state.macros.Length)
     }
 }
 
@@ -66,6 +70,22 @@ LoadAll() {
 
 ParseStep(encoded) {
     parts := StrSplit(encoded, "|")
+    ; K = physical keyboard action: delay, VK, SC, D/U. Legacy mouse
+    ; records are unchanged and remain readable.
+    if ((parts.Length = 5 || parts.Length = 6) && parts[1] = "K") {
+        if !(parts[2] ~= "^\d+$") || !(parts[3] ~= "^\d+$") || !(parts[4] ~= "^\d+$")
+            return ""
+        vk := Integer(parts[3]), sc := Integer(parts[4]), delay := Integer(parts[2])
+        if !KeyboardCodesValid(vk, sc) || !ProfileIntegerValid(delay, 0, 2147483647) || (parts[5] != "D" && parts[5] != "U")
+            return ""
+        event := {type: parts[5] = "D" ? "key_down" : "key_up", vk: vk, sc: sc, delay: delay}
+        if parts.Length = 6 {
+            if !(parts[6] ~= "i)^[0-9a-f]{8}$") || parts[6] = "00000000"
+                return ""
+            event.layout := StrUpper(parts[6])
+        }
+        return event
+    }
     ; S = one mouse-wheel step; older four-field click records stay unchanged.
     if (parts.Length = 5 && parts[1] = "S") {
         if !(parts[2] ~= "^\d+$") || !(parts[4] ~= "^-?\d+$") || !(parts[5] ~= "^-?\d+$")
@@ -108,6 +128,15 @@ ParseStep(encoded) {
 ; Shared event encoding for the legacy and profile stores.
 SerializeStep(event) {
     kind := StepKind(event)
+    if KeyboardStepKind(kind) {
+        if !KeyboardCodesValid(event.vk, event.sc) || !ProfileIntegerValid(event.delay, 0, 2147483647)
+            throw ValueError("Invalid keyboard event")
+        layout := KeyboardStepLayout(event)
+        if layout != "" && (!(layout ~= "i)^[0-9a-f]{8}$") || layout = "00000000")
+            throw ValueError("Invalid keyboard layout")
+        return "K|" event.delay "|" event.vk "|" event.sc "|" (kind = "key_down" ? "D" : "U")
+            . (layout != "" ? "|" StrUpper(layout) : "")
+    }
     if (kind = "image_click")
         return "I|" event.delay "|" event.button "|" event.timeout "|" event.variation "|" event.image
     if (kind = "wait_image")
@@ -177,6 +206,7 @@ ReadProfileStore(path) {
             enabled: ProfileReadInt(path, section, "Enabled", 0, 1),
             name: ProfileReadText(path, section, "Name"), key: ProfileReadText(path, section, "Hotkey"),
             repeat: ProfileReadInt(path, section, "Repeat", 1, 1000),
+            useLayout: ProfileReadInt(path, section, "UseLayout", 0, 1, "0"),
             events: ProfileReadSteps(path, section, ProfileReadInt(path, section, "StepCount", 1, 10000))})
     }
     ValidateProfileState(state)
@@ -214,11 +244,11 @@ ReadLegacyProfileState(path) {
     return state
 }
 
-ProfileWriteText(value, path, section, key) {
+ProfileIniText(value, section, key) {
     if RegExMatch(value, "[\x00-\x1f]")
         throw ValueError("Unsupported control character in " section "." key)
-    ; IniRead strips the surrounding quotes and preserves the enclosed spaces.
-    IniWrite('"' value '"', path, section, key)
+    ; Match IniWrite quoting so the native reader preserves enclosed spaces.
+    return '"' value '"'
 }
 
 WriteProfileStore(state, path) {
@@ -227,33 +257,39 @@ WriteProfileStore(state, path) {
     try {
         if FileExist(temp)
             FileDelete(temp)
-        IniWrite(2, temp, "Settings", "SchemaVersion")
-        IniWrite(state.paused ? 1 : 0, temp, "Settings", "Paused")
-        IniWrite(state.selectedProfileId, temp, "Settings", "SelectedProfileId")
-        IniWrite(state.profiles.Length, temp, "Settings", "ProfileCount")
-        IniWrite(state.macros.Length, temp, "Settings", "MacroCount")
-        IniWrite(state.nextProfileId, temp, "Settings", "NextProfileId")
-        IniWrite(state.nextMacroId, temp, "Settings", "NextMacroId")
-        for index, profile in state.profiles {
-            section := "Profile" index
-            IniWrite(profile.id, temp, section, "Id")
-            IniWrite(profile.enabled ? 1 : 0, temp, section, "Enabled")
-            IniWrite(profile.includeCommon ? 1 : 0, temp, section, "IncludeCommon")
-            ProfileWriteText(profile.name, temp, section, "Name")
-            ProfileWriteText(profile.exePath, temp, section, "ExePath")
-        }
-        for index, macro in state.macros {
-            section := "Macro" index
-            IniWrite(macro.id, temp, section, "Id")
-            IniWrite(macro.profileId, temp, section, "ProfileId")
-            IniWrite(macro.enabled ? 1 : 0, temp, section, "Enabled")
-            ProfileWriteText(macro.name, temp, section, "Name")
-            ProfileWriteText(macro.key, temp, section, "Hotkey")
-            IniWrite(macro.repeat, temp, section, "Repeat")
-            IniWrite(macro.events.Length, temp, section, "StepCount")
-            for stepIndex, event in macro.events
-                ProfileWriteText(SerializeStep(event), temp, section, "Step" stepIndex)
-        }
+        ; Stream one section at a time through a single UTF-16 file handle.
+        ; Avoid the per-key Windows INI write/cache flush overhead.
+        file := FileOpen(temp, "w", "UTF-16")
+        try {
+            text := "[Settings]`r`nSchemaVersion=2`r`nPaused=" (state.paused ? 1 : 0)
+                . "`r`nSelectedProfileId=" state.selectedProfileId "`r`nProfileCount=" state.profiles.Length
+                . "`r`nMacroCount=" state.macros.Length "`r`nNextProfileId=" state.nextProfileId
+                . "`r`nNextMacroId=" state.nextMacroId "`r`n"
+            WriteProfileSection(file, text)
+            for index, profile in state.profiles {
+                section := "Profile" index
+                text := "`r`n[" section "]`r`nId=" profile.id "`r`nEnabled=" (profile.enabled ? 1 : 0)
+                    . "`r`nIncludeCommon=" (profile.includeCommon ? 1 : 0)
+                    . "`r`nName=" ProfileIniText(profile.name, section, "Name")
+                    . "`r`nExePath=" ProfileIniText(profile.exePath, section, "ExePath") "`r`n"
+                WriteProfileSection(file, text)
+            }
+            for index, macro in state.macros {
+                section := "Macro" index
+                text := "`r`n[" section "]`r`nId=" macro.id "`r`nProfileId=" macro.profileId
+                    . "`r`nEnabled=" (macro.enabled ? 1 : 0)
+                    . "`r`nName=" ProfileIniText(macro.name, section, "Name")
+                    . "`r`nHotkey=" ProfileIniText(macro.key, section, "Hotkey")
+                    . "`r`nRepeat=" macro.repeat "`r`nUseLayout=" MacroUsesLayout(macro)
+                    . "`r`nStepCount=" macro.events.Length "`r`n"
+                for stepIndex, event in macro.events
+                    text .= "Step" stepIndex "=" ProfileIniText(SerializeStep(event), section, "Step" stepIndex) "`r`n"
+                WriteProfileSection(file, text)
+            }
+            ; Flush the AHK buffer and the underlying file before verification.
+            if !DllCall("Kernel32\FlushFileBuffers", "Ptr", file.Handle, "Int")
+                throw OSError(A_LastError)
+        } finally file.Close()
         ; Verify the complete new file before replacing anything.
         saved := ReadProfileStore(temp)
         if (saved.profiles.Length != state.profiles.Length || saved.macros.Length != state.macros.Length
@@ -270,7 +306,7 @@ WriteProfileStore(state, path) {
             read := saved.macros[index]
             if (read.id != macro.id || read.profileId != macro.profileId
                 || read.enabled != macro.enabled || !(read.name == macro.name)
-                || !(read.key == macro.key) || read.repeat != macro.repeat
+                || !(read.key == macro.key) || read.repeat != macro.repeat || MacroUsesLayout(read) != MacroUsesLayout(macro)
                 || read.events.Length != macro.events.Length)
                 throw Error("Macro round-trip mismatch")
             for n, event in macro.events {
@@ -289,6 +325,12 @@ WriteProfileStore(state, path) {
         if FileExist(temp)
             try FileDelete(temp)
     }
+}
+
+WriteProfileSection(file, text) {
+    ; File.Write returns bytes written; UTF-16 uses two bytes per code unit.
+    if file.Write(text) != StrPut(text, "UTF-16") - 2
+        throw Error("Incomplete profile store write")
 }
 
 OpenProfileStore(path, legacyPath, settingsPath) {

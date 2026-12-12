@@ -1,5 +1,5 @@
 PlayById(id, target := "") {
-    global IsRecording, IsPlaying, StopRequested, PickerOpen, StatusText, CursorRestoreDelayMs, PlaybackProgress, MacrosPaused, ProfileMutationInProgress, AppUpdatePending
+    global IsRecording, IsPlaying, StopRequested, PickerOpen, CursorRestoreDelayMs, PlaybackProgress, MacrosPaused, ProfileMutationInProgress, AppUpdatePending, PlaybackHeldKeys, PlaybackStopCause
     if (IsRecording || IsPlaying || PickerOpen || MacrosPaused || ProfileMutationInProgress || AppUpdatePending)
         return
     macro := FindById(id)
@@ -13,14 +13,21 @@ PlayById(id, target := "") {
         if !IsObject(target) || target.path != NormalizeProfileExe(profile.exePath)
             || !ProfileTargetMatches(target, ActiveWindowContext())
             return WebReport(UiText("Целевое окно не активно.", "Target window is not active."), "warning")
-    } else if (IsObject(target) && !ProfileTargetMatches(target, ActiveWindowContext())) {
-        return
     }
+    ; Common macros are system-wide, including mixed mouse/keyboard macros.
+    ; Drop the window constraint before queuing or starting playback.
+    target := PlaybackScopeTarget(macro.profileId, target)
 
     ; Preserve legacy INI data, but never execute any part of an obsolete macro.
+    hasKeyboard := false
+    useLayout := MacroUsesLayout(macro), layoutChanges := Map()
     for event in macro.events {
         kind := StepKind(event)
-        if (kind != "click" && kind != "wheel") {
+        if KeyboardStepKind(kind) {
+            if !KeyboardCodesValid(event.vk, event.sc)
+                return WebReport(UiText("Недопустимый код клавиши.", "Invalid keyboard code."), "warning")
+            hasKeyboard := true
+        } else if (kind != "click" && kind != "wheel") {
             WebReport(UiText("Макрос содержит устаревшие шаги. Удали их перед запуском.", "Macro contains obsolete steps. Remove them before playback."), "warning")
             return
         }
@@ -28,32 +35,36 @@ PlayById(id, target := "") {
 
     ; A mouse-bound hotkey fires on button-down. Wait asynchronously for
     ; its release before enabling the physical mouse-blocking guard.
-    if PhysicalMouseButtonHeld() {
-        QueuePlaybackAfterRelease(id, target)
+    if PhysicalMouseButtonHeld() || (hasKeyboard && KeyboardTriggerHeld(macro.key)) {
+        QueuePlaybackAfterRelease(id, target, hasKeyboard ? macro.key : "")
         return
     }
 
     if !ProfileWindowActive(target)
         return
-    if (macro.profileId = 1)
-        target := ""
     MouseGetPos(&startX, &startY)
     IsPlaying := true
     StopRequested := false
+    PlaybackStopCause := ""
 
     repeatCount := HasProp(macro, "repeat") ? macro.repeat : 1
-    StatusText := UiText("Выполняется: ", "Playing: ") macro.name UiText(" — повторов: ", " — repeats: ") repeatCount UiText("; F9 для остановки.", "; F9 to stop.")
     ; Telemetry is sampled by the existing UI timer.
-    PlaybackProgress := {name: macro.name, step: 1, steps: macro.events.Length, repeat: 1, repeats: repeatCount}
+    compactMap := CompactStepMap(macro.events)
+    PlaybackProgress := {name: macro.name, step: 1, steps: macro.events.Length, repeat: 1, repeats: repeatCount,
+        compactMap: compactMap, completed: 0}
     wasStopped := false
     errorText := ""
     stopReason := ""
     heldButton := ""
+    diagnosticStart := DiagnosticClock(), executed := 0, lateTotal := 0, lateMax := 0
+    DiagnosticEvent("play_start", "id=" id " | steps=" macro.events.Length " | repeats=" repeatCount)
 
     try {
         ; Block physical mouse input during playback, while allowing injected
         ; macro events and keyboard shortcuts (including emergency F9).
         StartMouseGuard()
+        if hasKeyboard
+            SetKeyDelay(-1, -1)
         Loop repeatCount {
             PlaybackProgress.repeat := A_Index
             targetTick := A_TickCount
@@ -67,16 +78,36 @@ PlayById(id, target := "") {
                     break
                 }
                 kind := StepKind(event)
+                if KeyboardStepKind(kind) {
+                    if useLayout && !EnsurePlaybackLayout(event, layoutChanges, target) {
+                        wasStopped := true
+                        break
+                    }
+                    if PlaybackShouldStop(target) {
+                        wasStopped := true
+                        break
+                    }
+                    late := Max(0, A_TickCount - targetTick)
+                    KeyboardPlaybackStep(event, PlaybackHeldKeys, SendEvent)
+                    executed += 1, lateTotal += late, lateMax := Max(lateMax, late)
+                    PlaybackProgress.completed := executed
+                    continue
+                }
                 if (kind = "wheel") {
                     ; Replay one physical wheel notch at the recorded pointer position.
                     ; The next event keeps its own recorded delay.
                     MouseMove(event.x, event.y, 0)
                     if PlaybackShouldStop(target) || !PlaybackPointInTarget(target) {
+                        if (PlaybackStopCause = "")
+                            PlaybackStopCause := "pointer_outside_target"
                         stopReason := UiText("Действие отменено: указатель вне целевого окна.", "Action canceled: pointer outside the target window.")
                         wasStopped := true
                         break
                     }
-                    SendEvent("{" event.button "}")
+                    late := Max(0, A_TickCount - targetTick)
+                    SendEvent((hasKeyboard ? "{Blind}" : "") "{" event.button "}")
+                    executed += 1, lateTotal += late, lateMax := Max(lateMax, late)
+                    PlaybackProgress.completed := executed
                     continue
                 }
                 clickX := event.x
@@ -84,18 +115,25 @@ PlayById(id, target := "") {
                 clickButton := event.button
                 MouseMove(clickX, clickY, 0)
                 if PlaybackShouldStop(target) || !PlaybackPointInTarget(target) {
+                    if (PlaybackStopCause = "")
+                        PlaybackStopCause := "pointer_outside_target"
                     stopReason := UiText("Действие отменено: указатель вне целевого окна.", "Action canceled: pointer outside the target window.")
                     wasStopped := true
                     break
                 }
                 heldButton := clickButton
-                SendEvent("{" heldButton " down}")
+                late := Max(0, A_TickCount - targetTick)
+                SendEvent((hasKeyboard ? "{Blind}" : "") "{" heldButton " down}")
                 Sleep(50)
-                SendEvent("{" heldButton " up}")
+                SendEvent((hasKeyboard ? "{Blind}" : "") "{" heldButton " up}")
                 heldButton := ""
+                executed += 1, lateTotal += late, lateMax := Max(lateMax, late)
+                PlaybackProgress.completed := executed
             }
             if (wasStopped || PlaybackShouldStop(target))
                 break
+            if !ReleasePlaybackKeys()
+                throw Error("Could not release injected keyboard keys")
         }
         ; Allow the last mouse-up to reach the target before restoring position.
         if (!wasStopped && !StopRequested) {
@@ -110,26 +148,148 @@ PlayById(id, target := "") {
         errorText := err.Message
     } finally {
         if (heldButton != "")
-            try SendEvent("{" heldButton " up}")
+            try SendEvent((hasKeyboard ? "{Blind}" : "") "{" heldButton " up}")
+        ReleasePlaybackKeys()
         try MouseMove(startX, startY, 0)
         ReleaseMouseGuard()
+        if useLayout
+            RestorePlaybackLayouts(layoutChanges)
         wasStopped := wasStopped || StopRequested
+        DiagnosticEvent("play_end", "id=" id " | outcome=" (errorText != "" ? "error" : wasStopped ? "stopped" : "completed")
+            " | reason=" (errorText != "" ? "exception" : PlaybackStopCause != "" ? PlaybackStopCause : wasStopped ? "unspecified_stop" : "none")
+            " | step=" PlaybackProgress.step " | repeat=" PlaybackProgress.repeat
+            " | elapsed_ms=" (DiagnosticClock() - diagnosticStart) " | executed=" executed
+            " | planned=" (macro.events.Length * repeatCount)
+            " | lateness_avg_ms=" (executed ? Round(lateTotal / executed, 2) : 0) " | lateness_max_ms=" lateMax)
         IsPlaying := false
         PlaybackProgress := ""
         StopRequested := false
 
-        if (errorText != "")
-            StatusText := UiText("Ошибка воспроизведения: ", "Playback error: ") errorText
-        else if !ProfileWindowActive(target)
-            StatusText := UiText("Воспроизведение остановлено: целевое окно потеряло фокус.", "Playback stopped: target window lost focus.")
-        else if (stopReason != "")
-            StatusText := stopReason
-        else
-            StatusText := wasStopped ? UiText("Воспроизведение остановлено.", "Playback stopped.") : UiText("Воспроизведение завершено: ", "Playback completed: ") macro.name
+        ; The exception dialog below already reports playback errors.
+        ; Do not show a success toast for each normal background macro.
+        if (errorText = "" && PlaybackStopCause = "focus_lost")
+            WebReport(UiText("Макрос остановлен: окно потеряло фокус.", "Macro stopped: window lost focus."), "warning")
+        else if (errorText = "" && stopReason != "")
+            WebReport(stopReason, "warning")
+        else if (errorText = "" && wasStopped && WebWindowVisible())
+            WebReport(UiText("Макрос остановлен.", "Macro stopped."), "info")
     }
     if (errorText != "")
         MsgBox(UiText("Воспроизведение прервано:`n", "Playback interrupted:`n") errorText, "MouseMacro", "Icon!")
 }
+
+; Verify the thread/window still belongs to the original process before
+; sending a layout request. Do not send input to a stale or recycled HWND.
+LayoutWindowMatches(ctx) {
+    pid := 0
+    tid := DllCall("User32\GetWindowThreadProcessId", "Ptr", ctx.hwnd, "UInt*", &pid, "UInt")
+    return tid = ctx.tid && pid = ctx.pid
+}
+
+RequestKeyboardLayout(ctx, hkl, target := "", restoring := false) {
+    if !LayoutWindowMatches(ctx)
+        return false
+    if !DllCall("User32\PostMessageW", "Ptr", ctx.hwnd, "UInt", 0x50, "UPtr", 0, "Ptr", hkl, "Int")
+        return false
+    deadline := A_TickCount + 350
+    desired := KeyboardLayoutId(hkl)
+    Loop {
+        if !LayoutWindowMatches(ctx)
+            return false
+        if !restoring {
+            if PlaybackShouldStop(target)
+                return false
+            current := KeyboardLayoutContext()
+            if !IsObject(current) || current.tid != ctx.tid || current.pid != ctx.pid
+                return false
+        }
+        if KeyboardLayoutId(DllCall("User32\GetKeyboardLayout", "UInt", ctx.tid, "Ptr")) = desired
+            return true
+        if A_TickCount >= deadline
+            return false
+        Sleep(10)
+    }
+}
+
+EnsurePlaybackLayout(event, changes, target) {
+    id := KeyboardStepLayout(event)
+    if id = ""
+        return true ; Older keyboard steps lack layout metadata.
+    ctx := KeyboardLayoutContext()
+    if !IsObject(ctx)
+        throw Error(UiText("Не удалось определить раскладку.", "Could not determine keyboard layout."))
+    if KeyboardLayoutId(ctx.hkl) = id
+        return true
+    hkl := FindKeyboardLayout(id)
+    if !hkl
+        throw Error(UiText("Раскладка недоступна: ", "Keyboard layout unavailable: ") id)
+    if !changes.Has(ctx.tid) {
+        changes[ctx.tid] := {hwnd: ctx.hwnd, tid: ctx.tid, pid: ctx.pid, hkl: ctx.hkl, requested: id, order: changes.Count + 1}
+    } else {
+        changes[ctx.tid].hwnd := ctx.hwnd
+        changes[ctx.tid].requested := id
+    }
+    if !RequestKeyboardLayout(ctx, hkl, target) {
+        if PlaybackShouldStop(target)
+            return false
+        throw Error(UiText("Окно не подтвердило смену раскладки: ", "Window did not confirm keyboard layout: ") id)
+    }
+    return true
+}
+
+RestorePlaybackLayouts(changes) {
+    ; Restore in reverse order, leaving the first changed window until last.
+    threads := []
+    threads.Length := changes.Count
+    for tid, ctx in changes
+        threads[ctx.order] := tid
+    while threads.Length {
+        ctx := changes[threads.Pop()]
+        try {
+            if !LayoutWindowMatches(ctx)
+                continue
+            current := KeyboardLayoutId(DllCall("User32\GetKeyboardLayout", "UInt", ctx.tid, "Ptr"))
+            if current = KeyboardLayoutId(ctx.hkl) || current != ctx.requested
+                continue
+            if !RequestKeyboardLayout(ctx, ctx.hkl, "", true)
+                LogAppError("playback.layout", "Could not restore original keyboard layout")
+        } catch as err {
+            LogAppError("playback.layout", "Could not restore original keyboard layout", err)
+        }
+    }
+}
+
+KeyboardPlaybackStep(event, held, sendKey) {
+    id := KeyboardIdentity(event.vk, event.sc)
+    if event.type = "key_down" {
+        token := KeyboardToken(event.vk, event.sc)
+        held[id] := token
+        sendKey("{Blind}{" token " down}")
+    } else if held.Has(id) {
+        sendKey("{Blind}{" held[id] " up}")
+        held.Delete(id)
+    }
+}
+
+ReleaseKeyboardKeys(held, sendKey) {
+    ; Use a copy so successful releases are removed, failed releases remain
+    ; available for retry on exit. Never release unrelated user-held keys.
+    for id, token in held.Clone() {
+        try {
+            sendKey("{Blind}{" token " up}")
+            held.Delete(id)
+        } catch as err {
+            LogAppError("playback.keyboard", "Could not release injected key", err)
+        }
+    }
+}
+
+ReleasePlaybackKeys(*) {
+    global PlaybackHeldKeys
+    ReleaseKeyboardKeys(PlaybackHeldKeys, SendEvent)
+    return PlaybackHeldKeys.Count = 0
+}
+
 
 PlaybackPointInTarget(target) {
     if !IsObject(target)
@@ -138,10 +298,16 @@ PlaybackPointInTarget(target) {
     return under = target.hwnd || (under && DllCall("User32\GetAncestor", "Ptr", under, "UInt", 2, "Ptr") = target.hwnd)
 }
 
+PlaybackScopeTarget(profileId, target) {
+    return profileId = 1 ? "" : target
+}
+
 PlaybackShouldStop(target) {
-    global StopRequested
-    if !ProfileWindowActive(target)
+    global StopRequested, PlaybackStopCause
+    if !StopRequested && !ProfileWindowActive(target) {
+        PlaybackStopCause := "focus_lost"
         StopRequested := true
+    }
     return StopRequested
 }
 
@@ -190,11 +356,13 @@ ReleaseMouseGuard(*) {
 }
 
 StopPlayback(*) {
-    global IsPlaying, StopRequested
+    global IsPlaying, StopRequested, PlaybackStopCause
     ; F9 also cancels playback waiting for the physical mouse-button release.
     CancelPendingPlayback()
-    if IsPlaying
+    if IsPlaying && !StopRequested {
+        PlaybackStopCause := "manual_stop"
         StopRequested := true
+    }
 }
 
 PhysicalMouseButtonHeld() {
@@ -205,26 +373,39 @@ PhysicalMouseButtonHeld() {
     return false
 }
 
+KeyboardTriggerHeld(key) {
+    ; A keyboard macro must not inherit the physical launch chord.
+    for modifier in ["Ctrl", "Alt", "Shift", "LWin", "RWin"] {
+        if GetKeyState(modifier, "P")
+            return true
+    }
+    base := RegExReplace(CanonicalMacroKey(key), "^[\^!+]+")
+    if (base = "" || InStr(base, "wheel") || InStr(base, "button"))
+        return false
+    return GetKeyState(base, "P")
+}
+
 CancelPendingPlayback() {
-    global PendingPlaybackId, PendingPlaybackDeadline, PendingPlaybackTarget
+    global PendingPlaybackId, PendingPlaybackDeadline, PendingPlaybackTarget, PendingPlaybackKeyboardKey
+    PendingPlaybackKeyboardKey := ""
     PendingPlaybackTarget := ""
     PendingPlaybackId := 0
     PendingPlaybackDeadline := 0
     SetTimer(PlayPendingAfterRelease, 0)
 }
 
-QueuePlaybackAfterRelease(id, target := "") {
-    global PendingPlaybackId, PendingPlaybackDeadline, PendingPlaybackTarget, StatusText
+QueuePlaybackAfterRelease(id, target := "", keyboardKey := "") {
+    global PendingPlaybackId, PendingPlaybackDeadline, PendingPlaybackTarget, PendingPlaybackKeyboardKey
+    PendingPlaybackKeyboardKey := keyboardKey
     PendingPlaybackTarget := target
     PendingPlaybackId := id
     PendingPlaybackDeadline := A_TickCount + 5000
-    StatusText := UiText("Отпусти кнопку мыши для запуска макроса. F9 — отмена.", "Release the mouse button to start the macro. F9 — cancel.")
     SetTimer(PlayPendingAfterRelease, 20)
 }
 
 PlayPendingAfterRelease(*) {
-    global PendingPlaybackId, PendingPlaybackDeadline, PendingPlaybackTarget
-    global IsRecording, IsPlaying, PickerOpen, StatusText, MacrosPaused, EditorModalOpen
+    global PendingPlaybackId, PendingPlaybackDeadline, PendingPlaybackTarget, PendingPlaybackKeyboardKey
+    global IsRecording, IsPlaying, PickerOpen, MacrosPaused, EditorModalOpen
     id := PendingPlaybackId
     if !id {
         SetTimer(PlayPendingAfterRelease, 0)
@@ -236,10 +417,10 @@ PlayPendingAfterRelease(*) {
     }
     if (A_TickCount > PendingPlaybackDeadline) {
         CancelPendingPlayback()
-        StatusText := UiText("Запуск отменён: кнопка мыши не была отпущена.", "Start canceled: mouse button was not released.")
+        WebReport(UiText("Запуск отменён: клавиша или кнопка не отпущена.", "Start canceled: key or button was not released."), "warning")
         return
     }
-    if PhysicalMouseButtonHeld()
+    if PhysicalMouseButtonHeld() || (PendingPlaybackKeyboardKey != "" && KeyboardTriggerHeld(PendingPlaybackKeyboardKey))
         return
     target := PendingPlaybackTarget
     CancelPendingPlayback()

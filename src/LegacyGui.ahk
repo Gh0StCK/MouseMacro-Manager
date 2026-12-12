@@ -1,4 +1,9 @@
 ; Window, tray and hotkey lifecycle. Historical filename retained for updater compatibility.
+IsManagerWindow(hwnd) {
+    global WebGui
+    return hwnd && IsObject(WebGui) && hwnd = WebGui.Hwnd
+}
+
 WebWindowIsActive() {
     global WebGui
     return IsObject(WebGui) && WinActive("ahk_id " WebGui.Hwnd)
@@ -19,7 +24,7 @@ OnWebSideButton(button) {
         combo := MouseHotkeyModifiers() button
         try WebGui.PostWebMessageAsJson('{"type":"capturedHotkey","key":' WebJsonQuote(combo) '}')
     }
-    ; Side buttons in the manager never launch macros.
+    ; The picker owns these buttons only while capturing a hotkey.
 }
 
 SetupTray() {
@@ -40,6 +45,7 @@ SetupTray() {
 ; Logging is best-effort and must never affect the original error handling.
 LogAppError(area, message, err := "") {
     global ErrorLogPath
+    DiagnosticEvent("error", "area=" area)
     if (ErrorLogPath = "")
         return
     try {
@@ -63,7 +69,7 @@ LogUnhandledAppError(err, mode) {
 
 NextObservedProfile(previous, current) {
     ; Remember the last announced application profile across Alt+Tab,
-    ; Common, editor focus and unknown/blocked contexts.
+    ; Common and unknown/blocked contexts.
     return current > 1 ? current : previous
 }
 
@@ -88,6 +94,7 @@ UpdateProfileNotice(current) {
 ; Use native WinRT ToastGeneric notifications, not a custom overlay or a
 ; PowerShell process. The sender is registered per user only on first use.
 ShowProfileNotice(profile) {
+    DiagnosticEvent("notice_attempt", "profile=" profile.id)
     stage := "identity"
     try {
         identity := NoticeIdentity()
@@ -101,6 +108,7 @@ ShowProfileNotice(profile) {
         LogAppError("notification." stage, "Native toast failed", err)
         ; Preserve a silent native notification if registration/WinRT is unavailable.
         TrayTip(UiText("Профиль активирован", "Profile activated"), profile.name, 0x34)
+        DiagnosticEvent("notice_fallback", "submitted")
     }
 }
 
@@ -301,10 +309,13 @@ SendProfileToast(appId, xml) {
     hr := ComCall(8, notifier, "Int*", &setting, "Int")
     if hr < 0
         LogAppError("notification.setting", Format("HRESULT=0x{:08X}", hr & 0xFFFFFFFF))
-    if !NoticeMaySubmit(hr, setting)
+    if !NoticeMaySubmit(hr, setting) {
+        DiagnosticEvent("notice_skipped", "windows_setting=" setting)
         return ; Respect an explicit denial; do not use fallback.
+    }
     toast := CreateProfileToast(xml)
     ComCall(6, notifier, "Ptr", toast)
+    DiagnosticEvent("notice_submitted", "native")
 }
 
 NoticeMaySubmit(hr, setting) {
@@ -433,33 +444,62 @@ ExitManager(*) {
 ToggleRecording(*) {
     global IsRecording
     if IsRecording
-        FinishRecording()
+        FinishRecording(true)
     else
         StartRecordingPrompt()
 }
 
 StartRecordingPrompt(*) {
-    global IsRecording, IsPlaying, PickerOpen, EditorModalOpen, AppUpdatePending
-    if (IsRecording || IsPlaying || PickerOpen || EditorModalOpen || AppUpdatePending)
+    global IsRecording, IsPlaying, PickerOpen, EditorModalOpen, AppUpdatePending, ProfileMutationInProgress
+    if (IsRecording || IsPlaying || PickerOpen || EditorModalOpen || AppUpdatePending || ProfileMutationInProgress)
         return
     OpenRecordingPicker()
 }
 
 ; The global recording shortcut opens the hotkey picker.
 OpenRecordingPicker() {
-    global WebGui, PickerOpen
-    if PickerOpen
+    global WebGui, PickerOpen, AutoRecordProfile, Profiles, SelectedProfileId, RecordingSourceHwnd
+    static prompting := false
+    if PickerOpen || prompting
         return
-    ; Recording follows the selected profile, never activates another implicitly.
+    prompting := true
     try {
+        ; Capture the source BEFORE showing the manager or its prompt.
+        RecordingSourceHwnd := DllCall("User32\GetForegroundWindow", "Ptr")
+        context := AutoRecordProfile ? WindowContext(RecordingSourceHwnd) : ""
+        destination := RecordingProfileForContext(Profiles, context, AutoRecordProfile, SelectedProfileId)
+        if !destination {
+            SplitPath(context.path, &exeName,,, &baseName)
+            if IsManagerWindow(context.hwnd)
+                baseName := "MouseMacro", exeName := "MouseMacro"
+            ; Native modal prompt avoids an additional WebView dialog state/bridge.
+            answer := MsgBox(UiText("Для приложения ", "No profile exists for ") exeName
+                UiText(" ещё нет профиля.", ".") "`n`n"
+                context.path "`n`n"
+                UiText("Да — создать профиль и записать в него.`nНет — записать в общий профиль.`nОтмена — не начинать запись.",
+                    "Yes — create a profile and record into it.`nNo — record into Common.`nCancel — do not start recording."),
+                "MouseMacro", "YesNoCancel Icon? Default3")
+            if answer = "Cancel"
+                return
+            if answer = "Yes" {
+                SaveApplicationProfile(0, baseName, context.path)
+                destination := SelectedProfileId
+            } else
+                destination := 1
+        }
+        if destination != SelectedProfileId {
+            SelectApplicationProfile(destination)
+            if SelectedProfileId != destination
+                return
+        }
         ShowWindow()
         RefreshList()
         PublishWebState()
-        WebGui.PostWebMessageAsJson('{"type":"openHotkeyPicker","mode":"new"}')
+        WebGui.PostWebMessageAsJson('{"type":"openHotkeyPicker","mode":"new","profileId":' destination '}')
     } catch as err {
         LogAppError("recording.picker", "Could not open hotkey picker", err)
         MsgBox(UiText("Не удалось открыть окно выбора клавиши. ", "Could not open the hotkey picker. ") err.Message, "MouseMacro")
-    }
+    } finally prompting := false
 }
 
 CheckKey(key, skipId := 0, profileId := 0) {
@@ -469,14 +509,17 @@ CheckKey(key, skipId := 0, profileId := 0) {
         profileId := IsObject(original) ? original.profileId : SelectedProfileId
     result := ValidateMacroKey(key)
     if (result.key = "") {
+        DiagnosticEvent("picker_validation", "result=invalid | profile=" profileId)
         MsgBox(result.problem, "MouseMacro")
         return false
     }
     for macro in Macros {
         if (macro.id != skipId && macro.profileId = profileId && CanonicalMacroKey(macro.key) = result.key) {
+            DiagnosticEvent("picker_validation", "result=duplicate | profile=" profileId)
             MsgBox(UiText("Клавиша уже назначена действию «", "This hotkey is already assigned to «") macro.name UiText("». Выбери другую.", "». Choose another."), "MouseMacro")
             return false
         }
     }
+    DiagnosticEvent("picker_validation", "result=accepted | profile=" profileId)
     return true
 }
