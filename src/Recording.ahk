@@ -1,7 +1,239 @@
+; Keyboard actions store both the logical VK and physical SC, not text.
+KeyboardStepKind(kind) {
+    return kind = "key_down" || kind = "key_up"
+}
+
+KeyboardCodesValid(vk, sc) {
+    return IsInteger(vk) && IsInteger(sc) && vk >= 8 && vk <= 254
+        && vk != 0xE7 && sc >= 0 && sc <= 0x1FF
+}
+
+KeyboardIdentity(vk, sc) {
+    return sc ? "sc" sc : "vk" vk
+}
+
+KeyboardToken(vk, sc) {
+    if !KeyboardCodesValid(vk, sc)
+        throw ValueError("Invalid keyboard event codes")
+    return sc ? Format("vk{:02X}sc{:03X}", vk, sc) : Format("vk{:02X}", vk)
+}
+
+KeyboardLabel(vk, sc) {
+    token := KeyboardToken(vk, sc)
+    name := vk = 0x0D && sc = 0x11C ? "NumpadEnter" : GetKeyName(token)
+    return (name = "" ? token : name) " (" Format("VK {:02X}, SC {:03X}", vk, sc) ")"
+}
+
+IsRecordingControlModifier(vk) {
+    return vk = 0x11 || vk = 0x12 || (vk >= 0xA2 && vk <= 0xA5)
+}
+
+; Match physical down/up pairs. Repeated down events preserve auto-repeat.
+CaptureKeyboardStep(held, vk, sc, down, delay) {
+    if !KeyboardCodesValid(vk, sc)
+        return ""
+    id := KeyboardIdentity(vk, sc)
+    if down {
+        if !held.Has(id)
+            held[id] := {vk: vk, sc: sc}
+    } else if !held.Has(id) {
+        return "" ; Ignore release of a key held before the recording began.
+    }
+    original := held[id]
+    event := {type: down ? "key_down" : "key_up", vk: original.vk, sc: original.sc, delay: delay}
+    if !down
+        held.Delete(id)
+    return event
+}
+
+; Called only when recording is deliberately started. No text buffer, no
+; suppression of typing, and no keyboard recording while the manager is idle.
+StartKeyboardRecording() {
+    global RecordingInput, RecordingHeldKeys
+    try {
+        RecordingHeldKeys := Map()
+        hook := InputHook("V L0 I101")
+        hook.KeyOpt("{All}", "NI")
+        hook.OnKeyDown := RecordKeyboard.Bind(true)
+        hook.OnKeyUp := RecordKeyboard.Bind(false)
+        RecordingInput := hook
+        hook.Start()
+        return true
+    } catch as err {
+        LogAppError("recording.keyboard", "Could not start keyboard capture", err)
+        CancelRecording()
+        WebReport(UiText("Не удалось начать запись клавиатуры.", "Could not start keyboard recording."), "error")
+        return false
+    }
+}
+
+StopKeyboardRecording(*) {
+    global RecordingInput
+    hook := RecordingInput
+    RecordingInput := ""
+    if IsObject(hook)
+        try hook.Stop()
+}
+
+RecordingAcceptWindow(hwnd) {
+    global WebGui, Draft, RecordingWindowTarget
+    if !hwnd
+        return false
+    try {
+        if (WinGetPID("ahk_id " hwnd) = ProcessExist() && !IsManagerWindow(hwnd))
+            return false
+        windowClass := WinGetClass("ahk_id " hwnd)
+        if (windowClass = "Shell_TrayWnd" || windowClass = "Shell_SecondaryTrayWnd")
+            return false
+    } catch {
+        return false
+    }
+    if Draft.profileId = 1
+        return true
+    profile := FindProfile(Draft.profileId)
+    context := WindowContext(hwnd)
+    if (!IsObject(profile) || !IsObject(context) || context.path != NormalizeProfileExe(profile.exePath))
+        return false
+    if !IsObject(RecordingWindowTarget)
+        RecordingWindowTarget := context
+    return ProfileTargetMatches(RecordingWindowTarget, context)
+}
+
+; Read the input thread of the focused control, rather than the AHK thread.
+KeyboardLayoutContext(hwnd := 0) {
+    if !hwnd
+        hwnd := DllCall("User32\GetForegroundWindow", "Ptr")
+    if !hwnd
+        return ""
+    pid := 0
+    tid := DllCall("User32\GetWindowThreadProcessId", "Ptr", hwnd, "UInt*", &pid, "UInt")
+    if !tid
+        return ""
+    info := Buffer(8 + 6 * A_PtrSize + 16, 0)
+    NumPut("UInt", info.Size, info)
+    if DllCall("User32\GetGUIThreadInfo", "UInt", tid, "Ptr", info, "Int") {
+        focus := NumGet(info, 8 + A_PtrSize, "Ptr")
+        if focus {
+            focusPid := 0
+            focusTid := DllCall("User32\GetWindowThreadProcessId", "Ptr", focus, "UInt*", &focusPid, "UInt")
+            if focusTid {
+                hwnd := focus, tid := focusTid, pid := focusPid
+            }
+        }
+    }
+    hkl := DllCall("User32\GetKeyboardLayout", "UInt", tid, "Ptr")
+    return hkl ? {hwnd: hwnd, tid: tid, pid: pid, hkl: hkl} : ""
+}
+
+KeyboardLayoutId(hkl) {
+    return hkl ? Format("{:08X}", hkl & 0xFFFFFFFF) : ""
+}
+
+KeyboardStepLayout(event) {
+    return HasProp(event, "layout") ? event.layout : ""
+}
+
+MacroUsesLayout(macro) {
+    return HasProp(macro, "useLayout") ? macro.useLayout : 0
+}
+
+; Match an already available exact input locale identifier; never silently
+; substitute a different layout or install one on the user's behalf.
+FindKeyboardLayout(id) {
+    count := DllCall("User32\GetKeyboardLayoutList", "Int", 0, "Ptr", 0, "Int")
+    if count <= 0
+        return 0
+    list := Buffer(count * A_PtrSize, 0)
+    actual := DllCall("User32\GetKeyboardLayoutList", "Int", count, "Ptr", list, "Int")
+    Loop actual {
+        hkl := NumGet(list, (A_Index - 1) * A_PtrSize, "Ptr")
+        if KeyboardLayoutId(hkl) = id
+            return hkl
+    }
+    return 0
+}
+
+RecordKeyboard(down, hook, vk, sc) {
+    global RecordingInput, RecordingHeldKeys, IsRecording, Draft, LastRecordedAt, RecordingTargetId
+    Critical()
+    if !IsRecording || !IsObject(RecordingInput) || hook != RecordingInput || !IsObject(Draft)
+        return
+    if !KeyboardCodesValid(vk, sc) || vk = 0x78
+        return ; F9 remains the emergency control.
+    id := KeyboardIdentity(vk, sc)
+    ; Exclude the record/save/cancel shortcut key itself. The unpaired
+    ; terminal modifier presses are stripped when the save shortcut fires.
+    if down && (vk = 0x52 || vk = 0x1B) && GetKeyState("Ctrl", "P") && GetKeyState("Alt", "P")
+        return
+    hwnd := DllCall("User32\GetForegroundWindow", "Ptr")
+    if down && !RecordingAcceptWindow(hwnd)
+        return
+    if !down && !RecordingHeldKeys.Has(id)
+        return
+    now := A_TickCount
+    event := CaptureKeyboardStep(RecordingHeldKeys, vk, sc, down, RecordingStepDelay(Draft.events, now, LastRecordedAt, RecordingTargetId))
+    if !IsObject(event)
+        return
+    context := KeyboardLayoutContext(hwnd)
+    if IsObject(context)
+        event.layout := KeyboardLayoutId(context.hkl)
+    Draft.events.Push(event)
+    LastRecordedAt := now
+    if Draft.events.Length >= RemainingRecordingSteps(RecordingTargetId) {
+        Critical("Off")
+        FinishRecording()
+    }
+}
+
+; Remove only the final unpaired presses belonging to Ctrl+Alt+R. Keep any
+; earlier modifier use (e.g. Ctrl+C), and close keys still held at the end.
+FinalizeKeyboardEvents(events, limit, tailDelay, fromShortcut := false) {
+    if fromShortcut {
+        while events.Length {
+            event := events[-1]
+            if StepKind(event) != "key_down" || !IsRecordingControlModifier(event.vk)
+                break
+            tailDelay += event.delay
+            events.Pop()
+        }
+    }
+    held := Map()
+    for event in events {
+        kind := StepKind(event)
+        if !KeyboardStepKind(kind)
+            continue
+        id := KeyboardIdentity(event.vk, event.sc)
+        if kind = "key_down"
+            held[id] := event
+        else if held.Has(id)
+            held.Delete(id)
+    }
+    ; If the maximum step count was reached, playback still releases any
+    ; remaining injected keys in its finally block.
+    for id, event in held {
+        if events.Length >= limit
+            break
+        release := event.Clone()
+        release.type := "key_up"
+        release.delay := Max(0, tailDelay)
+        events.Push(release)
+        tailDelay := 0
+    }
+}
+
+; Keep the recording hint fixed to the primary monitor's lower-left work area.
+; Screen coordinates avoid moving the hint when the active window changes.
+ShowRecordingHint(message) {
+    CoordMode("ToolTip", "Screen")
+    MonitorGetWorkArea(MonitorGetPrimary(), &left, &top, &right, &bottom)
+    scale := A_ScreenDPI / 96
+    return ToolTip(message, left + Round(16 * scale), Max(top, bottom - Round(80 * scale)))
+}
+
 BeginNewRecording(key, profileId := 0) {
     global WebGui
-    global Draft, NextId, IsRecording, LastRecordedAt, StatusText, Macros
-    global RecordingTargetId, RecordingAfterStep, SelectedProfileId, RecordingWindowTarget
+    global Draft, NextId, IsRecording, LastRecordedAt, Macros
+    global RecordingTargetId, RecordingAfterStep, SelectedProfileId, RecordingWindowTarget, RecordingSourceHwnd
     if (Macros.Length >= 1000)
         return WebReport(UiText("Достигнут предел 1000 макросов.", "The 1,000-macro limit was reached."), "warning")
     profileId := profileId ? profileId : SelectedProfileId
@@ -9,23 +241,27 @@ BeginNewRecording(key, profileId := 0) {
         return
     CancelPendingPlayback()
     RecordingWindowTarget := ""
-    candidate := {id: NextId, profileId: profileId, enabled: true, name: UiText("Действие ", "Macro ") NextId, key: key, repeat: 1, events: []}
+    candidate := {id: NextId, profileId: profileId, enabled: true, name: UiText("Макрос ", "Macro ") NextId, key: key, repeat: 1, events: []}
     NextId += 1
     Draft := candidate
     RecordingTargetId := 0
     RecordingAfterStep := 0
     LastRecordedAt := A_TickCount
     IsRecording := true
+    DiagnosticEvent("record_start", "mode=new")
 
-    StatusText := UiText("ИДЁТ ЗАПИСЬ: ", "RECORDING: ") candidate.name " [" key UiText("]. Нажимай мышью за пределами окна.", "]. Click outside the window.")
-    ToolTip(UiText("Запись мыши: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Mouse recording: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel"), 16, 16)
-    HideToTray()
+    ShowRecordingHint(UiText("Запись: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Recording: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel"))
+    keepEditor := RecordingKeepsEditor(profileId, RecordingSourceHwnd)
+    RecordingSourceHwnd := 0
+    if !keepEditor
+        HideToTray()
+    StartKeyboardRecording()
 }
 
 AddStepsToSelected(*) {
     global WebGui
     global IsRecording, IsPlaying, PickerOpen, Draft, LastRecordedAt
-    global RecordingTargetId, RecordingAfterStep, StatusText, RecordingWindowTarget
+    global RecordingTargetId, RecordingAfterStep, RecordingWindowTarget
     if (IsRecording || IsPlaying || PickerOpen)
         return
     macro := GetSelected()
@@ -39,22 +275,37 @@ AddStepsToSelected(*) {
 
     ; No change is made to the saved macro until recording is completed.
     rows := SelectedStepRows()
-    if (rows.Length > 1) {
+    if (rows.Length > 1 && (rows.Length != 2 || rows[2] != rows[1] + 1 || !KeyboardTapAt(macro.events, rows[1]))) {
         MsgBox(UiText("Для добавления действий выбери один шаг или сними выделение, чтобы добавить в конец.", "Select one step or clear the selection to append actions."), "MouseMacro")
         return
     }
     CancelPendingPlayback()
     RecordingWindowTarget := ""
     RecordingTargetId := macro.id
-    RecordingAfterStep := rows.Length ? rows[1] : macro.events.Length
+    RecordingAfterStep := rows.Length ? rows[rows.Length] : macro.events.Length
     Draft := {id: macro.id, profileId: macro.profileId, name: macro.name, key: macro.key, events: []}
     LastRecordedAt := A_TickCount
     IsRecording := true
+    DiagnosticEvent("record_start", "mode=append")
 
-    insertHint := (RecordingAfterStep = macro.events.Length) ? UiText("в конец", "at the end") : UiText("после шага №", "after step #") RecordingAfterStep
-    StatusText := UiText("ДОЗАПИСЬ «", "ADDING TO «") macro.name "» (" insertHint UiText("). Ctrl+Alt+R — сохранить.", "). Ctrl+Alt+R — save.")
-    ToolTip(UiText("Добавление действий мыши: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Adding mouse actions: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel"), 16, 16)
-    HideToTray()
+    ShowRecordingHint(UiText("Добавление шагов: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Adding steps: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel"))
+    if !RecordingKeepsEditor(macro.profileId)
+        HideToTray()
+    StartKeyboardRecording()
+}
+
+RecordingStepDelay(events, now, previous, targetId) {
+    return !targetId && events.Length = 0 ? 0 : Max(0, now - previous)
+}
+
+RecordingKeepsEditor(profileId, originHwnd := 0) {
+    global WebGui
+    if profileId = 1
+        return IsManagerWindow(originHwnd)
+    if !IsObject(WebGui)
+        return false
+    profile := FindProfile(profileId), context := WindowContext(WebGui.Hwnd)
+    return IsObject(profile) && IsObject(context) && context.path = NormalizeProfileExe(profile.exePath)
 }
 
 RemainingRecordingSteps(targetId) {
@@ -71,29 +322,10 @@ RecordClick(button) {
         return
 
     MouseGetPos(&x, &y, &windowId)
-    if (windowId = WebGui.Hwnd)
+    if !RecordingAcceptWindow(windowId)
         return
-    ; Restoring the minimized manager from the Windows taskbar is not a macro step.
-    if windowId {
-        try {
-            windowClass := WinGetClass("ahk_id " windowId)
-            if (windowClass = "Shell_TrayWnd" || windowClass = "Shell_SecondaryTrayWnd")
-                return
-        }
-    }
-
-    if (Draft.profileId != 1) {
-        profile := FindProfile(Draft.profileId)
-        context := WindowContext(windowId)
-        if (!IsObject(profile) || !IsObject(context) || context.path != NormalizeProfileExe(profile.exePath))
-            return
-        if !IsObject(RecordingWindowTarget)
-            RecordingWindowTarget := context
-        else if !ProfileTargetMatches(RecordingWindowTarget, context)
-            return
-    }
     now := A_TickCount
-    delay := Max(0, now - LastRecordedAt)
+    delay := RecordingStepDelay(Draft.events, now, LastRecordedAt, RecordingTargetId)
     if (button = "WheelUp" || button = "WheelDown")
         Draft.events.Push({type: "wheel", delay: delay, button: button, x: x, y: y})
     else
@@ -106,9 +338,27 @@ RecordClick(button) {
     }
 }
 
-FinishRecording(*) {
+; One linear pass instead of shifting the original tail for every inserted step.
+MergeRecordedSteps(existing, added, insertIndex) {
+    result := []
+    result.Capacity := existing.Length + added.Length
+    for index, event in existing {
+        if index = insertIndex {
+            for newEvent in added
+                result.Push(newEvent)
+        }
+        result.Push(event)
+    }
+    if insertIndex = existing.Length + 1 {
+        for newEvent in added
+            result.Push(newEvent)
+    }
+    return result
+}
+
+FinishRecording(fromShortcut := false, *) {
     global WebGui
-    global Draft, IsRecording, Macros, StatusText, SelectedId
+    global Draft, IsRecording, Macros, SelectedId, LastRecordedAt, RecordingHeldKeys
     global RecordingTargetId, RecordingAfterStep
     if !IsRecording
         return
@@ -116,14 +366,18 @@ FinishRecording(*) {
     targetId := RecordingTargetId
     insertAfter := RecordingAfterStep
     IsRecording := false
+    StopKeyboardRecording()
+    FinalizeKeyboardEvents(Draft.events, RemainingRecordingSteps(targetId), Max(0, A_TickCount - LastRecordedAt), fromShortcut)
+    RecordingHeldKeys := Map()
     ToolTip()
     if (Draft.events.Length = 0) {
+        DiagnosticEvent("record_end", "outcome=empty")
         Draft := ""
         RecordingTargetId := 0
         RecordingAfterStep := 0
 
-        StatusText := targetId ? UiText("Новых действий мыши нет — макрос не изменился.", "No new mouse actions — macro unchanged.") : UiText("Запись пустая — действие не создано.", "Recording is empty — no macro was created.")
         ShowWindow()
+        WebReport(targetId ? UiText("Макрос не изменён. Новых шагов нет.", "Macro unchanged. No new steps.") : UiText("Нет записанных шагов.", "No steps recorded."), "info")
         return true
     }
 
@@ -133,22 +387,20 @@ FinishRecording(*) {
     if targetId {
         macro := FindById(targetId)
         if !IsObject(macro) {
+            DiagnosticEvent("record_end", "outcome=target_missing")
             Draft := ""
             RecordingTargetId := 0
             RecordingAfterStep := 0
 
             ShowWindow()
-            MsgBox(UiText("Действие для дозаписи больше не найдено.", "The macro to append to was not found."), "MouseMacro")
+            MsgBox(UiText("Макрос не найден.", "Macro not found."), "MouseMacro")
             return false
         }
         ; Insert added clicks after the step selected when recording began.
         ; Original steps, hotkey and any custom delays remain unchanged.
         before := CloneMacroSteps(macro.events)
         insertIndex := Min(insertAfter, macro.events.Length) + 1
-        for event in Draft.events {
-            macro.events.InsertAt(insertIndex, event)
-            insertIndex += 1
-        }
+        macro.events := MergeRecordedSteps(macro.events, Draft.events, insertIndex)
     } else {
         Macros.Push(Draft)
     }
@@ -171,35 +423,32 @@ FinishRecording(*) {
     if (targetId && insertAfter + 1 <= FindById(savedId).events.Length)
         SetSelectedRow(insertAfter + 1)
 
-    if wasSaved {
-        if targetId
-            StatusText := UiText("Добавлено ", "Added ") savedCount UiText(" шагов в «", " step(s) to «") FindById(savedId).name UiText("». Старые шаги сохранены.", "». Existing steps preserved.")
-        else
-            StatusText := UiText("Сохранено действие с ", "Saved macro with ") savedCount UiText(" шагами. Можно менять название, клавишу и паузы.", " step(s). You can edit its name, hotkey and delays.")
-    } else {
-        StatusText := UiText("Не удалось сохранить запись. Изменения отменены, проверь доступность MouseMacro.profiles.ini.", "Could not save recording. Changes reverted; check MouseMacro.profiles.ini access.")
-    }
+    DiagnosticEvent("record_end", "outcome=" (wasSaved ? "saved" : "save_failed") " | steps=" savedCount)
     ShowWindow()
+    if wasSaved
+        WebReport(targetId ? UiText("Шаги добавлены.", "Steps added.") : UiText("Макрос сохранён.", "Macro saved."), "success")
+    else
+        WebReport(UiText("Не удалось сохранить запись. Изменения отменены. Проверь доступ к MouseMacro.profiles.ini.", "Could not save recording. Changes reverted. Check access to MouseMacro.profiles.ini."), "error")
     return wasSaved
 }
 
 CancelRecording(*) {
     global WebGui
-    global IsRecording, Draft, StatusText
+    global IsRecording, Draft, RecordingHeldKeys
     global RecordingTargetId, RecordingAfterStep
     if !IsRecording
         return
     wasAdding := RecordingTargetId != 0
+    DiagnosticEvent("record_end", "outcome=canceled | steps=" Draft.events.Length)
     IsRecording := false
+    StopKeyboardRecording()
+    RecordingHeldKeys := Map()
     ToolTip()
     Draft := ""
     RecordingTargetId := 0
     RecordingAfterStep := 0
     ShowWindow()
 
-    if wasAdding
-        StatusText := UiText("Дозапись отменена — существующее действие не изменилось.", "Recording additional steps canceled — existing macro unchanged.")
-    else
-        StatusText := UiText("Запись отменена, сохранённые действия не изменились.", "Recording canceled; saved macros unchanged.")
+    WebReport(wasAdding ? UiText("Запись отменена. Макрос не изменён.", "Recording canceled. Macro unchanged.") : UiText("Запись отменена.", "Recording canceled."), "info")
 }
 

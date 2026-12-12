@@ -22,7 +22,7 @@ WriteInterfaceLanguage(path, language) {
 
 SetInterfaceLanguage(language) {
     global AppLanguage, InterfaceSettingsPath, IsRecording, IsPlaying, PickerOpen
-    global WebGui, StatusText, WebLastState
+    global WebGui, WebLastState
     if (language != "ru" && language != "en")
         return
     if (IsRecording || IsPlaying || PickerOpen || language = AppLanguage)
@@ -33,7 +33,6 @@ SetInterfaceLanguage(language) {
         return
     }
     AppLanguage := language
-    StatusText := UiText("Готово", "Ready")
     try SetupTray()
     WebLastState := ""
     PublishWebState()
@@ -52,33 +51,55 @@ ReadProfileNotifications(path) {
         return true
 }
 
-WriteAppSettings(path, minimized, notifications) {
-    if (!ProfileIntegerValid(minimized, 0, 1) || !ProfileIntegerValid(notifications, 0, 1))
+ReadAutoRecordProfile(path) {
+    try return IniRead(path, "Interface", "AutoRecordProfile", "1") != "0"
+    catch
+        return true
+}
+
+WriteAppSettings(path, minimized, notifications, autoRecord := 1, language := "") {
+    if (!ProfileIntegerValid(minimized, 0, 1) || !ProfileIntegerValid(notifications, 0, 1)
+        || !ProfileIntegerValid(autoRecord, 0, 1))
         throw ValueError("Invalid interface preferences")
-    ; Preserve language and any other interface keys; commit both preferences together.
+    if (language != "" && language != "ru" && language != "en")
+        throw ValueError("Unsupported interface language")
+    ; Commit the preferences together, preserving other interface keys.
     try pairs := IniRead(path, "Interface")
     catch
         pairs := ""
-    pairs := RegExReplace(pairs, "im)^(StartMinimized|ProfileNotifications)=.*(?:\R|$)", "")
+    pairs := RegExReplace(pairs, "im)^(StartMinimized|ProfileNotifications|AutoRecordProfile)=.*(?:\R|$)", "")
+    if language != ""
+        pairs := RegExReplace(pairs, "im)^Language=.*(?:\R|$)", "")
     pairs := RTrim(pairs, "`r`n")
-    IniWrite((pairs != "" ? pairs "`n" : "") "StartMinimized=" minimized "`nProfileNotifications=" notifications, path, "Interface")
+    IniWrite((pairs != "" ? pairs "`n" : "") "StartMinimized=" minimized "`nProfileNotifications=" notifications "`nAutoRecordProfile=" autoRecord
+        . (language != "" ? "`nLanguage=" language : ""), path, "Interface")
 }
 
-SetAppSettings(startValue, noticeValue) {
-    global StartMinimized, ProfileNotifications, LastObservedProfile, InterfaceSettingsPath, WebGui
-    global IsRecording, IsPlaying, PickerOpen, AppUpdatePending
+SetAppSettings(startValue, noticeValue, autoValue, language := "") {
+    global StartMinimized, ProfileNotifications, AutoRecordProfile, LastObservedProfile, InterfaceSettingsPath, WebGui
+    global IsRecording, IsPlaying, PickerOpen, AppUpdatePending, AppLanguage, WebLastState
     if (IsRecording || IsPlaying || PickerOpen || AppUpdatePending)
         return WebReport(UiText("Сначала заверши текущую операцию.", "Finish the current operation first."), "warning")
-    if (!(startValue ~= "^[01]$") || !(noticeValue ~= "^[01]$"))
+    if (!(startValue ~= "^[01]$") || !(noticeValue ~= "^[01]$") || !(autoValue ~= "^[01]$"))
         throw ValueError("Invalid interface preferences")
-    minimized := Integer(startValue), notifications := Integer(noticeValue)
-    if (minimized != StartMinimized || notifications != ProfileNotifications) {
+    minimized := Integer(startValue), notifications := Integer(noticeValue), autoRecord := Integer(autoValue)
+    if language = ""
+        language := AppLanguage
+    if (language != "ru" && language != "en")
+        throw ValueError("Unsupported interface language")
+    if (minimized != StartMinimized || notifications != ProfileNotifications || autoRecord != AutoRecordProfile || language != AppLanguage) {
         ; Change runtime values only after the native settings write succeeds.
-        WriteAppSettings(InterfaceSettingsPath, minimized, notifications)
+        WriteAppSettings(InterfaceSettingsPath, minimized, notifications, autoRecord, language)
         if (notifications != ProfileNotifications)
             LastObservedProfile := 0
         StartMinimized := minimized
         ProfileNotifications := notifications
+        AutoRecordProfile := autoRecord
+        if language != AppLanguage {
+            AppLanguage := language
+            try SetupTray()
+            WebLastState := ""
+        }
     }
     WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
 }
@@ -111,7 +132,7 @@ InitWebInterface() {
     WebGui.BrowseFolder(A_ScriptDir "\web")
     WebGui.Navigate("index.html")
     ShowInitialWindow(WebGui, StartMinimized)
-    SetTimer(PublishWebState, 450)
+    SetTimer(DiagnosticPoll, 450)
 }
 
 BlockWebAppCommand(wParam, lParam, msg, hwnd) {
@@ -138,7 +159,8 @@ WebJsonQuote(s) {
     s := StrReplace(s, "`r", "\r")
     s := StrReplace(s, "`n", "\n")
     s := StrReplace(s, "`t", "\t")
-    ; Most strings need no further escaping.
+    ; Most strings need no further escaping. Keep the original slow path
+    ; only for the remaining control characters.
     if !RegExMatch(s, "[\x00-\x1F]")
         return '"' s '"'
     clean := ""
@@ -157,28 +179,34 @@ InvalidateWebData() {
 
 WebDataSnapshot() {
     global Macros, SelectedId, AppLanguage, WebDataRevision, Profiles
-    static cachedKey := "", cachedData := ""
+    static cachedKey := "", cachedData := "", libraryKey := "", libraryData := ""
     key := WebDataRevision "|" SelectedId "|" AppLanguage
     if (key = cachedKey)
         return {key: key, json: cachedData}
-    result := ',"profiles":['
-    for profile in Profiles {
-        if (A_Index > 1)
-            result .= ","
-        result .= '{"id":' profile.id ',"name":' WebJsonQuote(profile.id = 1 ? UiText("Общий", "Common") : profile.name)
-            . ',"exePath":' WebJsonQuote(profile.exePath) ',"enabled":' (profile.enabled ? 'true' : 'false')
-            . ',"includeCommon":' (profile.includeCommon ? 'true' : 'false') '}'
+    nextLibraryKey := WebDataRevision "|" AppLanguage
+    if (nextLibraryKey != libraryKey) {
+        result := ',"profiles":['
+        for profile in Profiles {
+            if (A_Index > 1)
+                result .= ","
+            result .= '{"id":' profile.id ',"name":' WebJsonQuote(profile.id = 1 ? UiText("Общий", "Common") : profile.name)
+                . ',"exePath":' WebJsonQuote(profile.exePath) ',"enabled":' (profile.enabled ? 'true' : 'false')
+                . ',"includeCommon":' (profile.includeCommon ? 'true' : 'false') '}'
+        }
+        result .= '],"macros":['
+        for macro in Macros {
+            if (A_Index > 1)
+                result .= ","
+            repeats := HasProp(macro, "repeat") ? macro.repeat : 1
+            result .= '{"id":' macro.id ',"name":' WebJsonQuote(macro.name)
+                . ',"key":' WebJsonQuote(macro.key) ',"count":' macro.events.Length ',"compactCount":' CompactStepCount(macro.events)
+                . ',"useLayout":' (MacroUsesLayout(macro) ? 'true' : 'false')
+                . ',"repeat":' repeats ',"profileId":' macro.profileId ',"enabled":' (macro.enabled ? 'true' : 'false') '}'
+        }
+        libraryData := result "]"
+        libraryKey := nextLibraryKey
     }
-    result .= '],"macros":['
-    for macro in Macros {
-        if (A_Index > 1)
-            result .= ","
-        repeats := HasProp(macro, "repeat") ? macro.repeat : 1
-        result .= '{"id":' macro.id ',"name":' WebJsonQuote(macro.name)
-            . ',"key":' WebJsonQuote(macro.key) ',"count":' macro.events.Length
-            . ',"repeat":' repeats ',"profileId":' macro.profileId ',"enabled":' (macro.enabled ? 'true' : 'false') '}'
-    }
-    result .= '],"steps":['
+    result := libraryData ',"steps":['
     macro := GetSelected()
     if IsObject(macro) {
         for index, event in macro.events {
@@ -194,6 +222,13 @@ WebDataSnapshot() {
                 name := UiText("Прокрутка колеса", "Mouse wheel")
                 detail := (event.button = "WheelUp" ? UiText("Колесо вверх", "Scroll up") : UiText("Колесо вниз", "Scroll down")) " — X=" event.x " Y=" event.y
                 extra := '"x":' event.x ',"y":' event.y ',"button":' WebJsonQuote(event.button)
+            } else if KeyboardStepKind(kind) {
+                name := kind = "key_down" ? UiText("Нажать клавишу", "Key down") : UiText("Отпустить клавишу", "Key up")
+                detail := name ": " KeyboardLabel(event.vk, event.sc)
+                layout := KeyboardStepLayout(event)
+                if layout != ""
+                    detail .= " — HKL " layout
+                extra := '"vk":' event.vk ',"sc":' event.sc ',"layout":' WebJsonQuote(layout)
             } else {
                 SplitPath(event.image, &name)
                 detail := UiText("УСТАРЕВШИЙ шаг — удали: ", "OBSOLETE step — delete: ") name
@@ -210,6 +245,296 @@ WebDataSnapshot() {
     return {key: key, json: result}
 }
 
+; Temporary pre-release runtime measurements. No data leaves this computer.
+; Event records are buffered in RAM and written only during idle sampling.
+DiagnosticClock() {
+    return DllCall("Kernel32\GetTickCount64", "UInt64")
+}
+
+DiagnosticQpc() {
+    value := 0
+    DllCall("Kernel32\QueryPerformanceCounter", "Int64*", &value)
+    return value
+}
+
+StartDiagnostics(path, schedule := true) {
+    global Diagnostics, Profiles, Macros, RegisteredProfileKeys, StartMinimized, ProfileNotifications
+    frequency := 0
+    DllCall("Kernel32\QueryPerformanceFrequency", "Int64*", &frequency)
+    Diagnostics := {path: path, start: DiagnosticClock(), pending: [], dropped: 0,
+        previous: Map(), lastSample: 0, lastProfile: -999, frequency: Max(1, frequency),
+        cpuCount: Max(1, DllCall("Kernel32\GetActiveProcessorCount", "UShort", 0xFFFF, "UInt")),
+        polls: 0, pollTicks: 0, maxPollTicks: 0, lastPoll: 0, maxPollGap: 0}
+    DiagnosticEvent("session", "version=" AppVersion() " | windows=" A_OSVersion
+        " | ahk=" A_AhkVersion " | logical_cpus=" Diagnostics.cpuCount
+        " | profiles=" Profiles.Length " | macros=" Macros.Length " | hotkeys=" RegisteredProfileKeys.Count
+        " | minimized=" StartMinimized " | notices=" ProfileNotifications)
+    DiagnosticSample()
+    if schedule {
+        SetTimer(DiagnosticSample, 60000)
+        OnExit(StopDiagnostics)
+    }
+}
+
+DiagnosticEvent(event, details := "") {
+    global Diagnostics
+    if !IsObject(Diagnostics)
+        return
+    try {
+        d := Diagnostics
+        if d.pending.Length >= 1024 {
+            d.dropped += 1
+            return
+        }
+        d.pending.Push(FormatTime(, "yyyy-MM-dd HH:mm:ss") " | " event " | " SubStr(details, 1, 512))
+    }
+}
+
+
+; Temporary diagnostic probe for the explicit hotkey picker only.
+PickerFocusDetails() {
+    global WebGui
+    context := KeyboardLayoutContext()
+    active := WebWindowIsActive()
+    childFocused := IsObject(context) && IsObject(WebGui) && (context.hwnd = WebGui.Hwnd || DllCall("User32\IsChild", "Ptr", WebGui.Hwnd, "Ptr", context.hwnd, "Int"))
+    layout := active && IsObject(context) ? KeyboardLayoutId(context.hkl) : "n/a"
+    return "active=" active " | visible=" WebWindowVisible() " | focus_child=" (childFocused ? 1 : 0) " | hkl=" layout
+}
+
+StartPickerDiagnostics() {
+    global PickerProbe, PickerTraceCount, Diagnostics
+    StopPickerDiagnostics()
+    PickerTraceCount := 0
+    DiagnosticEvent("picker_open", PickerFocusDetails())
+    if IsObject(Diagnostics) {
+        try {
+            hook := InputHook("V L0 I101")
+            hook.KeyOpt("{All}", "NI")
+            hook.OnKeyDown := PickerProbeKey
+            PickerProbe := hook
+            hook.Start()
+        } catch as err {
+            DiagnosticEvent("picker_probe_error", err.What)
+        }
+    }
+    ; Do not reenter WebView COM during a synchronous bridge callback.
+    SetTimer(FocusHotkeyPicker, -1)
+}
+
+FocusHotkeyPicker() {
+    global PickerOpen, WebGui
+    if !PickerOpen || !IsObject(WebGui)
+        return
+    DiagnosticEvent("picker_focus_before", PickerFocusDetails())
+    if WebWindowIsActive() {
+        try {
+            WebGui.Control.MoveFocus(0)
+            DiagnosticEvent("picker_focus_after", PickerFocusDetails())
+        } catch as err {
+            DiagnosticEvent("picker_focus_error", err.What ":" err.Line)
+        }
+    }
+}
+
+PickerProbeKey(hook, vk, sc) {
+    global PickerOpen, PickerProbe
+    if !PickerOpen || !IsObject(PickerProbe) || hook != PickerProbe || !WebWindowIsActive()
+        return
+    detail := Format("vk={:02X} sc={:03X}", vk, sc)
+    detail .= " ctrl=" GetKeyState("Ctrl", "P") " alt=" GetKeyState("Alt", "P") " shift=" GetKeyState("Shift", "P")
+    PickerTrace("native_down", detail)
+}
+
+PickerTrace(stage, detail := "") {
+    global PickerOpen, PickerTraceCount, Diagnostics
+    if !IsObject(Diagnostics) || !PickerOpen || PickerTraceCount >= 96
+        return
+    if !(stage ~= "^(native_down|opened|dom_key|accepted|rejected|confirm|focus|mouse)$")
+        return
+    PickerTraceCount += 1
+    DiagnosticEvent("picker_" stage, SubStr(RegExReplace(detail, "[^a-zA-Z0-9 _=+^!.-]", "?"), 1, 180))
+}
+
+StopPickerDiagnostics(*) {
+    global PickerProbe
+    SetTimer(FocusHotkeyPicker, 0)
+    hook := PickerProbe
+    PickerProbe := ""
+    if IsObject(hook)
+        try hook.Stop()
+}
+
+DiagnosticProfile(id) {
+    global Diagnostics
+    if !IsObject(Diagnostics) || id <= 0 || id = Diagnostics.lastProfile
+        return
+    Diagnostics.lastProfile := id
+    DiagnosticEvent("profile", "id=" id)
+}
+
+DiagnosticPoll(*) {
+    global Diagnostics
+    if !IsObject(Diagnostics)
+        return PublishWebState()
+    d := Diagnostics
+    start := DiagnosticQpc()
+    now := DiagnosticClock()
+    if d.lastPoll
+        d.maxPollGap := Max(d.maxPollGap, now - d.lastPoll)
+    d.lastPoll := now
+    try PublishWebState()
+    finally {
+        elapsed := DiagnosticQpc() - start
+        d.polls += 1
+        d.pollTicks += elapsed
+        d.maxPollTicks := Max(d.maxPollTicks, elapsed)
+    }
+}
+
+; Obtain the current engine and its WebView2 descendants, not unrelated
+; browser processes. One native snapshot per minute, no WMI or shell process.
+DiagnosticProcessIds() {
+    root := ProcessExist(), entries := Map(), selected := Map(root, true)
+    snapshot := DllCall("Kernel32\CreateToolhelp32Snapshot", "UInt", 2, "UInt", 0, "Ptr")
+    if (snapshot = -1 || !snapshot)
+        throw OSError(A_LastError)
+    try {
+        entry := Buffer(A_PtrSize = 8 ? 568 : 556, 0)
+        NumPut("UInt", entry.Size, entry)
+        ok := DllCall("Kernel32\Process32FirstW", "Ptr", snapshot, "Ptr", entry, "Int")
+        if !ok
+            throw OSError(A_LastError)
+        while ok {
+            pid := NumGet(entry, 8, "UInt")
+            parent := NumGet(entry, A_PtrSize = 8 ? 32 : 24, "UInt")
+            exe := StrGet(entry.Ptr + (A_PtrSize = 8 ? 44 : 36), "UTF-16")
+            entries[pid] := {parent: parent, web: StrLower(exe) = "msedgewebview2.exe"}
+            ok := DllCall("Kernel32\Process32NextW", "Ptr", snapshot, "Ptr", entry, "Int")
+        }
+    } finally DllCall("Kernel32\CloseHandle", "Ptr", snapshot)
+    ; Resolve the descendant tree even when process enumeration is unordered.
+    changed := true
+    while changed {
+        changed := false
+        for pid, row in entries {
+            if (row.web && !selected.Has(pid) && selected.Has(row.parent)) {
+                selected[pid] := true
+                changed := true
+            }
+        }
+    }
+    return selected
+}
+
+DiagnosticReadProcess(pid) {
+    handle := DllCall("Kernel32\OpenProcess", "UInt", 0x1000, "Int", false, "UInt", pid, "Ptr")
+    if !handle
+        return ""
+    try {
+        times := Buffer(32, 0)
+        if !DllCall("Kernel32\GetProcessTimes", "Ptr", handle, "Ptr", times.Ptr, "Ptr", times.Ptr + 8,
+            "Ptr", times.Ptr + 16, "Ptr", times.Ptr + 24, "Int")
+            return ""
+        memory := Buffer(A_PtrSize = 8 ? 80 : 44, 0)
+        NumPut("UInt", memory.Size, memory)
+        if !DllCall("Kernel32\K32GetProcessMemoryInfo", "Ptr", handle, "Ptr", memory, "UInt", memory.Size, "Int")
+            return ""
+        return {created: NumGet(times, 0, "Int64"),
+            cpu: NumGet(times, 16, "Int64") + NumGet(times, 24, "Int64"),
+            working: NumGet(memory, A_PtrSize = 8 ? 16 : 12, "UPtr"),
+            private: NumGet(memory, A_PtrSize = 8 ? 72 : 40, "UPtr")}
+    } finally DllCall("Kernel32\CloseHandle", "Ptr", handle)
+}
+
+DiagnosticSample(*) {
+    global Diagnostics, IsPlaying, IsRecording, PickerOpen, PendingPlaybackId, ProfileMutationInProgress
+    global RegisteredProfileKeys, ProfileHotkeyIndex, Macros, Profiles, ProfileRuntimeReady
+    if !IsObject(Diagnostics) || IsPlaying || IsRecording || PickerOpen || PendingPlaybackId || ProfileMutationInProgress
+        return
+    d := Diagnostics
+    try {
+        now := DiagnosticClock(), root := ProcessExist(), current := Map()
+        span := d.lastSample ? now - d.lastSample : 0
+        engineWs := 0, enginePrivate := 0, engineCpu := 0, webWs := 0, webPrivate := 0, webCpu := 0
+        engineOk := false, engineDelta := false, webCount := 0, webDeltas := 0, missed := 0
+        for pid in DiagnosticProcessIds() {
+            info := DiagnosticReadProcess(pid)
+            if !IsObject(info) {
+                missed += 1
+                continue
+            }
+            current[pid] := info
+            old := d.previous.Get(pid, "")
+            comparable := span > 0 && IsObject(old) && old.created = info.created
+            delta := comparable ? Max(0, info.cpu - old.cpu) : 0
+            if (pid = root) {
+                engineOk := true, engineDelta := comparable
+                engineWs := info.working, enginePrivate := info.private, engineCpu := delta
+            } else {
+                webCount += 1
+                webWs += info.working, webPrivate += info.private, webCpu += delta
+                if comparable
+                    webDeltas += 1
+            }
+        }
+        ; CPU is percent of all logical processors over the actual interval.
+        ; New/exited WebView processes can make the sampled CPU a lower bound.
+        divisor := Max(1, span) * 10000 * d.cpuCount
+        enginePct := engineDelta ? Round(engineCpu * 100 / divisor, 3) : "n/a"
+        webPct := span > 0 && webDeltas = webCount && missed = 0 ? Round(webCpu * 100 / divisor, 3) : "n/a"
+        avgPoll := d.polls ? Round(d.pollTicks * 1000 / d.frequency / d.polls, 3) : 0
+        maxPoll := Round(d.maxPollTicks * 1000 / d.frequency, 3)
+        DiagnosticEvent("sample", "uptime_ms=" (now - d.start) " | interval_ms=" span
+            " | engine_ok=" engineOk " | engine_cpu_pct=" enginePct " | engine_ws_mib=" Round(engineWs / 1048576, 2)
+            " | engine_private_mib=" Round(enginePrivate / 1048576, 2)
+            " | web_count=" webCount " | web_cpu_pct=" webPct " | web_ws_sum_mib=" Round(webWs / 1048576, 2)
+            " | web_private_mib=" Round(webPrivate / 1048576, 2) " | unreadable=" missed)
+        DiagnosticEvent("health", "visible=" WebWindowVisible() " | profiles=" Profiles.Length " | macros=" Macros.Length
+            " | registered=" RegisteredProfileKeys.Count " | expected=" ProfileIndexKeys(ProfileHotkeyIndex).Count
+            " | runtime_ready=" ProfileRuntimeReady " | polls=" d.polls " | poll_avg_ms=" avgPoll
+            " | poll_max_ms=" maxPoll " | poll_gap_max_ms=" d.maxPollGap)
+        d.previous := current, d.lastSample := now
+        d.polls := 0, d.pollTicks := 0, d.maxPollTicks := 0, d.maxPollGap := 0
+    } catch as err {
+        DiagnosticEvent("sample_error", err.What ":" err.Line " | " err.Message)
+    }
+    FlushDiagnostics()
+}
+
+FlushDiagnostics() {
+    global Diagnostics
+    if !IsObject(Diagnostics)
+        return
+    d := Diagnostics
+    if (!d.pending.Length && !d.dropped)
+        return
+    ; A single append per sample; no per-click or per-timer disk writes.
+    try {
+        if FileExist(d.path) && FileGetSize(d.path) >= 1048576
+            FileMove(d.path, d.path ".1.log", true)
+        batch := d.pending, d.pending := []
+        dropped := d.dropped, d.dropped := 0
+        text := ""
+        for line in batch
+            text .= line "`n"
+        if dropped
+            text .= FormatTime(, "yyyy-MM-dd HH:mm:ss") " | dropped | count=" dropped "`n"
+        FileAppend(text, d.path, "UTF-8")
+    } catch as err {
+        LogAppError("diagnostics", "Could not write diagnostic log", err)
+    }
+}
+
+StopDiagnostics(*) {
+    global Diagnostics
+    if !IsObject(Diagnostics)
+        return
+    SetTimer(DiagnosticSample, 0)
+    DiagnosticEvent("session_end", "uptime_ms=" (DiagnosticClock() - Diagnostics.start))
+    FlushDiagnostics()
+    Diagnostics := ""
+}
+
 WebWindowVisible() {
     global WebGui
     return IsObject(WebGui) && DllCall("User32\IsWindowVisible", "Ptr", WebGui.Hwnd, "Int")
@@ -217,13 +542,16 @@ WebWindowVisible() {
 
 PublishWebState(force := false, *) {
     global WebGui, WebLastState, SelectedId, IsRecording, IsPlaying
-    global StatusText, AppLanguage, StepUndoHistory, SelectedProfileId, MacrosPaused, ProfileMutationInProgress
-    global StartMinimized, ProfileNotifications
+    global AppLanguage, SelectedProfileId, MacrosPaused, ProfileMutationInProgress
+    global PendingPlaybackId, ProfileRuntimeReady, AppUpdatePending, UpdateCheckRequest
+    global StartMinimized, ProfileNotifications, AutoRecordProfile, Diagnostics
     if !IsObject(WebGui) || ProfileMutationInProgress
         return
     visible := force || WebWindowVisible()
-    ; Reuse the existing timer and one foreground lookup; skip it when hidden and notifications are off.
-    activeProfile := (visible || ProfileNotifications) ? ProfileForegroundId(-1) : 0
+    ; Reuse one foreground lookup; normally skip it when hidden and notifications are off.
+    ; The temporary diagnostic build also measures context while hidden.
+    activeProfile := (visible || ProfileNotifications || IsObject(Diagnostics)) ? ProfileForegroundId(-1) : 0
+    DiagnosticProfile(activeProfile)
     if ProfileNotifications
         UpdateProfileNotice(activeProfile)
     ; Hidden editors still skip full state serialization.
@@ -232,14 +560,9 @@ PublishWebState(force := false, *) {
             PublishWebActivity()
         return
     }
-    forceActivity := WebLastState = ""
-    canUndo := false
-    for change in StepUndoHistory {
-        if ProfileMacroVisible(FindById(change.id)) {
-            canUndo := true
-            break
-        }
-    }
+    static lastSentTableKey := ""
+    forceActivity := force || WebLastState = ""
+    canUndo := CanUndoMacro(SelectedId)
     tables := WebDataSnapshot()
     result := '{"type":"state","selected":' SelectedId
         . ',"selectedProfile":' SelectedProfileId
@@ -250,11 +573,15 @@ PublishWebState(force := false, *) {
         . ',"recording":' (IsRecording ? 'true' : 'false')
         . ',"playing":' (IsPlaying ? 'true' : 'false')
         . ',"canUndo":' (canUndo ? 'true' : 'false')
-        . ',"status":' WebJsonQuote(StatusText)
+        . ',"pendingPlayback":' (PendingPlaybackId ? 'true' : 'false')
+        . ',"runtimeReady":' (ProfileRuntimeReady ? 'true' : 'false')
+        . ',"updating":' (AppUpdatePending ? 'true' : 'false')
+        . ',"checkingUpdate":' (IsObject(UpdateCheckRequest) ? 'true' : 'false')
         . ',"version":' WebJsonQuote(AppVersion())
         . ',"language":' WebJsonQuote(AppLanguage)
         . ',"startMinimized":' (StartMinimized ? 'true' : 'false')
         . ',"profileNotifications":' (ProfileNotifications ? 'true' : 'false')
+        . ',"autoRecordProfile":' (AutoRecordProfile ? 'true' : 'false')
         . ',"dataKey":' WebJsonQuote(tables.key)
     header := result
     result := ',"rows":['
@@ -263,36 +590,59 @@ PublishWebState(force := false, *) {
     result .= ']}'
     ; Compare the small mutable portion before concatenating cached table JSON.
     stateKey := header result
-    if (stateKey != WebLastState) {
+    if (forceActivity || stateKey != WebLastState) {
+        ; A state-only update never serializes or transfers unchanged rows.
+        ; Ready/restore and new data revisions always send a full snapshot.
+        includeTables := forceActivity || tables.key != lastSentTableKey
         try {
-            WebGui.PostWebMessageAsJson(header tables.json result)
+            WebGui.PostWebMessageAsJson(header (includeTables ? tables.json : "") result)
             WebLastState := stateKey
+            lastSentTableKey := tables.key
         }
     }
     PublishWebActivity(forceActivity)
+    if WebWindowVisible()
+        FlushDeferredWebNotice()
 }
 
 ; Independent small messages: progress updates do not resend table data.
 PublishWebActivity(force := false) {
-    global WebGui, IsRecording, IsPlaying, Draft, PlaybackProgress, RecordingTargetId
-    static lastActivity := ""
+    global WebGui, IsRecording, IsPlaying, Draft, PlaybackProgress, RecordingTargetId, CompactStepView
+    static lastActivity := "", previousRecordCount := -1, compactCount := 0, previousDraft := ""
     if (IsRecording && IsObject(Draft)) {
-        result := '{"type":"activity","mode":"recording","name":' WebJsonQuote(Draft.name)
-            . ',"count":' Draft.events.Length '}'
+        draftSnapshot := Draft
+        eventCount := draftSnapshot.events.Length
+        if (!IsObject(previousDraft) || previousDraft != draftSnapshot || previousRecordCount > eventCount || previousRecordCount < 0) {
+            previousDraft := draftSnapshot
+            previousRecordCount := 0
+            compactCount := 0
+        }
+        if eventCount != previousRecordCount {
+            compactCount := CountAppendedCompactSteps(draftSnapshot.events, previousRecordCount, compactCount, eventCount)
+            previousRecordCount := eventCount
+        }
+        result := '{"type":"activity","mode":"recording","name":' WebJsonQuote(draftSnapshot.name)
+            . ',"count":' eventCount ',"compactCount":' compactCount '}'
     } else if (IsPlaying && IsObject(PlaybackProgress)) {
+        previousDraft := ""
+        previousRecordCount := -1
         p := PlaybackProgress
         result := '{"type":"activity","mode":"playing","name":' WebJsonQuote(p.name)
-            . ',"step":' p.step ',"steps":' p.steps ',"repeat":' p.repeat ',"repeats":' p.repeats '}'
+            . ',"step":' p.step ',"steps":' p.steps ',"repeat":' p.repeat ',"repeats":' p.repeats
+            . ',"compactStep":' p.compactMap[p.step] ',"compactSteps":' p.compactMap[p.steps]
+            . ',"completed":' p.completed ',"compactCompleted":' CompactPlaybackCompleted(p.compactMap, p.completed) '}'
     } else {
+        previousRecordCount := -1
+        previousDraft := ""
         result := '{"type":"activity","mode":"idle"}'
     }
     if (!force && result = lastActivity)
         return
     if (IsRecording && IsObject(Draft)) {
         hint := RecordingTargetId
-            ? UiText("Добавление действий мыши: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Adding mouse actions: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel")
-            : UiText("Запись мыши: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Mouse recording: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel")
-        ToolTip(hint "`n" UiText("Записано: ", "Recorded: ") Draft.events.Length, 16, 16)
+            ? UiText("Добавление шагов: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Adding steps: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel")
+            : UiText("Запись: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Recording: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel")
+        ShowRecordingHint(hint "`n" UiText("Записано: ", "Recorded: ") (CompactStepView ? compactCount : eventCount))
     }
     try {
         WebGui.PostWebMessageAsJson(result)
@@ -301,11 +651,36 @@ PublishWebActivity(force := false) {
 }
 
 WebReport(message, kind := "info", err := "") {
-    global WebGui, StatusText
+    global WebGui, DeferredWebNotice
     if (kind = "error")
         LogAppError("interface", message, err)
-    StatusText := message
+    ; A hidden editor cannot show a toast. Keep only the most recent
+    ; warning/error for its next opening; ordinary successes never accumulate.
+    if !WebWindowVisible() {
+        if ((kind = "warning" || kind = "error") && PreferDeferredNotice(DeferredWebNotice, kind))
+            DeferredWebNotice := {message: message, kind: kind}
+        return
+    }
     try WebGui.PostWebMessageAsJson('{"type":"toast","text":' WebJsonQuote(message) ',"kind":' WebJsonQuote(kind) '}')
+}
+
+PreferDeferredNotice(existing, kind) {
+    return !IsObject(existing) || existing.kind != "error" || kind = "error"
+}
+
+FlushDeferredWebNotice() {
+    global DeferredWebNotice
+    if !IsObject(DeferredWebNotice)
+        return
+    notice := DeferredWebNotice
+    ; Post directly: a previously logged error must not be logged again.
+    global WebGui
+    prefix := notice.kind = "error" ? UiText("Последняя ошибка: ", "Last error: ") : UiText("Последнее предупреждение: ", "Last warning: ")
+    try {
+        WebGui.PostWebMessageAsJson('{"type":"toast","text":' WebJsonQuote(prefix notice.message) ',"kind":' WebJsonQuote(notice.kind) '}')
+        if DeferredWebNotice = notice
+            DeferredWebNotice := ""
+    }
 }
 
 NormalizeAppVersion(version) {

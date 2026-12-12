@@ -2,12 +2,65 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.20 — 2026-12-12
+
+- Public preview based on validated test.46. Disable temporary runtime and picker diagnostics during normal operation; retain error-only logging and picker focus behavior. Keyboard records are not readable by preview.19; back up the profile store before upgrading.
+
+- Optimize sparse selection in long step tables with a lazy revision-scoped index, update only changed selection rows, share selection rendering and macro toggle planning, normalize already sorted native selections without scanning the entire macro, and validate batch macro IDs using a single scoped index. No new UI behavior or storage changes.
+
+- Keep the Edit command label consistent for single and multiple step selections. Preserve the existing single-step and bulk-delay dialogs and context menu structure.
+
+- UX clarity audit: list affected macros for profile deletion and transfer; explicit copy/move/delete labels; distinguish profile removal options, name the macro in edit dialogs, clarify bulk delay and advanced key-code controls, show visible step numbers in bulk deletion and reject stale selections. Keep rename and deletion dialogs open on save failure; retain existing single-step undo and playback behavior.
+
+- Identify every macro by name, profile and hotkey in the deletion confirmation. Use an explicit Delete button and bounded scrollable list; retain common-profile warning and the original confirmed target IDs.
+
+- Adopt the approved Lucide toolbar icon set, preserving its original outlines and existing 20/16 px sizes. Use distinct profiles, rename, macro-settings and step-detail symbols; retain all commands, UI layout and runtime behavior. Include upstream license notices.
+
+- Refresh toolbar SVG icons on native 20/16-pixel grids with consistent outlines, simplified geometry and distinct document-settings icon for individual macros. Add icon geometry and scaling regression checks; no command or engine changes.
+
+- Reduce unnecessary table serialization and WebView traffic by reusing library snapshots across selections and sending only state changes when table data is unchanged. Reuse step groups and skip unchanged row-selection updates. Count newly recorded events incrementally and use linear batch duplication/deletion with unchanged timing and rollback semantics.
+
+- Align recording and playback counts with compact/detailed step display, scope undo to the selected macro, prevent enabling macros in disabled profiles, disable redundant selection, and prioritize warnings/errors over ordinary notifications. Count only actually changed macros in batch results.
+
+- Separate live runtime state, active profile, macro progress and temporary operation results. Use action-specific notifications for macro enable/disable/delete; keep errors and recording results visible as notifications without overwriting the state indicator.
+
+- Polish Russian and English UI wording: concise contextual tooltips, clearer key detail controls, direct help, shorter settings and status messages. Remove the duplicate name from the application toolbar and avoid exposing raw event counts as step counts in completion messages.
+
+- Fix the Help toolbar button: route its command to the information dialog without calling the shadowed dispatcher parameter. Test the actual toolbar click and guide command in both languages.
+
+- Allow macro hotkeys and recording in the manager's main window, retaining modal and re-entrancy guards. New recordings start with a zero-delay step; existing macros and append timing are unchanged. Clarify keyboard layout preference and complete missing translations.
+
+- Separate application controls from the profile/macro list and macro editor. Move common macro policy to profile editing, language and updates to application settings, and combine help/about. Use consistent selection controls and isolate destructive actions.
+
+- Replace the classic menu bar with scoped controls for application, profiles, selected macro and steps. Keep contextual commands and keyboard shortcuts; use labelled, accessible SVG icon buttons for common actions.
+
+- Show adjacent matching key-down/up pairs as one compact action by default, with a details toggle, atomic editing and movement, and preserved hold times during bulk delay changes.
+
+- Confirm the hotkey picker with plain Enter, retain Escape cancellation, ignore repeat/composition events, and avoid redundant DOM diagnostic records for recognized keys.
+
+- Explicitly focus the hotkey picker and temporarily trace its native and DOM input, validation, and recording start; keep the trace scoped to the picker.
+
+- Optionally resolve the source application when starting a new recording, select its existing profile or ask to create one, and allow opting out to retain manual profile selection.
+
+- Serialize the profile INI through a single buffered UTF-16 file handle, retaining full native round-trip verification, validated backup and atomic replacement.
+- Merge extra recorded steps in linear time; reuse the foreground window handle when recording keyboard layout information.
+- Allocate a small executable-path buffer with long-path retry, avoid saving unchanged macro settings, and hoist invariant layout-ID formatting outside the confirmation loop.
+
+- Move the floating recording hint to the lower-left of the primary monitor work area, independent of the active window.
+
+- Add an optional per-macro recorded keyboard layout preference; preserve exact HKL metadata, request available layouts with verification, and attempt restoration during cleanup.
+
+- Add experimental explicit keyboard recording and playback with physical VK/SC codes, down/up events, modifier holds, repeated keys and keyboard step editing.
+- Keep application-profile playback scoped to its target window, allow Common macros across windows, wait for the launch chord to be released, and release injected keys on cleanup.
+- Log the stop reason and step/repeat of interrupted playback.
+
 ## 0.1.0-preview.19 — 2026-12-09
 
 - Add persistent application profiles, automatic foreground EXE dispatch independent of editor selection, and per-application Common inclusion with Common hotkey priority.
 - Add transactional bulk macro copy/move and grouped selection; preserve independent copies and data during migration.
 - Simplify macro and step editor controls, combine step editing and batch delay editing, and expose move arrows.
 - Remove manual recording/playback buttons and image-wait execution. Preserve obsolete image steps in storage and block playback until corrected.
+- Add private test update flow and repeat-install validation; keep the public update channel separate.
 - Improve profile EXE guidance, pause access in File and the system tray, and keep bulk edit dialogs open on save failure.
 
 - Refine the macro header, contextual controls and grouped selection; prevent accidental numeric changes, repeated confirmations and unintended dialog dismissal.
@@ -20,7 +73,9 @@ Notable changes are listed by preview version. The dates below refer to the reco
 - Suppress repeated profile notifications when Alt+Tab returns to the last announced application profile, while still announcing different application profiles.
 - Replace temporary notification tracing with a bounded, persistent error-only runtime log; remove the obsolete diagnostic file.
 - Do not abort native toast submission when the informational Setting query fails; still respect explicit notification denial.
-- Optimize JSON escaping and profile serialization; expand regression coverage for native tray behavior, application icons and upgrade recovery.
+- Optimize JSON escaping for ordinary strings and avoid repeated profile lookups when serializing tables.
+- Temporarily collect private runtime diagnostics (CPU, memory, UI timing, storage and playback metrics) for pre-release testing.
+- Expand automated coverage for native window visibility, application icons, public .18 upgrade recovery and private installation with local data preservation.
 
 ## 0.1.0-preview.18 — 2026-12-02
 

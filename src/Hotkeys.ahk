@@ -100,7 +100,7 @@ ResolveForegroundProfile(index, path, unmatched := 0) {
 ProfileDispatchBlocked() {
     global ProfileRuntimeReady, ProfileMutationInProgress, IsRecording, IsPlaying, PickerOpen, MacrosPaused, EditorModalOpen, AppUpdatePending
     return AppUpdatePending || !ProfileRuntimeReady || ProfileMutationInProgress || IsRecording || IsPlaying
-        || PickerOpen || EditorModalOpen || MacrosPaused || WebWindowIsActive()
+        || PickerOpen || EditorModalOpen || MacrosPaused
 }
 
 ProfileHotkeyAllowed(hotkey) {
@@ -108,7 +108,7 @@ ProfileHotkeyAllowed(hotkey) {
     if ProfileDispatchBlocked() || !IsObject(ProfileHotkeyIndex)
         return false
     context := ActiveWindowContext()
-    if !IsObject(context) || context.pid = ProcessExist()
+    if !IsObject(context)
         return false
     return ResolveIndexedHotkey(ProfileHotkeyIndex, CanonicalMacroKey(hotkey), context.path) != 0
 }
@@ -118,7 +118,7 @@ RunProfileHotkey(hotkey) {
     if ProfileDispatchBlocked() || !IsObject(ProfileHotkeyIndex)
         return
     context := ActiveWindowContext()
-    if !IsObject(context) || context.pid = ProcessExist()
+    if !IsObject(context)
         return
     key := CanonicalMacroKey(hotkey)
     id := ResolveIndexedHotkey(ProfileHotkeyIndex, key, context.path)

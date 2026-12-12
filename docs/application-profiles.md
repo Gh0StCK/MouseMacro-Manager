@@ -1,6 +1,6 @@
 # Application profiles — reviewed implementation specification
 
-Status: released in 0.1.0-preview.19. Base: 0.1.0-preview.18.
+Historical implementation plan for application profiles. Public since 0.1.0-preview.19; current release: 0.1.0-preview.20. Original base: 0.1.0-preview.18.
 
 ## Functional requirements
 - Permanent common profile ID 1, one application profile per normalized absolute executable path.
@@ -24,6 +24,6 @@ Status: released in 0.1.0-preview.19. Base: 0.1.0-preview.18.
 3. Integrate schema 2 startup and transactional mutations, profile operations, focus safety in Playback/Recording, status and active profile. Keep data model authoritative in AHK; renderer is not a security or conflict authority.
 4. RU/EN UI, profile management, app picker, filtered macro table, shared/override indicators, transfer, pause and enable controls. Preserve selection/focus behavior and .18 ergonomics.
 5. Tests: all old CI; migration with real isolated INI fixtures; duplicate keys/path, copy independence, move ID, pause/disabled/unknown context, write failure, malformed schema; real Windows windows and actual hotkey dispatch including pass-through, side buttons, F9, loss of focus during waits, multiple instances and update repair; Chromium layout in both languages.
-6. Validate source and the exact update package before publication.
+6. Only after all integration gates, stage a private test candidate in Testing-Lab. Publish exact approved contents to public main/updates only after owner acceptance. Until then keep .18 public.
 
 No external libraries, services, custom low-level keyboard hook or additional continuous hotkey polling.

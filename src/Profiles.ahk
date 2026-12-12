@@ -13,9 +13,18 @@ NormalizeProfileExe(path) {
         return ""
     if RegExMatch(path, '[\x00-\x1f"<>|?*]')
         return ""
-    pathBuffer := Buffer(65536, 0)
+    ; Ordinary executable paths need only a small buffer. Retry with the
+    ; size reported by Windows for long paths, preserving the previous limit.
+    pathBuffer := Buffer(520, 0)
     length := DllCall("Kernel32\GetFullPathNameW", "Str", path, "UInt", pathBuffer.Size // 2,
         "Ptr", pathBuffer, "Ptr", 0, "UInt")
+    if length >= pathBuffer.Size // 2 {
+        if length > 32768
+            return ""
+        pathBuffer := Buffer(length * 2, 0)
+        length := DllCall("Kernel32\GetFullPathNameW", "Str", path, "UInt", pathBuffer.Size // 2,
+            "Ptr", pathBuffer, "Ptr", 0, "UInt")
+    }
     if (!length || length >= pathBuffer.Size // 2)
         return ""
     return StrLower(StrGet(pathBuffer, length, "UTF-16"))
@@ -78,6 +87,7 @@ ValidateProfileState(state) {
             || !ProfileIntegerValid(macro.profileId, 1, 2147483646) || !ids.Has(macro.profileId)
             || !ProfileIntegerValid(macro.enabled, 0, 1) || !ProfileNameValid(macro.name)
             || !ProfileIntegerValid(macro.repeat, 1, 1000)
+            || !ProfileIntegerValid(MacroUsesLayout(macro), 0, 1)
             || !ProfileIntegerValid(macro.events.Length, 1, 10000))
             throw ValueError("Invalid macro or profile ownership")
         canonical := CanonicalMacroKey(macro.key)
@@ -153,13 +163,26 @@ ProfileTransferBatch(state, requests, targetId, move := false) {
     return {state: candidate, ids: resultIds}
 }
 
-ParseVisibleMacroIds(raw) {
+VisibleMacroIndex() {
+    global Macros, SelectedProfileId
+    includeCommon := SelectedIncludesCommon()
+    index := Map()
+    for macro in Macros {
+        if (macro.profileId = SelectedProfileId || (macro.profileId = 1 && includeCommon))
+            index[macro.id] := macro
+    }
+    return index
+}
+
+ParseVisibleMacroIds(raw, index := "") {
+    if !IsObject(index)
+        index := VisibleMacroIndex()
     ids := [], seen := Map()
     for part in StrSplit(raw, ",") {
         if !(part ~= "^\d{1,10}$")
             throw ValueError("Invalid macro selection")
         id := Integer(part)
-        if (seen.Has(id) || !ProfileMacroVisible(FindById(id)))
+        if (seen.Has(id) || !index.Has(id))
             throw ValueError(UiText("Выбор макросов изменился. Выбери их снова.", "Macro selection changed. Select the macros again."))
         seen[id] := true
         ids.Push(id)
@@ -199,10 +222,19 @@ BatchApplicationMacros(raw, operation) {
         return
     if (operation != "delete" && operation != "enable" && operation != "disable")
         throw ValueError("Invalid macro operation")
-    ids := ParseVisibleMacroIds(raw)
+    index := VisibleMacroIndex()
+    ids := ParseVisibleMacroIds(raw, index)
     wanted := Map()
-    for id in ids
+    for id in ids {
+        macro := index[id]
+        if (operation != "delete" && macro.enabled = (operation = "enable"))
+            continue
+        if (operation = "enable" && !FindProfile(macro.profileId).enabled)
+            return WebReport(UiText("Сначала включи профиль.", "Enable the profile first."), "warning")
         wanted[id] := true
+    }
+    if !wanted.Count
+        return
     candidate := ProfileStateClone(CurrentProfileState())
     candidate.macros := []
     for macro in Macros {
@@ -224,7 +256,15 @@ BatchApplicationMacros(raw, operation) {
         StepUndoHistory := kept
     }
     WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
-    WebReport(UiText("Обработано макросов: ", "Macros processed: ") ids.Length, "success")
+    WebReport(MacroBatchResultText(operation, wanted.Count), "success")
+}
+
+MacroBatchResultText(operation, count) {
+    if operation = "delete"
+        return count = 1 ? UiText("Макрос удалён.", "Macro deleted.") : UiText("Удалено макросов: ", "Macros deleted: ") count
+    if operation = "enable"
+        return count = 1 ? UiText("Макрос включён.", "Macro enabled.") : UiText("Включено макросов: ", "Macros enabled: ") count
+    return count = 1 ? UiText("Макрос отключён.", "Macro disabled.") : UiText("Отключено макросов: ", "Macros disabled: ") count
 }
 
 CurrentProfileState() {
@@ -257,6 +297,10 @@ WindowContext(hwnd) {
         return ""
     try {
         pid := WinGetPID("ahk_id " hwnd)
+        ; The main manager window is an ordinary target. Internal native
+        ; dialogs and tool windows are not independently routable apps.
+        if (pid = ProcessExist() && !IsManagerWindow(hwnd))
+            return ""
         path := NormalizeProfileExe(WinGetProcessPath("ahk_id " hwnd))
         if (path = "")
             return ""
@@ -299,17 +343,31 @@ ProfileForegroundId(unmatched := 0) {
     if ProfileDispatchBlocked() || !IsObject(ProfileHotkeyIndex)
         return 0
     context := ActiveWindowContext()
-    if (!IsObject(context) || context.pid = ProcessExist())
+    if !IsObject(context)
         return 0
     return ResolveForegroundProfile(ProfileHotkeyIndex, context.path, unmatched)
+}
+
+; A recording destination includes disabled profiles: never create a duplicate
+; or implicitly enable a profile merely because a recording starts.
+RecordingProfileForContext(profiles, context, enabled, selectedId) {
+    if !enabled || !IsObject(context) || context.path = ""
+        return selectedId
+    for profile in profiles {
+        if profile.id != 1 && NormalizeProfileExe(profile.exePath) = context.path
+            return profile.id
+    }
+    return 0 ; Unknown application: ask before creating a profile.
 }
 
 SelectApplicationProfile(id) {
     global SelectedProfileId
     if !ProfileOperationsAllowed() || id = SelectedProfileId || !IsObject(FindProfile(id))
         return
+    diagnosticStart := DiagnosticClock()
     candidate := ProfileStateClone(CurrentProfileState())
     CommitProfileEdit(candidate, id)
+    DiagnosticEvent("editor_profile", "id=" id " | elapsed_ms=" (DiagnosticClock() - diagnosticStart))
 }
 
 SetProfileCommon(enabled) {
@@ -341,7 +399,7 @@ CommitProfileEdit(candidate, profileId, macroId := 0) {
     RefreshList(macroId)
 }
 
-SaveApplicationProfile(id, name, exePath, duplicateId := 0) {
+SaveApplicationProfile(id, name, exePath, duplicateId := 0, includeCommon := "") {
     current := CurrentProfileState()
     name := Trim(name), exePath := Trim(exePath)
     normalized := NormalizeProfileExe(exePath)
@@ -382,6 +440,16 @@ SaveApplicationProfile(id, name, exePath, duplicateId := 0) {
             }
             if requests.Length
                 candidate := ProfileTransferBatch(candidate, requests, id).state
+        }
+    }
+    if includeCommon != "" {
+        if !(includeCommon ~= "^[01]$")
+            throw ValueError("Invalid common macro preference")
+        for profile in candidate.profiles {
+            if profile.id = id {
+                profile.includeCommon := Integer(includeCommon)
+                break
+            }
         }
     }
     CommitProfileEdit(candidate, id)
@@ -461,13 +529,15 @@ ListProfileApplications() {
             if !title
                 continue
             context := WindowContext(hwnd)
-            if !IsObject(context) || context.pid = ProcessExist() || seen.Has(context.path)
+            if !IsObject(context) || seen.Has(context.path)
                 continue
             cloaked := 0
             if (DllCall("Dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 14, "UInt*", &cloaked, "UInt", 4, "Int") = 0 && cloaked)
                 continue
             seen[context.path] := true
             SplitPath(context.path, &exe)
+            if IsManagerWindow(hwnd)
+                exe := "MouseMacro"
             json .= (count++ ? "," : "") '{"path":' WebJsonQuote(context.path) ',"name":' WebJsonQuote(exe) ',"title":' WebJsonQuote(title) '}'
         }
     }

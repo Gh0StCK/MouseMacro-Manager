@@ -24,10 +24,11 @@ RefreshList(preferredId := 0) {
     RefreshSteps()
 }
 
-RefreshSteps() {
+RefreshSteps(invalidate := true) {
     global SelectedRows
     SelectedRows := []
-    InvalidateWebData()
+    if invalidate
+        InvalidateWebData()
 }
 
 SelectedStepRows() {
@@ -39,16 +40,25 @@ SetSelectedRows(rows) {
     global SelectedRows
     macro := GetSelected()
     count := IsObject(macro) ? macro.events.Length : 0
-    valid := Map()
+    valid := Map(), selected := [], ordered := true, last := 0
     for row in rows {
-        if (row >= 1 && row <= count)
-            valid[row] := true
+        if (row < 1 || row > count)
+            continue
+        valid[row] := true
+        ; Browser selection is already sorted. Avoid a full macro scan for
+        ; ordinary clicks; retain the normalization path for other callers.
+        if (!IsInteger(row) || row < last)
+            ordered := false
+        if row > last && IsInteger(row)
+            selected.Push(row)
+        last := row
     }
-    ; Match previous ListView semantics: unique ascending row indices.
-    selected := []
-    Loop count {
-        if valid.Has(A_Index)
-            selected.Push(A_Index)
+    if !ordered {
+        selected := []
+        Loop count {
+            if valid.Has(A_Index)
+                selected.Push(A_Index)
+        }
     }
     SelectedRows := selected
 }
@@ -80,7 +90,6 @@ FindById(id) {
 }
 
 ApplyNewKey(id, newKey) {
-    global StatusText
     macro := FindById(id)
     if !IsObject(macro)
         return
@@ -94,13 +103,13 @@ ApplyNewKey(id, newKey) {
     if !saved
         macro.key := previousKey
     RefreshList(id)
-    StatusText := saved ? UiText("Новая клавиша действия «", "New hotkey for «") macro.name "»: " newKey
-        : UiText("Клавиша не изменена: не удалось сохранить INI.", "Hotkey unchanged: could not save INI.")
+    WebReport(saved ? UiText("Клавиша изменена.", "Hotkey changed.") : UiText("Не удалось сохранить клавишу.", "Could not save hotkey."), saved ? "success" : "error")
 }
 
 ; Step snapshots are independent clones: editing a delay must never modify undo history.
 CloneMacroSteps(events) {
     result := []
+    result.Capacity := events.Length
     for event in events
         result.Push(event.Clone())
     return result
@@ -121,6 +130,17 @@ CommitStepChange(macro, previousSteps) {
     return true
 }
 
+CanUndoMacro(id) {
+    global StepUndoHistory
+    if !id || !ProfileMacroVisible(FindById(id))
+        return false
+    for change in StepUndoHistory {
+        if change.id = id
+            return true
+    }
+    return false
+}
+
 UndoStepChange(*) {
     global StepUndoHistory, IsRecording, IsPlaying, PickerOpen, SelectedId
     if (IsRecording || IsPlaying || PickerOpen)
@@ -134,7 +154,7 @@ UndoStepChange(*) {
             pos -= 1
             continue
         }
-        if !ProfileMacroVisible(macro) {
+        if (change.id != SelectedId || !ProfileMacroVisible(macro)) {
             pos -= 1
             continue
         }
@@ -143,17 +163,17 @@ UndoStepChange(*) {
         if !TrySaveAll() {
             macro.events := current
             RefreshSteps()
-            WebReport(UiText("Не удалось отменить действие: сохранение INI завершилось ошибкой.", "Could not undo the action: INI save failed."), "error")
+            WebReport(UiText("Не удалось отменить изменение.", "Could not undo change."), "error")
             return
         }
         StepUndoHistory.RemoveAt(pos)
         SelectedId := macro.id
         RefreshList(macro.id)
         SetSelectedRow(1)
-        WebReport(UiText("Последнее изменение шагов отменено.", "Last step edit undone."), "success")
+        WebReport(UiText("Изменение отменено.", "Change undone."), "success")
         return
     }
-    WebReport(UiText("Нет изменений шагов для отмены.", "No step edits to undo."), "warning")
+    WebReport(UiText("Нет изменений для отмены.", "No changes to undo."), "warning")
 }
 
 DuplicateSelectedSteps(*) {
@@ -165,7 +185,7 @@ DuplicateSelectedSteps(*) {
         return
     rows := SelectedStepRows()
     if !rows.Length {
-        WebReport(UiText("Сначала выдели один или несколько шагов для дублирования.", "Select one or more steps to duplicate first."), "warning")
+        WebReport(UiText("Выбери шаги.", "Select steps."), "warning")
         return
     }
     if (macro.events.Length + rows.Length > 10000) {
@@ -173,13 +193,9 @@ DuplicateSelectedSteps(*) {
         return
     }
     before := CloneMacroSteps(macro.events)
-    insertion := rows[rows.Length] + 1
-    for row in rows {
-        macro.events.InsertAt(insertion, macro.events[row].Clone())
-        insertion += 1
-    }
+    macro.events := DuplicateStepRows(macro.events, rows)
     if !CommitStepChange(macro, before) {
-        WebReport(UiText("Не удалось сохранить копии шагов. Изменения отменены.", "Could not save duplicate steps. Changes reverted."), "error")
+        WebReport(UiText("Не удалось дублировать шаги. Изменения отменены.", "Could not duplicate steps. Changes reverted."), "error")
         return
     }
     RefreshList(macro.id)
@@ -187,48 +203,157 @@ DuplicateSelectedSteps(*) {
     Loop rows.Length
         copies.Push(rows[rows.Length] + A_Index)
     SetSelectedRows(copies)
-    WebReport(UiText("Дублировано шагов: ", "Duplicated steps: ") rows.Length UiText(". Копии добавлены после последнего выделенного шага.", ". Copies inserted after the last selected step."), "success")
+    WebReport(UiText("Шаги дублированы.", "Steps duplicated."), "success")
 }
 
-MoveStep(direction) {
-    global IsRecording, IsPlaying, PickerOpen, StatusText
+; Build the new array once, rather than shifting its tail for every inserted row.
+DuplicateStepRows(events, rows) {
+    result := [], result.Capacity := events.Length + rows.Length
+    insertion := rows[rows.Length]
+    for index, event in events {
+        result.Push(event)
+        if index = insertion {
+            for row in rows
+                result.Push(events[row].Clone())
+        }
+    }
+    return result
+}
+
+MoveStep(direction, adjacentLength := 1) {
+    global IsRecording, IsPlaying, PickerOpen
     if (IsRecording || IsPlaying || PickerOpen)
         return
     macro := GetSelected()
     if !IsObject(macro)
         return
     rows := SelectedStepRows()
-    if (rows.Length != 1) {
+    if !rows.Length || rows.Length > 2 || (rows.Length = 2 && (rows[2] != rows[1] + 1 || !KeyboardTapAt(macro.events, rows[1]))) {
         MsgBox(UiText("Для перемещения выбери ровно один шаг.", "Select exactly one step to move."), "MouseMacro")
         return
     }
-    row := rows[1]
-    targetRow := row + direction
-    if (targetRow < 1 || targetRow > macro.events.Length)
+    if (adjacentLength != 1 && adjacentLength != 2)
+        return
+    row := rows[1], length := rows.Length
+    adjacent := direction < 0 ? row - adjacentLength : row + length
+    if (adjacent < 1 || adjacent + adjacentLength - 1 > macro.events.Length)
+        return
+    if adjacentLength = 2 && !KeyboardTapAt(macro.events, adjacent)
         return
     before := CloneMacroSteps(macro.events)
-    item := macro.events[row]
-    macro.events[row] := macro.events[targetRow]
-    macro.events[targetRow] := item
+    original := macro.events.Clone()
+    start := Min(row, adjacent)
+    if direction < 0 {
+        Loop length
+            macro.events[start + A_Index - 1] := original[row + A_Index - 1]
+        Loop adjacentLength
+            macro.events[start + length + A_Index - 1] := original[adjacent + A_Index - 1]
+    } else {
+        Loop adjacentLength
+            macro.events[start + A_Index - 1] := original[adjacent + A_Index - 1]
+        Loop length
+            macro.events[start + adjacentLength + A_Index - 1] := original[row + A_Index - 1]
+    }
     saved := CommitStepChange(macro, before)
     RefreshSteps()
-    SetSelectedRow(saved ? targetRow : row)
-    StatusText := saved ? UiText("Шаг перемещён. Его задержка перемещена вместе с ним.", "Step moved along with its delay.") : UiText("Не удалось сохранить перемещение — изменение отменено.", "Could not save the move — change reverted.")
+    targetRow := saved ? row + direction * adjacentLength : row
+    selected := []
+    Loop length
+        selected.Push(targetRow + A_Index - 1)
+    SetSelectedRows(selected)
+    WebReport(saved ? UiText("Шаг перемещён.", "Step moved.") : UiText("Не удалось сохранить перемещение — изменение отменено.", "Could not save the move — change reverted."), saved ? "success" : "error")
 }
 
 StepKind(event) {
     return HasProp(event, "type") ? event.type : "click"
 }
 
+; An adjacent, matching down/up pair can be presented as one logical step.
+; Never change the actual recording or collapse events separated by other actions.
+KeyboardTapAt(events, row) {
+    if row < 1 || row >= events.Length
+        return false
+    down := events[row], up := events[row + 1]
+    return StepKind(down) = "key_down" && StepKind(up) = "key_up"
+        && down.vk = up.vk && down.sc = up.sc
+        && KeyboardStepLayout(down) = KeyboardStepLayout(up)
+}
+
+CompactStepCount(events) {
+    return CountAppendedCompactSteps(events, 0, 0, events.Length)
+}
+
+; Active recordings append immutable events. Count only the new suffix and the
+; possible pair crossing its boundary. The last row of the previous prefix
+; already contributed one group; a matching release adds no new group.
+CountAppendedCompactSteps(events, previousLength, previousCount, endRow) {
+    row := previousLength + 1, count := previousCount
+    if previousLength && row <= endRow && KeyboardTapAt(events, previousLength)
+        row += 1
+    while row <= endRow {
+        count += 1
+        row += (row < endRow && KeyboardTapAt(events, row)) ? 2 : 1
+    }
+    return count
+}
+
+CompactStepMap(events) {
+    result := [], row := 1, group := 0
+    while row <= events.Length {
+        group += 1
+        result.Push(group)
+        if KeyboardTapAt(events, row) {
+            result.Push(group)
+            row += 2
+        } else
+            row += 1
+    }
+    return result
+}
+
+CompactPlaybackCompleted(indices, executed) {
+    if !indices.Length
+        return 0
+    groups := indices[indices.Length]
+    rounds := executed // indices.Length
+    rest := Mod(executed, indices.Length)
+    return rounds * groups + (rest ? indices[rest] - (indices[rest] = indices[rest + 1] ? 1 : 0) : 0)
+}
+
+; Preserve all pauses before surviving steps, discard only trailing pauses.
+; Do not mutate the source array even if a legacy step fails validation.
+RemainingStepRows(events, rows) {
+    pending := Map(), result := [], delayToCarry := 0
+    result.Capacity := events.Length - rows.Length
+    for row in rows
+        pending[row] := true
+    for index, event in events {
+        if pending.Has(index) {
+            delayToCarry += event.delay
+            continue
+        }
+        if delayToCarry > 0 {
+            kind := StepKind(event)
+            if ((kind = "image_click" || kind = "wait_image") && event.delay + delayToCarry > 600000)
+                return false
+            event := event.Clone()
+            event.delay += delayToCarry
+            delayToCarry := 0
+        }
+        result.Push(event)
+    }
+    return result
+}
+
 RemoveStep(*) {
-    global IsRecording, IsPlaying, PickerOpen, StatusText
+    global IsRecording, IsPlaying, PickerOpen
     if (IsRecording || IsPlaying || PickerOpen)
         return
     macro := GetSelected()
     if !IsObject(macro)
         return
 
-    ; Multi-selection is supported: delete from the end to avoid shifting indices.
+    ; Multi-selection is supported; build the remaining steps in a single pass.
     rows := SelectedStepRows()
     if (rows.Length = 0) {
         MsgBox(UiText("Сначала выдели один или несколько шагов.", "Select one or more steps first."), "MouseMacro")
@@ -236,39 +361,20 @@ RemoveStep(*) {
     }
     ; Empty macros are ignored by LoadAll(), so the final step must remain.
     if (rows.Length >= macro.events.Length) {
-        MsgBox(UiText("Нельзя удалить все шаги макроса. Если он больше не нужен, удали макрос целиком.", "Cannot delete all steps. Delete the entire macro if no longer needed."), "MouseMacro")
+        MsgBox(UiText("Чтобы удалить все шаги, удали макрос.", "To delete all steps, delete the macro."), "MouseMacro")
         return
     }
 
-    ; Keep the original timing rule: transfer each removed pause to the next step.
-    ; A large transfer must not exceed the 600000 ms limit of image-based steps.
-    pending := Map()
-    for removedRow in rows
-        pending[removedRow] := true
-    delayToCarry := 0
-    for i, event in macro.events {
-        if pending.Has(i) {
-            delayToCarry += event.delay
-        } else if (delayToCarry > 0) {
-            if ((StepKind(event) = "image_click" || StepKind(event) = "wait_image") && event.delay + delayToCarry > 600000) {
-                MsgBox(UiText("После удаления пауза шага с изображением превысит 600000 мс. Уменьши задержки перед удалением.", "Removing these steps would make the image step delay exceed 600000 ms. Reduce delays before deleting."), "MouseMacro")
-                return
-            }
-            delayToCarry := 0
-        }
+    remaining := RemainingStepRows(macro.events, rows)
+    if !IsObject(remaining) {
+        MsgBox(UiText("После удаления пауза шага с изображением превысит 600000 мс. Уменьши задержки перед удалением.", "Removing these steps would make the image step delay exceed 600000 ms. Reduce delays before deleting."), "MouseMacro")
+        return
     }
-
     before := CloneMacroSteps(macro.events)
-    Loop rows.Length {
-        row := rows[rows.Length - A_Index + 1]
-        if (row < macro.events.Length)
-            macro.events[row + 1].delay += macro.events[row].delay
-        macro.events.RemoveAt(row)
-    }
+    macro.events := remaining
     saved := CommitStepChange(macro, before)
     RefreshList(macro.id)
     SetSelectedRow(Min(rows[1], macro.events.Length))
-    StatusText := saved
-        ? (rows.Length = 1 ? UiText("Шаг удалён.", "Step deleted.") : UiText("Удалено шагов: ", "Deleted steps: ") rows.Length ".") UiText(" Паузы до следующих шагов сохранены.", " Delays before remaining steps preserved.")
-        : UiText("Удаление отменено: изменения не удалось сохранить в MouseMacro.profiles.ini.", "Deletion canceled: could not save changes to MouseMacro.profiles.ini.")
+    WebReport(saved ? UiText("Шаги удалены.", "Steps deleted.") : UiText("Удаление отменено: изменения не удалось сохранить в MouseMacro.profiles.ini.", "Deletion canceled: could not save changes to MouseMacro.profiles.ini."), saved ? "success" : "error")
+    return saved
 }

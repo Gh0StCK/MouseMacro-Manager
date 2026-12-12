@@ -9,7 +9,8 @@
 ; F9           Emergency stop during playback.
 ; Each saved macro has its own configurable playback hotkey.
 ; Recorded: left/right/middle mouse clicks and wheel up/down + screen coordinates + timing.
-; Not recorded: keyboard input, drags, horizontal/precision wheel deltas, plain mouse moves.
+; Keyboard: physical VK/SC down/up events only during explicit recording.
+; Not recorded: drags, horizontal/precision wheel deltas, plain mouse moves.
 
 CoordMode("Mouse", "Screen")
 CoordMode("Pixel", "Screen")
@@ -21,8 +22,10 @@ global InterfaceSettingsPath := A_ScriptDir "\MouseMacro.settings.ini"
 global AppLanguage := "ru"
 global StartMinimized := false
 global ProfileNotifications := true
+global AutoRecordProfile := true
 global LastObservedProfile := 0
 global ErrorLogPath := ""
+global Diagnostics := ""
 global Macros := []
 global NextId := 1
 global ProfileStorePath := A_ScriptDir "\MouseMacro.profiles.ini"
@@ -31,12 +34,17 @@ global NextProfileId := 2
 global SelectedProfileId := 1
 global EditorModalOpen := false
 global RecordingWindowTarget := ""
+global RecordingSourceHwnd := 0
+global RecordingInput := ""
+global RecordingHeldKeys := Map()
+global PlaybackHeldKeys := Map()
 global MacrosPaused := false
 global ProfileHotkeyIndex := ""
 global RegisteredProfileKeys := Map()
 global ProfileRuntimeReady := false
 global ProfileMutationInProgress := false
 global PendingPlaybackTarget := ""
+global PendingPlaybackKeyboardKey := ""
 global Draft := ""
 ; 0 means a new macro; a nonzero ID means record extra steps for an existing one.
 global RecordingTargetId := 0
@@ -45,10 +53,14 @@ global SelectedId := 0
 global IsRecording := false
 global IsPlaying := false
 global PlaybackProgress := ""
+global CompactStepView := true
 global StopRequested := false
+global PlaybackStopCause := ""
 global PendingPlaybackId := 0
 global PendingPlaybackDeadline := 0
 global PickerOpen := false
+global PickerProbe := ""
+global PickerTraceCount := 0
 global LastRecordedAt := 0
 global MouseGuardHook := 0
 global MouseGuardCallback := 0
@@ -56,9 +68,9 @@ global MouseGuardActive := false
 ; Give the active application time to register the final mouse-up before restoring cursor.
 global CursorRestoreDelayMs := 50
 
-global StatusText := ""
 global SelectedRows := []
 global WebGui := ""
+global DeferredWebNotice := ""
 global WebLastState := ""
 global WebDataRevision := 0
 global StepUndoHistory := []
@@ -94,6 +106,8 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             ["15|MButton|0|0", "click", 15],
             ["S|18|WheelDown|-120|900", "wheel", 18],
             ["S|22|WheelUp|10|20", "wheel", 22],
+            ["K|15|13|28|D", "key_down", 15],
+            ["K|120|13|284|U", "key_up", 120],
             ["W|500|10000|5|example.png", "wait_image", 500]
         ]
         for test in cases {
@@ -108,7 +122,80 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             if IsObject(ParseStep(invalid))
                 throw Error("Unexpectedly accepted invalid event: " invalid)
         }
+        ; Recording auto-routing uses all profiles, not the enabled playback index.
+        routeProfiles := [{id: 1, exePath: "", enabled: true},
+            {id: 2, exePath: "C:\Tools\A.exe", enabled: true},
+            {id: 3, exePath: "C:\Other\A.exe", enabled: false}]
+        origin := {pid: 123, path: NormalizeProfileExe("C:\Other\A.exe")}
+        if RecordingProfileForContext(routeProfiles, origin, true, 1) != 3
+            || RecordingProfileForContext(routeProfiles, origin, false, 2) != 2
+            || RecordingProfileForContext(routeProfiles, {pid: ProcessExist(), path: origin.path}, true, 2) != 3
+            || RecordingProfileForContext(routeProfiles, "", true, 2) != 2
+            || RecordingProfileForContext(routeProfiles, {pid: 123, path: "c:\missing.exe"}, true, 2) != 0
+            throw Error("Automatic recording profile routing regression")
+        ; A new macro starts immediately; appended steps keep their interval.
+        if RecordingStepDelay([], 1500, 1000, 0) != 0
+            || RecordingStepDelay([{delay: 0}], 1500, 1000, 0) != 500
+            || RecordingStepDelay([], 1500, 1000, 7) != 500
+            || RecordingStepDelay([], 900, 1000, 7) != 0
+            throw Error("Initial recording delay regression")
+        ; Physical key identity: Enter and NumpadEnter share VK 0D but not SC.
+        ; Common macros must remain unrestricted by foreground window changes.
+        scope := {hwnd: 123, pid: 456, path: "C:\Tools\A.exe"}
+        if IsObject(PlaybackScopeTarget(1, scope)) || !ProfileWindowActive(PlaybackScopeTarget(1, scope))
+            throw Error("Common macro unexpectedly scoped to a window")
+        if PlaybackScopeTarget(2, scope) != scope
+            throw Error("Application macro lost its window constraint")
+        held := Map()
+        keys := [CaptureKeyboardStep(held, 13, 28, true, 0), CaptureKeyboardStep(held, 13, 284, true, 10),
+            CaptureKeyboardStep(held, 13, 28, false, 20), CaptureKeyboardStep(held, 13, 284, false, 30)]
+        if held.Count || keys[1].sc = keys[2].sc || KeyboardToken(13, 28) = KeyboardToken(13, 284)
+            throw Error("Keyboard physical identity regression")
+        for event in keys {
+            restored := ParseStep(SerializeStep(event))
+            if !IsObject(restored) || restored.vk != event.vk || restored.sc != event.sc || restored.type != event.type
+                throw Error("Keyboard round-trip failed")
+        }
+        for invalid in ["K|0|0|28|D", "K|0|13|512|U", "K|0|13|28|X", "K|-1|13|28|D", "K|0|231|0|D"] {
+            if IsObject(ParseStep(invalid))
+                throw Error("Invalid keyboard event accepted")
+        }
+        layoutEvent := ParseStep("K|15|65|30|D|04090409")
+        if !IsObject(layoutEvent) || KeyboardStepLayout(layoutEvent) != "04090409"
+            || SerializeStep(layoutEvent) != "K|15|65|30|D|04090409"
+            || KeyboardStepLayout(ParseStep("K|15|65|30|D")) != ""
+            || IsObject(ParseStep("K|15|65|30|D|bad"))
+            || MacroUsesLayout({}) != 0
+            throw Error("Keyboard layout metadata regression")
+        if IsObject(CaptureKeyboardStep(held, 13, 28, false, 0))
+            throw Error("Orphan keyboard release recorded")
+        keys := [CaptureKeyboardStep(held, 162, 29, true, 0), CaptureKeyboardStep(held, 67, 46, true, 20),
+            CaptureKeyboardStep(held, 67, 46, false, 30), CaptureKeyboardStep(held, 162, 29, false, 10),
+            CaptureKeyboardStep(held, 163, 285, true, 40), CaptureKeyboardStep(held, 164, 56, true, 20)]
+        FinalizeKeyboardEvents(keys, 100, 10, true)
+        if keys.Length != 4 || keys[1].vk != 162 || keys[4].type != "key_up"
+            throw Error("Recording control chord leaked or earlier Ctrl+C was lost")
+        keys := [CaptureKeyboardStep(Map(), 160, 42, true, 0)]
+        FinalizeKeyboardEvents(keys, 100, 80)
+        if keys.Length != 2 || keys[2].type != "key_up" || keys[2].delay != 80
+            throw Error("Held key was not closed at recording end")
+        held := Map(), sent := []
+        sender := (value) => sent.Push(value)
+        KeyboardPlaybackStep(ParseStep("K|0|13|28|D"), held, sender)
+        KeyboardPlaybackStep(ParseStep("K|0|13|284|D"), held, sender)
+        KeyboardPlaybackStep(ParseStep("K|0|13|28|U"), held, sender)
+        KeyboardPlaybackStep(ParseStep("K|0|13|28|U"), held, sender)
+        ReleaseKeyboardKeys(held, sender)
+        if held.Count || sent.Length != 4 || !InStr(sent[2], "sc11C") || !InStr(sent[4], "sc11C up")
+            throw Error("Playback physical key cleanup failed")
         original := [{delay: 250, button: "LButton", x: 2, y: 3}, {type: "wheel", delay: 20, button: "WheelUp", x: 4, y: 5}]
+        merged := MergeRecordedSteps(original, [ParseStep("K|5|65|30|D")], 2)
+        if merged.Length != 3 || StepKind(merged[2]) != "key_down" || merged[3].delay != 20
+            throw Error("Linear recording insertion changed step order")
+        if MergeRecordedSteps(original, [original[1]], 3)[3] != original[1]
+            throw Error("Linear recording append failed")
+        if original.Length != 2
+            throw Error("Recording merge mutated original array")
         cloned := CloneMacroSteps(original)
         cloned[1].delay := 999
         cloned[2].x := 900
@@ -133,14 +220,16 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             if !ReadProfileNotifications(languageTestPath)
                 throw Error("Missing notification preference must default to enabled")
             IniWrite("retained", languageTestPath, "Interface", "OtherSetting")
-            WriteAppSettings(languageTestPath, 1, 0)
-            if (!ReadStartMinimized(languageTestPath) || ReadProfileNotifications(languageTestPath)
+            if !ReadAutoRecordProfile(languageTestPath)
+                throw Error("Automatic recording profile must default to enabled")
+            WriteAppSettings(languageTestPath, 1, 0, 0)
+            if (!ReadStartMinimized(languageTestPath) || ReadProfileNotifications(languageTestPath) || ReadAutoRecordProfile(languageTestPath)
                 || ReadInterfaceLanguage(languageTestPath) != "en"
                 || IniRead(languageTestPath, "Storage", "ProfilesMigrated", "0") != "1"
                 || IniRead(languageTestPath, "Interface", "OtherSetting", "") != "retained")
                 throw Error("Interface preferences did not round-trip or modified other settings")
             WriteAppSettings(languageTestPath, 0, 1)
-            if (ReadStartMinimized(languageTestPath) || !ReadProfileNotifications(languageTestPath))
+            if (ReadStartMinimized(languageTestPath) || !ReadProfileNotifications(languageTestPath) || !ReadAutoRecordProfile(languageTestPath))
                 throw Error("Visible startup or enabled notification preference did not round-trip")
             IniWrite("invalid", languageTestPath, "Interface", "StartMinimized")
             if ReadStartMinimized(languageTestPath)
@@ -151,7 +240,7 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             AppLanguage := "en"
             if (UiText("Готово", "Ready") != "Ready")
                 throw Error("English native localization failed.")
-            WriteInterfaceLanguage(languageTestPath, "ru")
+            WriteAppSettings(languageTestPath, 1, 0, 1, "ru")
             if (!ReadStartMinimized(languageTestPath) || ReadProfileNotifications(languageTestPath))
                 throw Error("Changing language overwrote interface preferences")
             AppLanguage := "ru"
@@ -230,6 +319,21 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             UndoStepChange()
             if (macro.events.Length != 5 || macro.events[3].delay != 55)
                 throw Error("Undo after deletion failed.")
+            fixtureEvents := CloneMacroSteps(macro.events)
+            fixtureHistory := StepUndoHistory.Clone()
+            other := {id: 41, profileId: 1, enabled: true, name: "Other", key: "F7", repeat: 1,
+                events: [{delay: 123, button: "LButton", x: 1, y: 1}]}
+            Macros.Push(other)
+            StepUndoHistory.Push({id: 41, events: [{delay: 99, button: "LButton", x: 1, y: 1}]})
+            if !CanUndoMacro(42) || !CanUndoMacro(41)
+                throw Error("Scoped undo availability failed.")
+            UndoStepChange()
+            if (SelectedId != 42 || macro.events[3].delay != 30 || other.events[1].delay != 123 || StepUndoHistory[StepUndoHistory.Length].id != 41)
+                throw Error("Undo did not change only the selected macro.")
+            Macros.Pop()
+            StepUndoHistory := fixtureHistory
+            macro.events := fixtureEvents
+            SaveAll()
             if (IniRead(ProfileStorePath, "Macro1", "StepCount", "") != "5" || !FileExist(ProfileStorePath ".bak"))
                 throw Error("INI persistence or backup failed.")
             ; Historical image-click data must remain readable and writable.
@@ -237,6 +341,59 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             SaveAll()
             if (IniRead(ProfileStorePath, "Macro1", "Step6", "") != "I|100|LButton|500|0|old.png")
                 throw Error("Legacy image-click data was not preserved.")
+            macro.events := [ParseStep("K|10|13|28|D"), ParseStep("K|80|13|28|U"),
+                {delay: 25, button: "LButton", x: 1, y: 2},
+                ParseStep("K|5|71|34|D"), ParseStep("K|40|71|34|U")]
+            if CompactStepCount(macro.events) != 3 || !KeyboardTapAt(macro.events, 1)
+                throw Error("Compact key pair count failed.")
+            count := 0
+            Loop macro.events.Length {
+                count := CountAppendedCompactSteps(macro.events, A_Index - 1, count, A_Index)
+                expected := [1, 1, 2, 3, 3][A_Index]
+                if count != expected
+                    throw Error("Incremental recording count differs from full prefix")
+            }
+            if CountAppendedCompactSteps(macro.events, 1, 1, 5) != 3
+                throw Error("Incremental multi-event recording count failed")
+            largeRows := [], largeEvents := []
+            Loop 5000 {
+                largeEvents.Push({delay: 1, button: "LButton", x: A_Index, y: 1})
+                if Mod(A_Index, 2)
+                    largeRows.Push(A_Index)
+            }
+            doubled := DuplicateStepRows(largeEvents, largeRows)
+            if doubled.Length != 7500 || doubled[5000].x != 1 || doubled[7499].x != 4999 || doubled[7500].x != 5000
+                throw Error("Large batch duplication order incorrect")
+            doubled[5000].delay := 99
+            remaining := RemainingStepRows(largeEvents, largeRows)
+            if remaining.Length != 2500 || remaining[1].x != 2 || remaining[2500].x != 5000
+                || remaining[1].delay != 2 || remaining[2500].delay != 2 || largeEvents[1].delay != 1 || largeEvents[2].delay != 1
+                throw Error("Large batch deletion timing or source isolation failed")
+            if IsObject(RemainingStepRows([{delay: 1}, ParseStep("I|600000|LButton|500|0|old.png")], [1]))
+                throw Error("Legacy delay validation lost")
+            indices := CompactStepMap(macro.events)
+            if (indices.Length != 5 || indices[1] != 1 || indices[2] != 1 || indices[3] != 2 || indices[4] != 3 || indices[5] != 3
+                || CompactPlaybackCompleted(indices, 0) != 0 || CompactPlaybackCompleted(indices, 1) != 0
+                || CompactPlaybackCompleted(indices, 2) != 1 || CompactPlaybackCompleted(indices, 4) != 2
+                || CompactPlaybackCompleted(indices, 5) != 3 || CompactPlaybackCompleted(indices, 7) != 4)
+                throw Error("Logical playback progress failed.")
+            if PreferDeferredNotice({kind: "error"}, "warning") || !PreferDeferredNotice({kind: "warning"}, "error")
+                || !PreferDeferredNotice({kind: "error"}, "error")
+                throw Error("Deferred notification priority failed.")
+            SetSelectedRows([1, 2])
+            MoveStep(1, 1)
+            if StepKind(macro.events[1]) != "click" || !KeyboardTapAt(macro.events, 2) || macro.events[3].delay != 80
+                throw Error("Moving a key pair changed its timing or order.")
+            MoveStep(1, 2)
+            if !KeyboardTapAt(macro.events, 4) || macro.events[5].delay != 80
+                throw Error("Moving a key pair across another pair failed.")
+            WebEditKey("4", "47", "022", "key_tap", "15", "95")
+            if !KeyboardTapAt(macro.events, 4) || macro.events[4].vk != 71 || macro.events[5].delay != 95
+                throw Error("Atomic key pair editing failed.")
+            SetSelectedRows([2, 3, 4, 5])
+            WebSetDelay("55", "2,4")
+            if macro.events[2].delay != 55 || macro.events[3].delay != 40 || macro.events[4].delay != 55 || macro.events[5].delay != 95
+                throw Error("Compact bulk delay changed hold times.")
         } finally {
             ProfileStorePath := previousIniPath
             try DirDelete(testDir, true)
@@ -290,6 +447,38 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-tray") {
         if !FileExist(ErrorLogPath ".1.log") || !InStr(FileRead(ErrorLogPath, "UTF-8"), "after rotation")
             throw Error("Error log rotation failed")
         ErrorLogPath := ""
+        diagnosticPath := testIcon ".diag.log"
+        StartDiagnostics(diagnosticPath, false)
+        processInfo := DiagnosticReadProcess(ProcessExist())
+        if !IsObject(processInfo) || processInfo.working <= 0 || processInfo.private <= 0
+            throw Error("Native process metrics missing")
+        DiagnosticProfile(2)
+        DiagnosticProfile(2)
+        DiagnosticProfile(0)
+        DiagnosticEvent("test_event", "sample")
+        StopDiagnostics()
+        diagnosticText := FileRead(diagnosticPath, "UTF-8")
+        if !InStr(diagnosticText, "engine_ok=1") || !InStr(diagnosticText, "test_event | sample")
+            || !InStr(diagnosticText, "session_end") || InStr(diagnosticText, "sample_error")
+            throw Error("Diagnostic snapshot or flush failed")
+        if (StrSplit(diagnosticText, " | profile | id=2").Length != 2)
+            throw Error("Diagnostic profile deduplication failed")
+        if WebJsonQuote("plain") != '"plain"' || WebJsonQuote(Chr(1)) != '"\u0001"'
+            throw Error("JSON escaping regression")
+        ; The floating recording hint must use screen coordinates in the lower work area.
+        hintHwnd := ShowRecordingHint("Recording test")
+        try {
+            MonitorGetWorkArea(MonitorGetPrimary(), &left, &top, &right, &bottom)
+            WinGetPos(&hintX, &hintY, &hintW, &hintH, "ahk_id " hintHwnd)
+            if hintX < left || hintY < top + (bottom - top) / 2 || hintX + hintW > right || hintY + hintH > bottom
+                throw Error("Recording hint is outside the lower monitor work area")
+        } finally ToolTip()
+        ; Verify that native keyboard capture can be armed/disarmed without retaining text.
+        if !StartKeyboardRecording() || !IsObject(RecordingInput) || !RecordingInput.InProgress
+            throw Error("Keyboard InputHook could not start")
+        StopKeyboardRecording()
+        if IsObject(RecordingInput)
+            throw Error("Keyboard InputHook was not disarmed")
         testPng := testIcon ".png", testExePng := testIcon ".exe.png", testLink := testIcon ".lnk"
         ExportNoticeIcon(testIcon, testPng, true)
         ExportNoticeIcon(A_AhkPath, testExePng)
@@ -365,6 +554,8 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-tray") {
         try FileDelete(testIcon ".lnk")
         try FileDelete(testIcon ".log")
         try FileDelete(testIcon ".log.1.log")
+        try FileDelete(testIcon ".diag.log")
+        try FileDelete(testIcon ".diag.log.1.log")
     }
     ; The actual close callback must terminate this process, not hide it.
     OnWindowClose()
@@ -377,23 +568,27 @@ ErrorLogPath := A_ScriptDir "\MouseMacro.errors.log"
 try FileDelete(A_ScriptDir "\MouseMacro.notifications.log")
 OnError(LogUnhandledAppError)
 OnExit(ReleaseMouseGuard)
+OnExit((*) => (ReleasePlaybackKeys(), 0))
+OnExit(StopKeyboardRecording)
+OnExit(StopPickerDiagnostics)
 AppLanguage := ReadInterfaceLanguage(InterfaceSettingsPath)
 StartMinimized := ReadStartMinimized(InterfaceSettingsPath)
 ProfileNotifications := ReadProfileNotifications(InterfaceSettingsPath)
+AutoRecordProfile := ReadAutoRecordProfile(InterfaceSettingsPath)
 try LoadAll()
 catch as err {
     LogAppError("storage.load", "Could not open profile store", err)
     MsgBox(UiText("Не удалось открыть хранилище профилей. Макросы не активированы. Исходные данные не изменялись. Проверь MouseMacro.profiles.ini и резервную копию.`n`n", "Could not open profile storage. Macros were not activated. Original data was not modified. Check MouseMacro.profiles.ini and its backup.`n`n") err.Message, "MouseMacro", "Icon!")
     ExitApp(1)
 }
-StatusText := UiText("Готово", "Ready")
 RefreshList()
 SetupTray()
 InitWebInterface()
+ ; Public release: temporary runtime measurements remain disabled.
 
-^!r::ToggleRecording()
-^!Esc::CancelRecording()
-F9::StopPlayback()
+$^!r::ToggleRecording()
+$^!Esc::CancelRecording()
+$F9::StopPlayback()
 
 #HotIf IsRecording && !PickerOpen
 ~*LButton::RecordClick("LButton")
@@ -411,13 +606,8 @@ F9::StopPlayback()
 *MButton::OnWebSideButton("MButton")
 #HotIf
 
-; Outside the picker, consume side buttons only while our window is active.
-; Assigned global macro hotkeys remain usable in other applications.
-#HotIf WebWindowIsActive() && !PickerOpen
-*XButton1::OnWebSideButton("XButton1")
-*XButton2::OnWebSideButton("XButton2")
-*MButton::OnWebSideButton("MButton")
-#HotIf
+; Outside the picker, assigned profile hotkeys also work in the manager.
+; WebView suppresses browser navigation without swallowing macro triggers.
 
 ; Some mouse utilities generate browser-navigation keys rather than XButtons.
 #HotIf WebWindowIsActive()
@@ -440,7 +630,22 @@ F9::StopPlayback()
 
 ; Phase-one profile regression suite, isolated from the real user INI and input hooks.
 RunProfileFoundationTests() {
-    global RegisteredProfileKeys
+    global RegisteredProfileKeys, AppLanguage
+    previousLanguage := AppLanguage
+    try {
+        AppLanguage := "ru"
+        if MacroBatchResultText("disable", 1) != "Макрос отключён."
+            || MacroBatchResultText("enable", 2) != "Включено макросов: 2"
+            || MacroBatchResultText("delete", 1) != "Макрос удалён."
+            throw Error("Russian macro result labels incorrect")
+        AppLanguage := "en"
+        if MacroBatchResultText("enable", 1) != "Macro enabled."
+            || MacroBatchResultText("disable", 3) != "Macros disabled: 3"
+            || MacroBatchResultText("delete", 2) != "Macros deleted: 2"
+            throw Error("English macro result labels incorrect")
+    } finally {
+        AppLanguage := previousLanguage
+    }
     state := NewProfileState()
     state := ProfileAdd(state, "App A", "C:\Tools\A.exe").state
     state := ProfileAdd(state, "App B", "C:\Tools\B.exe").state
@@ -621,15 +826,41 @@ RunProfileFoundationTests() {
             || FileRead(legacy) != original)
             throw Error("Legacy migration changed or lost data")
         state.macros[1].name := ' Macro "quoted" '
+        state.macros[1].useLayout := 1
+        state.macros[1].events.Push(ParseStep("K|10|13|28|D|04090409"), ParseStep("K|20|13|28|U"),
+            ParseStep("K|30|13|284|D"), ParseStep("K|40|13|284|U"))
         WriteProfileStore(state, path)
         saved := OpenProfileStore(path, legacy, settings)
         if (saved.macros[1].name != state.macros[1].name || saved.profiles.Length != 3
             || saved.macros.Length != 3 || !FileExist(path ".bak") || FileRead(legacy) != original)
             throw Error("Profile round-trip or backup failed")
+        if MacroUsesLayout(saved.macros[1]) != 1 || MacroUsesLayout(saved.macros[2]) != 0
+            || KeyboardStepLayout(saved.macros[1].events[5]) != "04090409"
+            throw Error("Layout preference or metadata round-trip failed")
+        if saved.macros[1].events.Length != 8 || saved.macros[1].events[5].sc != 28
+            || saved.macros[1].events[7].sc != 284 || StepKind(saved.macros[1].events[8]) != "key_up"
+            throw Error("Mixed keyboard/mouse INI round-trip failed")
         if (saved.selectedProfileId != 2 || saved.profiles[2].includeCommon || !saved.profiles[3].includeCommon
             || ResolveProfileHotkey(BuildProfileHotkeyIndex(saved), "^!F6", "C:\Tools\A.exe") != 2
             || ResolveProfileHotkey(BuildProfileHotkeyIndex(saved), "^!F6", "C:\Tools\B.exe") != 1)
             throw Error("Selected profile/Common preference after reload failed")
+        ; Verify a section larger than the native bulk section limit,
+        ; with Unicode names and physical keyboard layout metadata.
+        large := NewProfileState()
+        large.nextMacroId := 2
+        large.macros.Push({id: 1, profileId: 1, enabled: true, name: ' Юникод "Ł" ', key: "F8",
+            repeat: 1, useLayout: 1, events: []})
+        Loop 2000
+            large.macros[1].events.Push(ParseStep("K|15|65|30|D|04090409"))
+        largePath := dir "\large.ini"
+        largeStart := DiagnosticClock()
+        WriteProfileStore(large, largePath)
+        largeElapsed := DiagnosticClock() - largeStart
+        FileAppend("Storage test: 2000 keyboard steps, write + verification: " largeElapsed " ms`n", "**", "UTF-8")
+        check := ReadProfileStore(largePath)
+        if check.macros[1].events.Length != 2000 || check.macros[1].name != large.macros[1].name
+            || KeyboardStepLayout(check.macros[1].events[-1]) != "04090409"
+            throw Error("Large Unicode profile round-trip failed")
         ; Simulate pre-test.4 schema 2: new fields have compatible defaults.
         IniDelete(path, "Settings", "SelectedProfileId")
         for i, profile in state.profiles
