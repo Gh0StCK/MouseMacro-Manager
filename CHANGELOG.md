@@ -2,6 +2,12 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.21 — 2026-12-13
+
+- Sort macro table columns within profile groups without changing step order; show selected macro count.
+- Move editor notifications into a separate strip without covering controls.
+- Delete steps without transferring their delays to surviving steps. Preserve undo, file format and playback engine.
+
 ## 0.1.0-preview.20 — 2026-12-12
 
 - Public preview based on validated test.46. Disable temporary runtime and picker diagnostics during normal operation; retain error-only logging and picker focus behavior. Keyboard records are not readable by preview.19; back up the profile store before upgrading.
