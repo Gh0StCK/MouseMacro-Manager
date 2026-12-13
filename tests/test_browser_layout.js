@@ -323,6 +323,17 @@ function checkLayout() {
       win.eval("clearTimeout(toast.timer);finishToast()");
       assert(doc.querySelector('#status').textContent==='Ready'&&doc.querySelector('#lamp').classList.contains('ready'),'result does not replace live state');
       assert(doc.querySelector('#toast').textContent==='Macro disabled.','result shown separately');
+      const noticeRect=doc.querySelector('#toast').getBoundingClientRect();
+      assert(doc.querySelector('.app-shell').getBoundingClientRect().bottom<=noticeRect.top+1,'notice must not overlap the editor');
+      win.eval("openModal('Notice test','<p>Test</p>',()=>{});");
+      assert(doc.querySelector('#modal').getBoundingClientRect().bottom<=noticeRect.top+1,'notice must not overlap modal controls');
+      win.eval("closeModal();");
+      const sortName=doc.querySelector('[data-macro-sort="name"]');
+      sortName.click();
+      assert(doc.querySelector('#macro-sort-name').getAttribute('aria-sort')==='ascending','name sort ascending');
+      sortName.click();
+      assert(doc.querySelector('#macro-sort-name').getAttribute('aria-sort')==='descending','name sort descending');
+      assert(!doc.querySelector('.rightpanel [data-macro-sort]'),'step table remains unsortable');
       win.eval("applyInterfaceLanguage('ru');render()");
       assert(doc.querySelector('.profilebar>label').textContent==='Профиль'&&doc.querySelector('#active-profile').textContent==='Активный профиль: —'&&doc.querySelector('#status').textContent==='Готово','round-trip language');
       win.eval("applyInterfaceLanguage('en');S.editorActive=false;render()");

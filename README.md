@@ -4,9 +4,11 @@
 
 A local mouse macro recorder and manager for Windows, built with AutoHotkey v2 and WebView2. Record mouse actions and physical keyboard down/up events; edit their timing and replay with a configurable hotkey.
 
-**Current public preview:** `0.1.0-preview.20` · [Download ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) · [Changelog](CHANGELOG.md) · [Russian user guide](README.txt)
+**Current public preview:** `0.1.0-preview.21` · [Download ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) · [Changelog](CHANGELOG.md) · [Russian user guide](README.txt)
 
 ## Features
+
+- Sort the macro list by name, hotkey or step count within each profile group; the selected count appears in the list heading. Notices occupy a separate strip. Deleting steps does not carry their delays to surviving steps.
 
 - Record left, right and middle mouse clicks and vertical scrolling, including screen coordinates and actual intervals between actions.
 - Replay macros with configurable hotkeys and repeat counts.
