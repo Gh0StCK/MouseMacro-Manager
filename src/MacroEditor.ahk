@@ -321,26 +321,16 @@ CompactPlaybackCompleted(indices, executed) {
 }
 
 ; Preserve all pauses before surviving steps, discard only trailing pauses.
-; Do not mutate the source array even if a legacy step fails validation.
+; Preserve every surviving step's own pause. Deleted actions and their delays
+; are removed together; the source array is not modified.
 RemainingStepRows(events, rows) {
-    pending := Map(), result := [], delayToCarry := 0
+    pending := Map(), result := []
     result.Capacity := events.Length - rows.Length
     for row in rows
         pending[row] := true
     for index, event in events {
-        if pending.Has(index) {
-            delayToCarry += event.delay
-            continue
-        }
-        if delayToCarry > 0 {
-            kind := StepKind(event)
-            if ((kind = "image_click" || kind = "wait_image") && event.delay + delayToCarry > 600000)
-                return false
-            event := event.Clone()
-            event.delay += delayToCarry
-            delayToCarry := 0
-        }
-        result.Push(event)
+        if !pending.Has(index)
+            result.Push(event)
     }
     return result
 }
@@ -366,10 +356,6 @@ RemoveStep(*) {
     }
 
     remaining := RemainingStepRows(macro.events, rows)
-    if !IsObject(remaining) {
-        MsgBox(UiText("После удаления пауза шага с изображением превысит 600000 мс. Уменьши задержки перед удалением.", "Removing these steps would make the image step delay exceed 600000 ms. Reduce delays before deleting."), "MouseMacro")
-        return
-    }
     before := CloneMacroSteps(macro.events)
     macro.events := remaining
     saved := CommitStepChange(macro, before)

@@ -221,3 +221,26 @@ run("acceptWebState({...S,dataKey:'new-full',steps:[{n:1,type:'click',detail:'Cl
 assert.equal(run('stepGroups().length'),1);
 assert.equal(run('S.steps===savedSteps'),false);
 console.log('Large table cache, small-state updates and snapshot recovery passed.');
+
+// Macro sorting is visual only, respects profile groups, and uses displayed counts.
+run(`S={macros:[{id:11,name:'Macro 10',key:'F10',count:8,compactCount:3,profileId:2},{id:12,name:'Macro 2',key:'F2',count:4,compactCount:4,profileId:2},{id:13,name:'AAA',key:'F1',count:1,profileId:1}],profiles:[{id:1,name:'',enabled:true},{id:2,name:'App',enabled:true}],selectedProfile:2,showCommon:true,selected:11,steps:[],rows:[],recording:false,playing:false,dataKey:'sort-fixture'};macroSort={column:'',direction:1};render();`);
+assert.equal(run('JSON.stringify(visibleMacros().map(m=>m.id))'),'[11,12,13]');
+run("toggleMacroSort('name')");
+assert.equal(run('JSON.stringify(visibleMacros().map(m=>m.id))'),'[12,11,13]');
+assert.equal(run('JSON.stringify(S.macros.map(m=>m.id))'),'[11,12,13]');
+assert.equal(run('chosenMacros()[0].id'),11);
+run("chooseMacro(13,false,true)");
+assert.equal(run('JSON.stringify(chosenMacros().map(m=>m.id))'),'[11,13]');
+assert.equal(element('#macro-selected-count').textContent,' · Selected: 2');
+run("toggleMacroSort('name')");
+assert.equal(run('JSON.stringify(visibleMacros().map(m=>m.id))'),'[11,12,13]');
+assert.equal(run('chosenMacros().length'),2);
+run("toggleMacroSort('key')");
+assert.equal(run('JSON.stringify(visibleMacros().map(m=>m.id))'),'[12,11,13]');
+run("toggleMacroSort('count')");
+assert.equal(run('JSON.stringify(visibleMacros().map(m=>m.id))'),'[11,12,13]');
+run("compactSteps=false;render()");
+assert.equal(run('JSON.stringify(visibleMacros().map(m=>m.id))'),'[12,11,13]');
+run("applyInterfaceLanguage('ru');render()");
+assert.equal(element('#macro-selected-count').textContent,' · Выделено: 2');
+console.log('Macro sorting and selected count passed.');

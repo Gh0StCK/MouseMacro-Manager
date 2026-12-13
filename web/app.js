@@ -339,6 +339,8 @@ let compactSteps=true;
 let selection = [], anchor = 0, modalAction = null, keyCaptureListener = null, keyMouseCaptureListener = null, keyMouseReleaseListener = null, keyWheelCaptureListener = null, keyPickerActive=false;
 let macroSelection=[],macroAnchor=0,macroScope=null,nativePrimary=0,pendingPrimary=0;
 let lastTableDataKey = null;
+let macroSort={column:"",direction:1};
+const macroCollator=new Intl.Collator(["ru","en"],{numeric:true,sensitivity:"base"});
 let timing = {ms:0,obsolete:false};
 let activityState = null;
 let modalReturnFocus = null;
@@ -530,9 +532,21 @@ function macroTogglePlan(macros){
  const targets=macros.filter(m=>enable?m.enabled===false:m.enabled!==false);
  return {enable,targets,blocked:enable&&targets.some(m=>profileById(macroProfile(m))?.enabled===false)};
 }
+function sortedMacroGroup(macros){
+ const {column,direction}=macroSort;
+ if(!column)return macros;
+ const value=m=>column==='name'?m.name:column==='key'?displayKey(m.key):(compactSteps?(m.compactCount??m.count):m.count);
+ return macros.sort((a,b)=>direction*(column==='count'?value(a)-value(b):macroCollator.compare(value(a),value(b))));
+}
 function visibleMacros(){
- const own=S.macros.filter(m=>macroProfile(m)===currentProfile());
- return currentProfile()!==1&&S.showCommon!==false?own.concat(S.macros.filter(m=>macroProfile(m)===1)):own;
+ const own=sortedMacroGroup(S.macros.filter(m=>macroProfile(m)===currentProfile()));
+ return currentProfile()!==1&&S.showCommon!==false?own.concat(sortedMacroGroup(S.macros.filter(m=>macroProfile(m)===1))):own;
+}
+function toggleMacroSort(column){
+ if(!['name','key','count'].includes(column))return;
+ if(macroSort.column===column)macroSort.direction*=-1;
+ else macroSort={column,direction:1};
+ render();
 }
 function selectionScope(){return currentProfile()+'|'+(S.showCommon!==false)}
 function syncMacroSelection(visible=visibleMacros()){
@@ -778,9 +792,12 @@ function render(){
  const shown=visibleMacros();
  syncMacroSelection(shown);
  $('#macro-count').textContent=shown.length;
+ const selectedCount=chosenMacros(shown).length;
+ $('#macro-selected-count').textContent=selectedCount?' · '+tr('Выделено: ')+selectedCount:'';
+ for(const column of ['name','key','count'])$('#macro-sort-'+column).setAttribute('aria-sort',macroSort.column===column?(macroSort.direction===1?'ascending':'descending'):'none');
  renderProfiles();
  const groups=stepGroups(),visibleSelection=selectedStepGroups(groups);
- const tableKey=S.dataKey==null?null:S.dataKey+'|'+interfaceLanguage+'|'+currentProfile()+'|'+(S.showCommon!==false)+'|'+compactSteps;
+ const tableKey=S.dataKey==null?null:S.dataKey+'|'+interfaceLanguage+'|'+currentProfile()+'|'+(S.showCommon!==false)+'|'+compactSteps+'|'+macroSort.column+'|'+macroSort.direction;
  if(tableKey===null||tableKey!==lastTableDataKey){
   const keys=scopedKeys();
   let lastOwner=0;
@@ -1160,7 +1177,7 @@ function action(action,trigger=null){closeMenus();const busy=S.recording||S.play
   return call('deleteStep');
  }
 }
-document.addEventListener('click',e=>{const row=e.target.closest('tr[data-id]');if(row){closeMenus();chooseMacro(Number(row.dataset.id),e.ctrlKey,e.shiftKey);return}const step=e.target.closest('[data-row]');if(step){closeMenus();chooseStep(Number(step.dataset.row),e.ctrlKey,e.shiftKey);return}const actionBtn=e.target.closest('[data-action]');if(actionBtn&&!actionBtn.disabled){if(e.detail<=1||['moveUp','moveDown'].includes(actionBtn.dataset.action))action(actionBtn.dataset.action,actionBtn);return}if(!e.target.closest('#macro-context,#step-context'))closeMenus()});
+document.addEventListener('click',e=>{const sort=e.target.closest('[data-macro-sort]');if(sort){closeMenus();toggleMacroSort(sort.dataset.macroSort);return}const row=e.target.closest('tr[data-id]');if(row){closeMenus();chooseMacro(Number(row.dataset.id),e.ctrlKey,e.shiftKey);return}const step=e.target.closest('[data-row]');if(step){closeMenus();chooseStep(Number(step.dataset.row),e.ctrlKey,e.shiftKey);return}const actionBtn=e.target.closest('[data-action]');if(actionBtn&&!actionBtn.disabled){if(e.detail<=1||['moveUp','moveDown'].includes(actionBtn.dataset.action))action(actionBtn.dataset.action,actionBtn);return}if(!e.target.closest('#macro-context,#step-context'))closeMenus()});
 $('#step-detail-toggle').addEventListener('click',()=>{
  if(S.recording||S.playing)return;
  compactSteps=!compactSteps;

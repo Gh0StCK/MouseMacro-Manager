@@ -314,8 +314,8 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             if (macro.events[3].delay != 55 || SelectedStepRows()[1] != 3)
                 throw Error("Move selection failed.")
             RemoveStep()
-            if (macro.events.Length != 4 || macro.events[3].delay != 85)
-                throw Error("Removing a step did not preserve subsequent timing.")
+            if (macro.events.Length != 4 || macro.events[3].delay != 30)
+                throw Error("Deleting a step changed the surviving step's own delay.")
             UndoStepChange()
             if (macro.events.Length != 5 || macro.events[3].delay != 55)
                 throw Error("Undo after deletion failed.")
@@ -367,10 +367,14 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             doubled[5000].delay := 99
             remaining := RemainingStepRows(largeEvents, largeRows)
             if remaining.Length != 2500 || remaining[1].x != 2 || remaining[2500].x != 5000
-                || remaining[1].delay != 2 || remaining[2500].delay != 2 || largeEvents[1].delay != 1 || largeEvents[2].delay != 1
+                || remaining[1].delay != 1 || remaining[2500].delay != 1 || largeEvents[1].delay != 1 || largeEvents[2].delay != 1
                 throw Error("Large batch deletion timing or source isolation failed")
-            if IsObject(RemainingStepRows([{delay: 1}, ParseStep("I|600000|LButton|500|0|old.png")], [1]))
-                throw Error("Legacy delay validation lost")
+            legacyRemaining := RemainingStepRows([{delay: 1}, ParseStep("I|600000|LButton|500|0|old.png")], [1])
+            if legacyRemaining.Length != 1 || legacyRemaining[1].delay != 600000
+                throw Error("Legacy step delay changed during deletion")
+            mixed := RemainingStepRows([{delay: 0}, {delay: 50}, {delay: 75}, {delay: 100}], [2, 3])
+            if mixed.Length != 2 || mixed[1].delay != 0 || mixed[2].delay != 100
+                throw Error("Contiguous deletion carried removed delays")
             indices := CompactStepMap(macro.events)
             if (indices.Length != 5 || indices[1] != 1 || indices[2] != 1 || indices[3] != 2 || indices[4] != 3 || indices[5] != 3
                 || CompactPlaybackCompleted(indices, 0) != 0 || CompactPlaybackCompleted(indices, 1) != 0
