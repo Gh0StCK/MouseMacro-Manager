@@ -2,7 +2,7 @@
 
 [![Windows CI](https://github.com/Gh0StCK/MouseMacro-Manager/actions/workflows/validate-ahk.yml/badge.svg?branch=main)](https://github.com/Gh0StCK/MouseMacro-Manager/actions/workflows/validate-ahk.yml)
 
-<p><a href="https://github.com/sponsors/Gh0StCK"><kbd>♥ Sponsor on GitHub</kbd></a></p>
+<p><a href="https://github.com/sponsors/Gh0StCK"><strong>♥ Sponsor on GitHub</strong></a></p>
 
 A local mouse macro recorder and manager for Windows, built with AutoHotkey v2 and WebView2. Record mouse actions and physical keyboard down/up events; edit their timing and replay with a configurable hotkey.
 
