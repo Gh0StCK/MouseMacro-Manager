@@ -65,3 +65,7 @@ Automated Windows checks do not replace hands-on testing of input hooks, playbac
 - [Automated checks](https://github.com/Gh0StCK/MouseMacro-Manager/actions)
 
 Built with AutoHotkey v2 and WebView2. The external WebViewToo library has its own MIT license.
+
+## License
+
+MouseMacro's original source code and documentation are licensed under the [MIT License](LICENSE). Third-party components retain their own licenses; the toolbar icon notices are included in [`web/index.html`](web/index.html).
