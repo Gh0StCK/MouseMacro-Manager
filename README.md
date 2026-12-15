@@ -1,10 +1,15 @@
 # MouseMacro
 
+**English** · [Русский](README.ru.md)
+
 [![Windows CI](https://github.com/Gh0StCK/MouseMacro-Manager/actions/workflows/validate-ahk.yml/badge.svg?branch=main)](https://github.com/Gh0StCK/MouseMacro-Manager/actions/workflows/validate-ahk.yml)
 
 <p><a href="https://github.com/sponsors/Gh0StCK"><img src="https://raw.githubusercontent.com/Gh0StCK/SimpleTabs/2f9604617e55f92054c161cd3006f90080cd0a44/.github/sponsor-button.svg" alt="Sponsor on GitHub" width="182" height="42"></a></p>
 
 A local mouse macro recorder and manager for Windows, built with AutoHotkey v2 and WebView2. Record mouse actions and physical keyboard down/up events; edit their timing and replay with a configurable hotkey.
+
+**Interface languages:** Russian and English — switch in application settings (gear icon).  
+**Языки интерфейса:** русский и английский — переключаются в настройках программы (шестерёнка).
 
 **Current public preview:** `0.1.0-preview.21` · [Download ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) · [Changelog](CHANGELOG.md) · [Russian user guide](README.txt)
 
@@ -31,7 +36,7 @@ A local mouse macro recorder and manager for Windows, built with AutoHotkey v2 a
 3. In the intended application, press **Ctrl+Alt+R**, select a hotkey, record mouse actions, then press **Ctrl+Alt+R** again to save.
 4. Use the assigned hotkey to run it. Press **F9** to stop.
 
-Choose Russian or English in application settings (gear icon). Your choice is saved locally in `MouseMacro.settings.ini` and restored at startup; macro names and data remain unchanged. `Ctrl+Alt+R` starts or saves recording; `Ctrl+Alt+Esc` cancels recording. Assigned global hotkeys intercept their usual actions in other applications.
+Choose Russian or English in application settings (gear icon). The language changes immediately; switching is unavailable during recording or playback. Your choice is saved locally in `MouseMacro.settings.ini` and restored at startup; macro names and data remain unchanged. `Ctrl+Alt+R` starts or saves recording; `Ctrl+Alt+Esc` cancels recording. Assigned global hotkeys intercept their usual actions in other applications.
 
 ## Updates and local data
 
