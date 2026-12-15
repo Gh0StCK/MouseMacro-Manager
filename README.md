@@ -1,5 +1,7 @@
 # MouseMacro
 
+<img align="right" src="docs/assets/mousemacro.png" alt="MouseMacro icon" width="64" height="64">
+
 **English** · [Русский](README.ru.md)
 
 [![Windows CI](https://github.com/Gh0StCK/MouseMacro-Manager/actions/workflows/validate-ahk.yml/badge.svg?branch=main)](https://github.com/Gh0StCK/MouseMacro-Manager/actions/workflows/validate-ahk.yml)
@@ -8,14 +10,14 @@ MouseMacro is a local mouse and keyboard macro recorder and manager for Windows.
 
 ## Download
 
-**[Download MouseMacro (ZIP)](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip)**
+<p>
+  <a href="https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip"><img src="docs/assets/download-en.png" alt="Download MouseMacro (ZIP)" width="182" height="42"></a>&nbsp;
+  <a href="https://github.com/sponsors/Gh0StCK"><img src="docs/assets/sponsor-button.svg" alt="Sponsor on GitHub" width="182" height="42"></a>
+</p>
 
 Current public preview: `0.1.0-preview.21` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
 
-**Interface languages:** Russian and English. Change the language in application settings (gear icon).  
-**Языки интерфейса:** русский и английский.
-
-<p><a href="https://github.com/sponsors/Gh0StCK"><img src="https://raw.githubusercontent.com/Gh0StCK/SimpleTabs/2f9604617e55f92054c161cd3006f90080cd0a44/.github/sponsor-button.svg" alt="Sponsor on GitHub" width="182" height="42"></a></p>
+**Interface languages:** English and Russian (Русский). Switch languages in application settings (gear icon).
 
 ## Features
 
@@ -29,7 +31,7 @@ Current public preview: `0.1.0-preview.21` · [Changelog](CHANGELOG.md) · [User
 
 ## Getting started
 
-**Requirements:** Windows, AutoHotkey v2 (64-bit) and Microsoft Edge WebView2 Runtime.
+**Requirements:** Windows, [AutoHotkey v2 (64-bit)](https://github.com/AutoHotkey/AutoHotkey/releases) and [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
 
 1. [Download the ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) and extract it into a separate folder.
 2. Run `Start_MouseMacro.ahk`. On the first launch, allow the download of the pinned [WebViewToo](https://github.com/The-CoDingman/WebViewToo) library if prompted.
