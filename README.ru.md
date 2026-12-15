@@ -1,5 +1,7 @@
 # MouseMacro
 
+<img align="right" src="docs/assets/mousemacro.png" alt="Значок MouseMacro" width="64" height="64">
+
 [English](README.md) · **Русский**
 
 [![Windows CI](https://github.com/Gh0StCK/MouseMacro-Manager/actions/workflows/validate-ahk.yml/badge.svg?branch=main)](https://github.com/Gh0StCK/MouseMacro-Manager/actions/workflows/validate-ahk.yml)
@@ -8,14 +10,14 @@ MouseMacro — локальная программа для записи, ред
 
 ## Скачать
 
-**[Скачать MouseMacro (ZIP)](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip)**
+<p>
+  <a href="https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip"><img src="docs/assets/download-ru.png" alt="Скачать MouseMacro (ZIP)" width="182" height="42"></a>&nbsp;
+  <a href="https://github.com/sponsors/Gh0StCK"><img src="docs/assets/sponsor-button.svg" alt="Поддержать проект на GitHub" width="182" height="42"></a>
+</p>
 
 Текущая предварительная версия: `0.1.0-preview.21` · [История версий](CHANGELOG.md) · [Руководство пользователя](README.txt)
 
-**Языки интерфейса:** русский и английский. Язык меняется в настройках программы (шестерёнка).  
-**Interface languages:** Russian and English.
-
-<p><a href="https://github.com/sponsors/Gh0StCK"><img src="https://raw.githubusercontent.com/Gh0StCK/SimpleTabs/2f9604617e55f92054c161cd3006f90080cd0a44/.github/sponsor-button.svg" alt="Поддержать проект на GitHub" width="182" height="42"></a></p>
+**Языки интерфейса:** русский и английский (English). Язык меняется в настройках программы (шестерёнка).
 
 ## Возможности
 
@@ -29,7 +31,7 @@ MouseMacro — локальная программа для записи, ред
 
 ## Начало работы
 
-**Требования:** Windows, AutoHotkey v2 (64-bit) и Microsoft Edge WebView2 Runtime.
+**Требования:** Windows, [AutoHotkey v2 (64-bit)](https://github.com/AutoHotkey/AutoHotkey/releases) и [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
 
 1. [Скачайте ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) и распакуйте архив в отдельную папку.
 2. Запустите `Start_MouseMacro.ahk`. При первом запуске разрешите скачивание закреплённой версии библиотеки [WebViewToo](https://github.com/The-CoDingman/WebViewToo), если программа её запросит.
