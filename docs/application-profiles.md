@@ -1,29 +1,44 @@
-# Application profiles — reviewed implementation specification
+# Application profiles — architecture and behavior
 
-Historical implementation plan for application profiles. Public since 0.1.0-preview.19; current release: 0.1.0-preview.20. Original base: 0.1.0-preview.18.
+Application profiles were introduced in `0.1.0-preview.19`. This document describes the integrated behavior verified against `0.1.0-preview.21`, rather than the earlier pre-release implementation plan. See [the current version](../VERSION.txt), [English user guide](user-guide.en.md), [Russian user guide](../README.txt) and [changelog](../CHANGELOG.md).
 
-## Functional requirements
-- Permanent common profile ID 1, one application profile per normalized absolute executable path.
-- Selection in the manager determines the editable list and ownership of new recordings, and persists after restart. Runtime dispatch independently matches the foreground executable against enabled application profiles. If no enabled application profile matches, Common applies. A matching enabled profile uses its own macros and includes Common only when its IncludeCommon checkbox is on. Background processes and editor selection do not determine dispatch.
-- Canonical modifiers Ctrl/Alt/Shift; reject reserved keys and duplicates within a profile (including disabled macros). Reuse across profiles is allowed.
-- Enabled Common macro wins conflicts when included. When Common is excluded for the matched enabled application profile, only that application's macros may dispatch. Disabled macros never dispatch; no match means native input. Unknown foreground identity, manager window, editor dialogs, recording/playback, or master pause prevent dispatch.
-- The per-profile IncludeCommon checkbox controls both display and dispatch. Display grouped ownership and indicate shadowed application macros. Profile/macro enable state affects dispatch, not visibility. Master pause persists. Common profile cannot be deleted or rebound.
-- Copy across profiles preserves key when free and deep-copies events with new ID. Move preserves ID. Conflicts prompt for another key; no partial changes. Deletion of a nonempty profile requires explicit move-all or delete-all confirmation.
-- Profile selection via running visible application windows and EXE browse. Match full path, not PID/title. Missing/unreadable paths are not guessed by basename. Rebinding requires duplicate-path validation.
-- Playback starts only via the assigned hotkey in the matching foreground window; the manager does not activate a target window for playback. Failed identity checks cancel playback. Capture HWND, PID and executable identity at launch; verify after mouse-button release, during waits and before each injected action; stop/release guard on mismatch. Focus checks are best effort, not an atomic OS input guarantee. Common macros retain existing playback semantics. F9 and recording controls remain globally reserved.
-- Recording target is fixed when recording starts (not changed by UI selection); global recording shortcut retains selected profile before showing manager. New recording is started via Ctrl+Alt+R; additional-step recording uses the selected macro's profile. Step edits and undo must retain ownership; stale undo entries for deleted macros must not restore them.
+## Profile and hotkey resolution
 
-## Data and rollback
-- Separate MouseMacro.profiles.ini (schema 2), one atomic store for profiles, macros, counters, pause, selected profile and per-profile IncludeCommon. Missing new fields in earlier schema-2 stores default to Common selected and IncludeCommon on. Never include user data in updater or Git. Original MouseMacro.ini is left intact as pre-profile snapshot; a rollback reads only that old snapshot, not newly scoped macros. Warn that later profile edits are not visible to older versions.
-- One-time migration parses every old macro and step without registering any key. Invalid/duplicate data fails closed; no partial migration. Preserve legacy image-click and image-wait records, mark them obsolete and block their entire macro from running until corrected. Stable IDs and next-ID counters. Verify temporary serialized file before atomic replacement, maintain last good backup. Marker in settings prevents a missing migrated store from silently loading stale global macros. Unknown future schemas and damaged stores must fail closed with explicit recovery options.
-- Keep old package files; extend updater list, launcher repair and hash manifest together. Test direct upgrade from .18 and older fixed-list updater. No release until complete and verified.
+- Permanent Common profile (ID 1). Each application profile is identified by its normalized absolute executable path, not its window title or PID. Prefer selecting the running application when setting up a profile; a game's launcher may use a different EXE.
+- The **editor selection** determines which macros are displayed and edited. The **runtime profile** independently depends on the foreground executable. Background applications do not activate profiles.
+- An enabled application profile uses its own macros; if Include Common is enabled, Common macros take priority over conflicting hotkeys. A known application without an enabled matching profile uses Common. Unknown foreground identity prevents dispatch.
+- The main MouseMacro window can run and record macros like other applications. Modal dialogs, the hotkey picker, recording, playback, pending updates, profile mutations and master pause prevent re-entrant macro dispatch.
+- Ctrl/Alt/Shift modifiers are canonicalized; reserved combinations and duplicate keys within a profile are rejected, including duplicates of disabled macros. Different profiles may use the same key.
+- Profile and macro enable states affect dispatch, not editor visibility. The Common profile cannot be deleted or rebound. Editor selection, pause state and Include Common preferences are persisted.
+- The validated hotkey index changes when the data model changes, not when focus switches between applications. Dynamic hotkey registration and pruning are centralized in `src/Hotkeys.ahk`; the callback rechecks the foreground context before dispatch.
 
-## Implementation stages and acceptance gates
-1. Profile domain model, key normalization, indexed deterministic resolver, isolated migration/storage and copy/move tests (this branch's first commit).
-2. Centralize all dynamic Hotkey calls in Hotkeys.ahk. Use one stable HotIf callback and one dynamic variant per canonical chord, immutable validated dispatch index swapped transactionally, no registration churn on focus changes. Account for existing wildcard mouse variants and recording passthrough. Do not retain direct global registrations from Storage/Recording/MacroEditor/WebActions. Revalidate on actual callback; cancel stale deferred starts. Registration failure must not silently lose a macro or leave conflicting bindings.
-3. Integrate schema 2 startup and transactional mutations, profile operations, focus safety in Playback/Recording, status and active profile. Keep data model authoritative in AHK; renderer is not a security or conflict authority.
-4. RU/EN UI, profile management, app picker, filtered macro table, shared/override indicators, transfer, pause and enable controls. Preserve selection/focus behavior and .18 ergonomics.
-5. Tests: all old CI; migration with real isolated INI fixtures; duplicate keys/path, copy independence, move ID, pause/disabled/unknown context, write failure, malformed schema; real Windows windows and actual hotkey dispatch including pass-through, side buttons, F9, loss of focus during waits, multiple instances and update repair; Chromium layout in both languages.
-6. Only after all integration gates, stage a private test candidate in Testing-Lab. Publish exact approved contents to public main/updates only after owner acceptance. Until then keep .18 public.
+## Recording, editing and playback
 
-No external libraries, services, custom low-level keyboard hook or additional continuous hotkey polling.
+- With automatic recording-profile selection enabled (default), Ctrl+Alt+R resolves the foreground EXE before opening the manager. An existing profile is selected, or the user may create a profile, record into Common or cancel. Unknown EXE, recording initiated from the manager itself or disabling the setting retains manual selection. An existing disabled profile is not automatically enabled.
+- Recording ownership stays fixed once recording starts. Appending steps retains the existing macro's profile; newly created profiles remain even if the subsequent hotkey picker is canceled.
+- Copying macros creates independent events and new IDs. Moving preserves IDs. Key conflicts request a replacement key; group operations are transactional. Deleting a nonempty profile requires explicit selection of how to handle its macros.
+- Playback starts via an assigned hotkey. Application-scoped playback only targets the matching foreground window; the manager does not activate a target for playback. HWND/PID/EXE and focus checks prevent stale execution on a best-effort basis, not as an atomic Windows input guarantee.
+- Common playback can span multiple windows. Application-scoped playback stops when the target loses focus. F9 stops playback, and cleanup releases injected keys and the mouse guard. Edit and undo operations retain macro ownership.
+
+## Storage, migration and updates
+
+- `MouseMacro.profiles.ini` (schema 2) is the authoritative store for profiles, macros, counters, pause and editor selection. The per-profile Include Common preference is also stored there.
+- The first migration preserves the original `MouseMacro.ini`. Invalid or duplicate data prevents partial migration; stable IDs and counters are preserved. Legacy image actions are retained but must be removed before the affected macro can run.
+- Storage verifies a temporary serialized file before atomic replacement and maintains a last-good backup. A settings marker prevents silently reloading the old store if a migrated one is missing. Invalid or unknown schemas fail closed.
+- The settings file and macro data are excluded from Git and the updater's replaceable file list. Back up the profile and settings files before upgrading. Preview.19 cannot read new keyboard records from preview.20 or later, and pre-profile releases do not see changes to the profile store.
+- When adding program modules, keep the launcher requirements, updater file list and SHA-256 manifest consistent. Public updates come from the `updates` branch.
+
+## Implementation and verification
+
+| Component | Responsibility |
+| --- | --- |
+| `src/Profiles.ahk` | Profile state, resolution helpers and transactional profile operations |
+| `src/Hotkeys.ahk` | Hotkey validation, context dispatch and registration |
+| `src/Storage.ahk` | Data persistence and migration |
+| `src/Recording.ahk`, `src/Playback.ahk` | Recording ownership and scoped playback |
+| `src/LegacyGui.ahk` | Native window/tray helpers, profile notifications and recording prompt |
+| `src/WebActions.ahk`, `src/WebViewHost.ahk`, `web/` | Editor controls and AHK/WebView2 bridge |
+
+The [Windows CI workflow](../.github/workflows/validate-ahk.yml) covers core profile and migration contracts, hotkey index logic, bridge commands, responsive RU/EN layout, tray behavior and update integrity. For actual input behavior, manually verify profile switching, hotkey pass-through, recording, loss of focus during playback, F9, and restoration of saved data. CI success is not a substitute for hands-on testing.
+
+The original draft implementation plan remains in Git history; its staged rollout instructions are no longer applicable to the published application.
