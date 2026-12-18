@@ -244,3 +244,50 @@ assert.equal(run('JSON.stringify(visibleMacros().map(m=>m.id))'),'[12,11,13]');
 run("applyInterfaceLanguage('ru');render()");
 assert.equal(element('#macro-selected-count').textContent,' · Выделено: 2');
 console.log('Macro sorting and selected count passed.');
+
+// Repeated logical actions are a view over the original ordered events.
+run(`S={macros:[{id:7,name:'Repeat test',key:'F8',count:11,repeat:1}],selected:7,steps:[
+ {n:1,type:'wheel',button:'WheelDown',x:10,y:20,delay:0,detail:'Колесо вниз — X=10 Y=20'},
+ {n:2,type:'wheel',button:'WheelDown',x:10,y:20,delay:50,detail:'Колесо вниз — X=10 Y=20'},
+ {n:3,type:'wheel',button:'WheelDown',x:10,y:20,delay:70,detail:'Колесо вниз — X=10 Y=20'},
+ {n:4,type:'wheel',button:'WheelUp',x:10,y:20,delay:80,detail:'Колесо вверх — X=10 Y=20'},
+ {n:5,type:'wheel',button:'WheelUp',x:11,y:20,delay:90,detail:'Колесо вверх — X=11 Y=20'},
+ {n:6,type:'wheel',button:'WheelUp',x:11,y:20,delay:1500,detail:'Колесо вверх — X=11 Y=20'},
+ {n:7,type:'click',button:'LButton',x:10,y:20,delay:40,detail:'Левая кнопка: X=10 Y=20'},
+ {n:8,type:'click',button:'LButton',x:10,y:20,delay:200,detail:'Левая кнопка: X=10 Y=20'},
+ {n:9,type:'key_down',vk:13,sc:28,layout:'A',delay:10,detail:'Нажать клавишу: Enter'},
+ {n:10,type:'key_up',vk:13,sc:28,layout:'A',delay:80,detail:'Отпустить клавишу: Enter'},
+ {n:11,type:'key_down',vk:13,sc:28,layout:'A',delay:10,detail:'Нажать клавишу: Enter'},
+ {n:12,type:'key_up',vk:13,sc:28,layout:'A',delay:70,detail:'Отпустить клавишу: Enter'}
+ ],rows:[],recording:false,playing:false,dataKey:'repeat-groups'};compactSteps=true;selection=[];applyInterfaceLanguage('ru');render();globalThis.originalEvents=JSON.stringify(S.steps);globalThis.originalCall=call;globalThis.repeatCalls=[];call=(...args)=>repeatCalls.push(args);`);
+assert.match(element('#step-list').innerHTML,/Колесо вниз.*×3/);
+assert.match(element('#step-list').innerHTML,/Левая кнопка.*×2/);
+assert.match(element('#step-list').innerHTML,/Клавиша: Enter.*×2/);
+assert.equal(run('visibleStepBlocks().length'),6);
+assert.equal(run('stepGroups().length'),10);
+run('chooseStep(1)');
+assert.equal(run('selection.join(",")'),'1,2,3');
+assert.equal(run("unavailableReason('moveDown')"),'');
+run("action('moveDown')");
+assert.equal(run('repeatCalls.at(-1).join("|")'),'moveDown|1|3');
+run("action('duplicateStep')");
+assert.equal(run('repeatCalls.at(-1)[0]'),'duplicateStep');
+run("action('editStep')");
+assert.match(element('#modal-content').innerHTML,/3 выбранными шагами/);
+run('closeModal();toggleRepeat(1);chooseStep(2)');
+assert.equal(run('selection.join(",")'),'2');
+assert.equal(run('visibleStepBlocks().length'),8);
+run('toggleRepeat(1)');
+assert.equal(run('selection.length'),0,'collapse never silently selects additional events');
+run('changeStepSelection([2])');
+assert.equal(run('visibleStepBlocks().length'),8,'native/individual partial selection reveals the actual step');
+assert.equal(run('selection.join(",")'),'2');
+run('changeStepSelection([]);toggleRepeat(1);chooseStep(9)');
+assert.equal(run('selection.join(",")'),'9,10,11,12');
+run("action('deleteStep')");
+assert.match(element('#modal-content').innerHTML,/9–10/);
+run('closeModal();changeStepSelection([]);compactSteps=false;render()');
+assert.equal(run('visibleStepBlocks().length'),12);
+assert.equal(run('JSON.stringify(S.steps)===originalEvents'),true);
+run('call=originalCall');
+console.log('Repeated actions: grouping, boundaries, exact raw selection, block move, edit, collapse and detailed view passed.');

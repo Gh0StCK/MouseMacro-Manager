@@ -398,6 +398,28 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             WebSetDelay("55", "2,4")
             if macro.events[2].delay != 55 || macro.events[3].delay != 40 || macro.events[4].delay != 55 || macro.events[5].delay != 95
                 throw Error("Compact bulk delay changed hold times.")
+            ; Moving a folded run is an ordinary contiguous event-block swap.
+            macro.events := [{type: "wheel", delay: 10, button: "WheelDown", x: 1, y: 1},
+                {type: "wheel", delay: 20, button: "WheelDown", x: 1, y: 1},
+                {type: "wheel", delay: 30, button: "WheelDown", x: 1, y: 1},
+                ParseStep("K|40|13|28|D"), ParseStep("K|50|13|28|U")]
+            SetSelectedRows([1, 2, 3])
+            MoveStep(1, 2, 3)
+            if macro.events[1].delay != 40 || macro.events[2].delay != 50 || macro.events[3].delay != 10
+                || macro.events[4].delay != 20 || macro.events[5].delay != 30 || SelectedStepRows()[1] != 3
+                throw Error("Moving a repeated wheel group changed order or timing.")
+            MoveStep(-1, 2, 3)
+            if macro.events[1].delay != 10 || macro.events[5].delay != 50 || SelectedStepRows().Length != 3
+                throw Error("Moving a repeated wheel group back failed.")
+            SetSelectedRows([1, 3])
+            MoveStep(1, 2, 2)
+            if macro.events[1].delay != 10 || macro.events[3].delay != 30
+                throw Error("Noncontiguous block movement must be rejected.")
+            SetSelectedRows([4, 5])
+            MoveStep(-1, 3, 2)
+            if !KeyboardTapAt(macro.events, 1) || macro.events[3].delay != 10
+                throw Error("Moving a keyboard pair across a repeated group failed.")
+
         } finally {
             ProfileStorePath := previousIniPath
             try DirDelete(testDir, true)

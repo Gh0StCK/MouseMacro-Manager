@@ -97,7 +97,7 @@ function checkLayout() {
           assert(selectAll.title===(lang==='en'?'Select all':'Выделить всё'),tag+' concise step selection');
           assert(selectMacros.disabled&&selectMacros.title===(lang==='en'?'The only macro is selected.':'Выбран единственный макрос.'),tag+' redundant macro selection disabled');
           assert(selectMacros.getAttribute('aria-label')===(lang==='en'?'Select all':'Выделить всё'),tag+' concise macro selection label');
-          assert(doc.querySelector('#step-detail-toggle').title===(lang==='en'?'Separate key presses and releases':'Разделить нажатия и отпускания клавиш'),tag+' clear key detail tooltip');
+          assert(doc.querySelector('#step-detail-toggle').title===(lang==='en'?'Show individual steps':'Показать отдельные шаги'),tag+' clear key detail tooltip');
           win.eval("window.originalSteps=S.steps;window.originalKey=S.dataKey;S.steps=[{n:1,type:'key_down',vk:13,sc:28,delay:12,detail:'Key down: Enter (VK 0D, SC 01C)'},{n:2,type:'key_up',vk:13,sc:28,delay:90,detail:'Key up: Enter (VK 0D, SC 01C)'}];S.dataKey='compact-test';selection=[];render();");
           assert(doc.querySelectorAll('#step-list tr').length===1,tag+' adjacent key pair compacted');
           assert(doc.querySelector('#step-list tr').textContent.includes('Enter'),tag+' key name visible');
@@ -110,6 +110,23 @@ function checkLayout() {
           assert(doc.querySelectorAll('#step-list tr').length===2,tag+' detailed view');
           doc.querySelector('#step-detail-toggle').click();
           assert(doc.querySelectorAll('#step-list tr').length===1,tag+' compact view restored');
+          // Fold a sequence visually; using the arrow never alters event timing.
+          win.eval("S.steps=Array.from({length:5},(_,i)=>({n:i+1,type:'wheel',button:i<4?'WheelDown':'WheelUp',x:10,y:20,detail:i<4?'Scroll down — X=10 Y=20':'Scroll up — X=10 Y=20',delay:i*20}));S.dataKey='repeat-test';selection=[];render()");
+          assert(doc.querySelectorAll('#step-list tr').length===2,tag+' wheel group folded by default');
+          assert(doc.querySelector('.repeat-count').textContent==='×4',tag+' exact repeat count');
+          doc.querySelector('#step-list tr[data-row="1"]').click();
+          assert(win.eval('selection.join(",")')==='1,2,3,4',tag+' collapsed row selects all underlying steps');
+          const arrow=doc.querySelector('[data-repeat-toggle="1"]');
+          assert(arrow.getAttribute('aria-expanded')==='false',tag+' folded state accessible');
+          arrow.click();
+          assert(doc.querySelectorAll('.repeat-child').length===4,tag+' four individual steps revealed');
+          assert(doc.querySelectorAll('#step-list tr.selected').length===4,tag+' expanded selection preserved');
+          doc.querySelector('#step-list tr[data-row="2"]').click();
+          assert(win.eval('selection.join(",")')==='2',tag+' individual expanded step selection');
+          doc.querySelector('[data-repeat-toggle="1"]').click();
+          assert(win.eval('selection.length')===0,tag+' collapse clears only hidden partial selection');
+          assert(doc.querySelectorAll('#step-list tr').length===2,tag+' fold restored');
+          assert(doc.querySelector('.repeat-toggle').scrollWidth<=doc.querySelector('.repeat-toggle').clientWidth,tag+' repeat control fits');
           win.eval("S.steps=window.originalSteps;S.dataKey=window.originalKey;selection=[1,3];render();");
           assert(doc.querySelector('#step-title').title.includes(state.macros[0].name),tag+' long-name tooltip');
           assert(doc.querySelector('[data-action="moveUp"]').disabled,tag+' multi-selection move disabled');
