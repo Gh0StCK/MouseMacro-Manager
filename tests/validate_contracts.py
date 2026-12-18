@@ -277,9 +277,15 @@ check("CancelPendingPlayback()" in ahk,
 # The route to updates must be unique; About is informational.
 check(html.count('data-action="checkUpdate"') == 0 and js.count('id="settings-update"') == 1, "Update entry must live in settings")
 check("ScheduleBackgroundUpdate(5000)" in entry and "SetTimer(BackgroundUpdateTick, -delay)" in ahk
-      and "CheckAppUpdates(true)" in ahk and "3600000 : 86400000" in ahk,
-      "Background update schedule missing")
-check("BackgroundUpdateBlocked() || IsObject(UpdateCheckRequest)" in ahk
+      and "CheckAppUpdates(true)" in ahk and "SetTimer(BackgroundUpdateTick, 0)" in ahk
+      and "ScheduleBackgroundUpdate(60000)" in ahk,
+      "Single deferred startup update check or manual cancellation missing")
+finish_check = ahk[ahk.index("FinishAppUpdateCheck(status, version"):ahk.index("PollAppUpdates(*)")]
+check("ScheduleBackgroundUpdate(" not in finish_check
+      and "3600000 : 86400000" not in ahk,
+      "Finished update checks must not schedule periodic checks or network retries")
+check("if background && BackgroundUpdateBlocked()" in ahk
+      and "if background && IsObject(UpdateCheckRequest)" in ahk
       and "if !UpdateCheckInteractive && BackgroundUpdateBlocked()" in ahk
       and "if !background\n            ApplyAppUpdate()" in ahk,
       "Background checks must defer during protected operations and never start the test updater")
