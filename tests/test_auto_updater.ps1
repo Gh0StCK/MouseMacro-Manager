@@ -127,7 +127,10 @@ try {
             foreach ($rel in $files) {
                 Assert-True ((Get-FileHash -LiteralPath (Join-Path $install $rel)).Hash -eq $manifest.files.PSObject.Properties[$rel].Value) "Incorrect installed file: $rel"
             }
-            Assert-True (Test-Path -LiteralPath (Join-Path $install 'Backups')) 'Missing backup'
+            $backup = Get-ChildItem -LiteralPath (Join-Path $install 'Backups') -Directory | Select-Object -First 1
+            Assert-True ($null -ne $backup) 'Missing backup'
+            Assert-True ((Get-FileHash -LiteralPath (Join-Path $backup.FullName 'data\MouseMacro.settings.ini')).Hash -eq $settingsHash) 'Missing original settings backup'
+            Assert-True ((Get-FileHash -LiteralPath (Join-Path $backup.FullName 'data\MouseMacro.profiles.ini')).Hash -eq $profileHash) 'Missing saved macros backup'
         } else {
             Assert-True ((Get-FileHash -LiteralPath $engine).Hash -eq $oldEngineHash) "$scenario changed engine unexpectedly"
             if ($scenario -eq 'copy') {

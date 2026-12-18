@@ -965,7 +965,7 @@ LaunchAppUpdateAfterWebCallback(*) {
                 throw Error("Invalid automatic update request")
             ; Use the existing updater with an explicit target version and
             ; recover/restart without running a second automatic check.
-            command := '"' A_WinDir '\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "' script '" -AutomaticVersion "' version '" -PreviousProcessId ' ProcessExist() ' -AutoHotkeyPath "' A_AhkPath '"'
+            command := '"' A_WinDir '\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' script '" -AutomaticVersion "' version '" -PreviousProcessId ' ProcessExist() ' -AutoHotkeyPath "' A_AhkPath '"'
             Run(command, A_ScriptDir, "Hide")
             try TrayTip(UiText("Установка обновления: ", "Installing update: ") version, "MouseMacro", 0x34)
         } else {

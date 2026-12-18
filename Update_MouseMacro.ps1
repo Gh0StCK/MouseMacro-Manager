@@ -151,8 +151,21 @@ try {
     if ($automatic -and @(Test-MouseMacroRunning).Count -gt 0) {
         throw (Select-UiText 'MouseMacro was started again; no files were changed.' 'MouseMacro запустили снова; файлы не изменены.')
     }
-    $backup = Join-Path $root ('Backups\before-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $backup = Join-Path $root ('Backups\before-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
     New-Item -ItemType Directory -Path $backup -Force | Out-Null
+    if ($automatic) {
+        # An unattended release may contain a data-format migration. Keep a
+        # private snapshot beside the existing program backup before copying
+        # any application files. The updater never restores over live data.
+        $dataBackup = Join-Path $backup 'data'
+        New-Item -ItemType Directory -Path $dataBackup -Force | Out-Null
+        foreach ($name in @('MouseMacro.profiles.ini', 'MouseMacro.settings.ini', 'MouseMacro.ini')) {
+            $savedData = Join-Path $root $name
+            if (Test-Path -LiteralPath $savedData -PathType Leaf) {
+                Copy-Item -LiteralPath $savedData -Destination (Join-Path $dataBackup $name)
+            }
+        }
+    }
     $present = @{}
     foreach ($rel in $files) {
         $dst = Join-Path $root $rel
