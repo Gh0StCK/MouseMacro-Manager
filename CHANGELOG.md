@@ -2,6 +2,10 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.24 — 2026-12-19
+
+- Check for updates once after startup instead of daily; no automatic retry after a network failure. Manual checks cancel any not-yet-started background check. Retain the quiet availability indicator and notification.
+
 ## 0.1.0-preview.23 — 2026-12-18
 
 - Check for updates quietly after startup and daily, with an hourly retry after a network error. Show an available release in the status bar and tray and notify only once per version. Defer checks during macro operations; require explicit installation confirmation.

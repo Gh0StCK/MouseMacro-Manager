@@ -766,7 +766,11 @@ CheckAppUpdates(background := false) {
             ApplyAppUpdate()
         return
     }
-    if background && (BackgroundUpdateBlocked() || IsObject(UpdateCheckRequest)) {
+    ; A manual request already counts as the startup check.
+    if background && IsObject(UpdateCheckRequest)
+        return
+    if background && BackgroundUpdateBlocked() {
+        ; Defer the single startup request until safe; no periodic network check.
         ScheduleBackgroundUpdate(60000)
         return
     }
@@ -774,6 +778,9 @@ CheckAppUpdates(background := false) {
         WebUpdateMessage("error", "", UiText("Сначала останови запись или воспроизведение.", "Stop recording or playback first."))
         return
     }
+    ; Manual checks supersede any startup check that has not started yet.
+    if !background
+        SetTimer(BackgroundUpdateTick, 0)
     if IsObject(UpdateCheckRequest) {
         ; A manual request can join a background request instead of being lost.
         if !background
@@ -816,8 +823,7 @@ FinishAppUpdateCheck(status, version := "", message := "") {
         else
             try TrayTip(text, "MouseMacro", 0x34)
     }
-    ; Background network failures are silent; retry sooner without modal spam.
-    ScheduleBackgroundUpdate(status = "error" ? 3600000 : 86400000)
+    ; One check per startup, even after a silent network failure.
     if interactive
         WebUpdateMessage(status, version, message)
 }
