@@ -178,9 +178,9 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
             case "undoStep":
                 UndoStepChange()
             case "moveUp":
-                MoveStep(-1, a = "" ? 1 : Integer(a))
+                MoveStep(-1, a = "" ? 1 : Integer(a), b = "" ? 0 : Integer(b))
             case "moveDown":
-                MoveStep(1, a = "" ? 1 : Integer(a))
+                MoveStep(1, a = "" ? 1 : Integer(a), b = "" ? 0 : Integer(b))
             case "exit":
                 ExitManager()
             case "help":

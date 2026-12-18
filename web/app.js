@@ -6,6 +6,11 @@ let interfaceLanguage = 'ru';
 const EN = {
   "Затрагиваемые макросы": "Affected macros",
   "Выбранные шаги": "Selected steps",
+  "Раскрыть повторения": "Expand repeated steps",
+  "Свернуть повторения": "Collapse repeated steps",
+  "Показать отдельные шаги": "Show individual steps",
+  "Объединить повторения и нажатия клавиш": "Group repetitions and key presses",
+  "Пауза перед первым шагом группы": "Delay before the first step of the group",
   "Номера шагов: ": "Step numbers: ",
   "Выбор изменился. Открой подтверждение заново.": "Selection changed. Reopen the confirmation.",
   "После переноса макросы станут общими.": "Moved macros will become Common macros.",
@@ -349,6 +354,7 @@ let lastMacroMarkup = null;
 let lastStepMarkup = null; // Preserve row DOM between clicks so dblclick can fire.
 let lastMacroSelectionKey=null,lastStepSelectionKey=null;
 let groupedStepsCache=null;
+let repeatExpanded=new Set(),repeatMacroId=0,repeatViewRevision=0;
 const host = !!(window.chrome && window.chrome.webview && window.chrome.webview.hostObjects);
 function call(cmd,...args){if(!host){toast(tr('Демонстрационный режим HTML: открой через AHK.'),'info');return;}try{window.chrome.webview.hostObjects.sync.Action(cmd,...args.map(x=>String(x??'')));}catch(e){toast(tr('Ошибка связи с AHK: ')+e.message,'error');}}
 const noticePriority={info:1,success:1,warning:2,error:3};
@@ -428,7 +434,74 @@ function stepGroups(steps=S.steps,compact=compactSteps){
  if(cacheable)groupedStepsCache={steps,key:S.dataKey,compact,groups};
  return groups;
 }
-function groupIds(g){return g.release?[g.first.n,g.last.n]:[g.first.n];}
+function groupIds(g){return g.members?g.members.flatMap(groupIds):g.release?[g.first.n,g.last.n]:[g.first.n];}
+// Only complete, equivalent actions may be folded. Long recorded pauses stay
+// visible; the original event sequence and all individual delays are untouched.
+function repeatSignature(g){
+ const s=g.first;
+ if(g.release&&Number.isInteger(s.vk)&&Number.isInteger(s.sc))return JSON.stringify(['tap',s.vk,s.sc,s.layout||'']);
+ if(['wheel','click'].includes(s.type)&&s.button&&Number.isFinite(s.x)&&Number.isFinite(s.y))return JSON.stringify([s.type,s.button,s.x,s.y]);
+ return '';
+}
+function repeatRuns(groups=stepGroups()){
+ const cached=groupedStepsCache?.groups===groups?groupedStepsCache:null;
+ if(cached?.runs)return cached.runs;
+ const runs=[];
+ for(let i=0;i<groups.length;){
+  const first=groups[i],signature=compactSteps?repeatSignature(first):'';
+  let j=i+1;
+  while(signature&&j<groups.length&&groups[j].first.n===groups[j-1].last.n+1&&
+   Number(groups[j].first.delay)<1000&&repeatSignature(groups[j])===signature)j++;
+  if(j===i+1)runs.push({group:first,number:i+1});
+  else {
+   const members=groups.slice(i,j),last=members[members.length-1].last;
+   runs.push({group:{first:first.first,last,members},number:i+1,end:j,key:first.first.n+':'+last.n+':'+signature});
+  }
+  i=j;
+ }
+ if(cached)cached.runs=runs;
+ return runs;
+}
+function visibleStepBlocks(groups=stepGroups()){
+ if(repeatMacroId!==S.selected){repeatMacroId=S.selected;repeatExpanded.clear();repeatViewRevision++;}
+ const runs=repeatRuns(groups);
+ if(runs.length===groups.length)return groups;
+ const selected=new Set(selection);
+ return runs.flatMap(run=>{
+  const g=run.group;
+  if(!g.members)return [g];
+  // A native edit/undo can select only part of a run. Reveal it rather than
+  // silently broadening that selection to the other repetitions.
+  if(!repeatExpanded.has(run.key)&&selection.length){
+   const ids=groupIds(g),count=ids.filter(id=>selected.has(id)).length;
+   if(count&&count<ids.length){repeatExpanded.add(run.key);repeatViewRevision++;}
+  }
+  return repeatExpanded.has(run.key)?g.members:[g];
+ });
+}
+function selectedStepBlocks(blocks=visibleStepBlocks()){
+ if(!selection.length)return [];
+ if(groupedStepsCache?.groups===blocks)return selectedStepGroups(blocks);
+ const ids=new Set(selection);
+ return blocks.filter(g=>ids.has(g.first.n));
+}
+function toggleRepeat(n){
+ if(S.recording||S.playing||pendingPrimary)return;
+ const run=repeatRuns().find(r=>r.group.members&&r.group.first.n===n);
+ if(!run)return;
+ if(repeatExpanded.has(run.key)){
+  repeatExpanded.delete(run.key);
+  const ids=new Set(groupIds(run.group)),inside=selection.filter(id=>ids.has(id));
+  // Do not hide a partial selection or turn it into a selection of the whole run.
+  if(inside.length&&inside.length!==ids.size){
+   selection=selection.filter(id=>!ids.has(id));anchor=selection[0]||0;
+   call('selectSteps',selection.join(','));
+  }
+ }else repeatExpanded.add(run.key);
+ repeatViewRevision++;
+ render();
+ $('#step-list [data-repeat-toggle="'+n+'"]')?.focus?.();
+}
 function selectedStepGroups(groups=stepGroups(),ids=selection){
  if(!ids.length)return [];
  // Sparse selections in long, revision-cached tables need not scan every row.
@@ -453,12 +526,12 @@ function displayStepNumber(n){const index=stepGroups().findIndex(g=>g.first.n===
 function shortKeyLabel(s){
  return String(s.detail||'').replace(/^(?:Нажать клавишу|Отпустить клавишу|Key down|Key up): /,'').replace(/ \(VK [0-9A-F]{2}, SC [0-9A-F]{3}\)(?: — HKL .*)?$/i,'');
 }
-function commandContext(shown=visibleMacros(),chosen=chosenMacros(shown),selectedGroups=selectedStepGroups()){
+function commandContext(shown=visibleMacros(),chosen=chosenMacros(shown),selectedGroups=selectedStepGroups(),selectedBlocks=selectedStepBlocks()){
  return {shown,chosen,number:chosen.length,canCopy:S.macros.length+chosen.length<=1000,
-  moveTargets:transferTargets(chosen,true),togglePlan:macroTogglePlan(chosen),busy:S.recording||S.playing,count:S.steps.length,n:selectedGroups.length,rawN:selection.length,selectedGroups};
+  moveTargets:transferTargets(chosen,true),togglePlan:macroTogglePlan(chosen),busy:S.recording||S.playing,count:S.steps.length,n:selectedGroups.length,rawN:selection.length,selectedGroups,selectedBlocks};
 }
 function unavailableReason(action,macro=selectedMacro(),context=commandContext()){
- const {busy,count,n,rawN,number,shown,canCopy,moveTargets,chosen,selectedGroups}=context;
+ const {busy,count,n,rawN,number,shown,canCopy,moveTargets,chosen,selectedGroups,selectedBlocks}=context;
  if(action==='stop')return S.playing?'':'Воспроизведение не запущено.';
  if(['help','about','exit'].includes(action))return '';
  if(busy)return 'Сначала заверши запись или воспроизведение.';
@@ -479,7 +552,7 @@ function unavailableReason(action,macro=selectedMacro(),context=commandContext()
  if(['duplicateStep','editStep','deleteStep'].includes(action)&&!n)return 'Выбери шаги.';
  if(action==='duplicateStep'&&count+rawN>10000)return 'Копии превысят предел 10 000 шагов.';
  if(action==='deleteStep'&&rawN>=count)return 'Чтобы удалить все шаги, удали макрос.';
- if(['moveUp','moveDown'].includes(action)&&n!==1)return 'Выбери один шаг.';
+ if(['moveUp','moveDown'].includes(action)&&selectedBlocks.length!==1)return 'Выбери один шаг.';
  if(action==='moveUp'&&selection[0]===1)return 'Шаг уже первый.';
  if(action==='moveDown'&&selection[selection.length-1]===count)return 'Шаг уже последний.';
  if(action==='editStep'&&selectedGroups.some(g=>['image_click','wait_image'].includes(g.first.type)))return 'Устаревший шаг: удали его.';
@@ -612,11 +685,12 @@ function changeStepSelection(ids,preferred=0){
  call('selectSteps',selection.join(','));render();
 }
 function chooseStep(id,toggle=false,range=false){
- const groups=stepGroups();
- const visible=groups.map(g=>g.first.n),selected=selectedStepGroups(groups).map(g=>g.first.n);
- const anchorGroup=groups.find(g=>g.first.n===anchor||g.last.n===anchor);
+ const blocks=visibleStepBlocks();
+ const visible=blocks.map(g=>g.first.n),selected=selectedStepBlocks(blocks).map(g=>g.first.n);
+ const anchorGroup=blocks.find(g=>anchor>=g.first.n&&anchor<=g.last.n);
  const result=nextRowSelection(visible,selected,anchorGroup?.first.n||0,id,toggle,range);
- changeStepSelection(result.ids,result.anchor);
+ const wanted=new Set(result.ids);
+ changeStepSelection(blocks.filter(g=>wanted.has(g.first.n)).flatMap(groupIds),result.anchor);
 }
 function transferTargets(macros=chosenMacros(),move=false){
  if(!move)return profileList();
@@ -788,6 +862,23 @@ function syncSelectedRows(rootId,attribute,ids,previousKey,accessible=false){
  }else root.querySelectorAll('tr[data-'+attribute+']').forEach(row=>apply(row,selected.has(Number(row.dataset[attribute]))));
  return key;
 }
+function stepRowMarkup(g,number,child=false){
+ const s=g.first,keyboard=['key_down','key_up'].includes(s.type);
+ const detail=g.release?tr('Клавиша: ')+shortKeyLabel(s):compactSteps&&keyboard?tr(s.type==='key_down'?'Нажать клавишу':'Отпустить клавишу')+': '+shortKeyLabel(s):s.detail;
+ const tip=g.release?s.detail+' — '+tr('Удержание: ')+g.release.delay+' '+tr('мс'):s.detail;
+ return loc`<tr data-row="${s.n}" tabindex="0"${child?' class="repeat-child"':''}><td>${number}</td><td title="${esc(tip)}">${esc(detail)}</td><td>${s.delay} мс</td></tr>`;
+}
+function repeatRowMarkup(run){
+ const g=run.group;
+ if(!g.members)return stepRowMarkup(g,run.number);
+ const s=g.first,expanded=repeatExpanded.has(run.key);
+ const detail=g.members[0].release?tr('Клавиша: ')+shortKeyLabel(s):String(s.detail||'').replace(/(?:\s*—\s*|:\s*)X=-?\d+ Y=-?\d+$/,'');
+ const label=tr(expanded?'Свернуть повторения':'Раскрыть повторения');
+ const number=run.number+'–'+run.end;
+ const toggle='<button type="button" class="repeat-toggle" data-repeat-toggle="'+s.n+'" aria-expanded="'+expanded+'" aria-label="'+esc(label)+'" title="'+esc(label)+'"'+(S.recording||S.playing?' disabled':'')+'>'+(expanded?'▾':'▸')+'</button>';
+ const header='<tr class="repeat-summary'+(expanded?' repeat-open':'')+'"'+(expanded?'':' data-row="'+s.n+'" tabindex="0"')+'><td title="'+number+'">'+number+'</td><td title="'+esc(s.detail)+'"><div class="repeat-label">'+toggle+'<span class="repeat-name">'+esc(detail)+'</span><span class="repeat-count">×'+g.members.length+'</span></div></td><td title="'+esc(tr('Пауза перед первым шагом группы'))+'">'+s.delay+' '+tr('мс')+'</td></tr>';
+ return header+(expanded?g.members.map((member,i)=>stepRowMarkup(member,run.number+i,true)).join(''):'');
+}
 function render(){
  const shown=visibleMacros();
  syncMacroSelection(shown);
@@ -796,8 +887,8 @@ function render(){
  $('#macro-selected-count').textContent=selectedCount?' · '+tr('Выделено: ')+selectedCount:'';
  for(const column of ['name','key','count'])$('#macro-sort-'+column).setAttribute('aria-sort',macroSort.column===column?(macroSort.direction===1?'ascending':'descending'):'none');
  renderProfiles();
- const groups=stepGroups(),visibleSelection=selectedStepGroups(groups);
- const tableKey=S.dataKey==null?null:S.dataKey+'|'+interfaceLanguage+'|'+currentProfile()+'|'+(S.showCommon!==false)+'|'+compactSteps+'|'+macroSort.column+'|'+macroSort.direction;
+ const groups=stepGroups(),visibleSelection=selectedStepGroups(groups),blocks=visibleStepBlocks(groups),blockSelection=selectedStepBlocks(blocks);
+ const tableKey=S.dataKey==null?null:S.dataKey+'|'+interfaceLanguage+'|'+currentProfile()+'|'+(S.showCommon!==false)+'|'+compactSteps+'|'+macroSort.column+'|'+macroSort.direction+'|'+repeatViewRevision+'|'+Boolean(S.recording||S.playing);
  if(tableKey===null||tableKey!==lastTableDataKey){
   const keys=scopedKeys();
   let lastOwner=0;
@@ -810,18 +901,13 @@ function render(){
   if(macroMarkup!==lastMacroMarkup){$('#macro-list').innerHTML=macroMarkup;lastMacroMarkup=macroMarkup;lastMacroSelectionKey=null;}
   // Refresh row markup only when step contents change, not when selection changes.
   // Replacing <tr> after the first click prevents a normal browser dblclick.
-  const stepMarkup=groups.length?groups.map((g,i)=>{
-   const s=g.first,keyboard=['key_down','key_up'].includes(s.type);
-   const detail=g.release?tr('Клавиша: ')+shortKeyLabel(s):compactSteps&&keyboard?tr(s.type==='key_down'?'Нажать клавишу':'Отпустить клавишу')+': '+shortKeyLabel(s):s.detail;
-   const tip=g.release?s.detail+' — '+tr('Удержание: ')+g.release.delay+' '+tr('мс'):s.detail;
-   return loc`<tr data-row="${s.n}" tabindex="0"><td>${i+1}</td><td title="${esc(tip)}">${esc(detail)}</td><td>${s.delay} мс</td></tr>`;
-  }).join(''):'<tr class="placeholder"><td colspan="3">'+(selectedMacro()?tr('Шагов пока нет'):tr('Выбери макрос'))+'</td></tr>';
+  const stepMarkup=groups.length?repeatRuns(groups).map(repeatRowMarkup).join(''):'<tr class="placeholder"><td colspan="3">'+(selectedMacro()?tr('Шагов пока нет'):tr('Выбери макрос'))+'</td></tr>';
   if(stepMarkup!==lastStepMarkup){$('#step-list').innerHTML=stepMarkup;lastStepMarkup=stepMarkup;lastStepSelectionKey=null;}
   timing=estimateTiming(S.steps,selectedMacro()?.repeat||1);
   lastTableDataKey=tableKey;
  }
  lastMacroSelectionKey=syncSelectedRows('macro-list','id',macroSelection,lastMacroSelectionKey,true);
- const group=chosenMacros(shown),context=commandContext(shown,group,visibleSelection),single=group.length===1&&!pendingPrimary&&group[0].id===S.selected;
+ const group=chosenMacros(shown),context=commandContext(shown,group,visibleSelection,blockSelection),single=group.length===1&&!pendingPrimary&&group[0].id===S.selected;
  $('#single-editor').hidden=!single;
  $('#group-editor').hidden=single;
  $('#group-title').textContent=group.length?tr('Выбрано макросов: ')+group.length:tr('Нет выбранных макросов');
@@ -835,14 +921,14 @@ function render(){
  $('#macro-detail-profile').textContent=detail?tr('Профиль: ')+profileName(macroProfile(detail)):'';
  $('#macro-detail-profile').title=$('#macro-detail-profile').textContent;
 
- lastStepSelectionKey=syncSelectedRows('step-list','row',visibleSelection.map(g=>g.first.n),lastStepSelectionKey);
+ lastStepSelectionKey=syncSelectedRows('step-list','row',blockSelection.map(g=>g.first.n),lastStepSelectionKey);
  const macro=selectedMacro(),busy=S.recording||S.playing;
  $('#step-title').textContent=tr('Шаги макроса');
  $('#step-title').title=macro?macro.name:tr('Шаги макроса');
  const owner=$('#macro-owner');owner.hidden=!(macro&&macroProfile(macro)===1&&currentProfile()!==1);owner.textContent=owner.hidden?'':tr('Общий макрос — изменения для всех приложений');
  $('#step-counter').textContent=macro?tr('Шагов: ')+groups.length+(visibleSelection.length?' · '+tr('Выделено: ')+visibleSelection.length:''):'';
  const detailToggle=$('#step-detail-toggle');
- detailToggle.title=tr(compactSteps?'Разделить нажатия и отпускания клавиш':'Объединить нажатия и отпускания клавиш');
+ detailToggle.title=tr(compactSteps?'Показать отдельные шаги':'Объединить повторения и нажатия клавиш');
  detailToggle.setAttribute('aria-label',detailToggle.title);
  detailToggle.disabled=!!busy;
  detailToggle.setAttribute('aria-pressed',String(!compactSteps));
@@ -892,9 +978,7 @@ function openMacroContext(id,x,y){
 function openStepContext(n,x,y){
  if(S.recording||S.playing||$('#overlay').classList.contains('visible')||chosenMacros().length!==1||pendingPrimary)return;
  closeMenus();
- if(n&&!selection.includes(n)){
-  changeStepSelection([n],n);
- }
+ if(n&&!selectedStepBlocks().some(g=>g.first.n===n))chooseStep(n);
  showContext($('#step-context'),x,y);
 }
 function openModal(title,html,onOK,opt={}){clearTimeout(modalFocusTimer);if(!$('#overlay').classList.contains('visible'))modalReturnFocus=document.activeElement;modalAction=onOK;$('#modal-title').textContent=title;$('#modal-content').innerHTML=html;$('#modal').classList.toggle('wide',!!opt.wide);$('#modal-ok').textContent=opt.okText||tr('Сохранить');$('#modal-ok').style.display=opt.noOK?'none':'';$('#modal-cancel').textContent=opt.cancelText||tr('Отмена');$('#overlay').classList.add('visible');if(host)call('modalState','on');modalFocusTimer=setTimeout(()=>{if($('#overlay').classList.contains('visible')&&!$('#modal-content').contains(document.activeElement))($('#modal-content').querySelector('input:not([type=hidden])')||$('#modal')).focus()},50)}
@@ -910,7 +994,7 @@ document.addEventListener('keydown',e=>{
    else if(selection.length)changeStepSelection([]);
   }
  }else if(!$('#overlay').classList.contains('visible')&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&(e.key==='Enter'||e.key===' ')){
-  const row=e.target.closest('tr[data-row],tr[data-id]');if(row){e.preventDefault();row.click()}
+  const row=e.target.closest('tr[data-row],tr[data-id]');if(row&&!e.target.closest('button')){e.preventDefault();row.click()}
  }
 });
 document.addEventListener('keydown',e=>{
@@ -1164,10 +1248,10 @@ function action(action,trigger=null){closeMenus();const busy=S.recording||S.play
  if(action==='duplicateStep'){if(!selection.length)return toast(tr('Выбери шаги.'));return call('duplicateStep');}
  if(action==='selectAll')return changeStepSelection(selection.length===S.steps.length?[]:S.steps.map(s=>s.n))
  if(action==='moveUp'||action==='moveDown'){
-  const groups=stepGroups(),selected=selectedStepGroups(groups);
+  const groups=visibleStepBlocks(),selected=selectedStepBlocks(groups);
   if(selected.length!==1)return toast(tr('Выбери один шаг.'));
   const i=groups.findIndex(g=>g.first.n===selected[0].first.n),neighbor=groups[i+(action==='moveUp'?-1:1)];
-  if(neighbor)return call(action,groupIds(neighbor).length);
+  if(neighbor)return call(action,groupIds(neighbor).length,groupIds(selected[0]).length);
   return;
  }
  if(action==='deleteStep'){
@@ -1177,16 +1261,16 @@ function action(action,trigger=null){closeMenus();const busy=S.recording||S.play
   return call('deleteStep');
  }
 }
-document.addEventListener('click',e=>{const sort=e.target.closest('[data-macro-sort]');if(sort){closeMenus();toggleMacroSort(sort.dataset.macroSort);return}const row=e.target.closest('tr[data-id]');if(row){closeMenus();chooseMacro(Number(row.dataset.id),e.ctrlKey,e.shiftKey);return}const step=e.target.closest('[data-row]');if(step){closeMenus();chooseStep(Number(step.dataset.row),e.ctrlKey,e.shiftKey);return}const actionBtn=e.target.closest('[data-action]');if(actionBtn&&!actionBtn.disabled){if(e.detail<=1||['moveUp','moveDown'].includes(actionBtn.dataset.action))action(actionBtn.dataset.action,actionBtn);return}if(!e.target.closest('#macro-context,#step-context'))closeMenus()});
+document.addEventListener('click',e=>{const repeat=e.target.closest('[data-repeat-toggle]');if(repeat){closeMenus();toggleRepeat(Number(repeat.dataset.repeatToggle));return}const sort=e.target.closest('[data-macro-sort]');if(sort){closeMenus();toggleMacroSort(sort.dataset.macroSort);return}const row=e.target.closest('tr[data-id]');if(row){closeMenus();chooseMacro(Number(row.dataset.id),e.ctrlKey,e.shiftKey);return}const step=e.target.closest('[data-row]');if(step){closeMenus();chooseStep(Number(step.dataset.row),e.ctrlKey,e.shiftKey);return}const actionBtn=e.target.closest('[data-action]');if(actionBtn&&!actionBtn.disabled){if(e.detail<=1||['moveUp','moveDown'].includes(actionBtn.dataset.action))action(actionBtn.dataset.action,actionBtn);return}if(!e.target.closest('#macro-context,#step-context'))closeMenus()});
 $('#step-detail-toggle').addEventListener('click',()=>{
  if(S.recording||S.playing)return;
- compactSteps=!compactSteps;
+ compactSteps=!compactSteps;repeatExpanded.clear();repeatViewRevision++;
  call('stepView',compactSteps?'compact':'detailed');
  changeStepSelection(selection);
  render();
 });
 $('#repeat').addEventListener('change',()=>{const v=Number($('#repeat').value);if(!Number.isInteger(v)||v<1||v>1000){toast(tr('Повторы: от 1 до 1000'),'warning');$('#repeat').value=selectedMacro()?.repeat||1;return}if(v!==selectedMacro()?.repeat)call('repeat',v)});
-$('#step-list').addEventListener('dblclick',e=>{const row=e.target.closest('[data-row]');if(!row||S.recording||S.playing||pendingPrimary)return;const n=Number(row.dataset.row);changeStepSelection([n],n);action('editStep')});
+$('#step-list').addEventListener('dblclick',e=>{const row=e.target.closest('[data-row]');if(!row||e.target.closest('[data-repeat-toggle]')||S.recording||S.playing||pendingPrimary)return;const n=Number(row.dataset.row);chooseStep(n);action('editStep')});
 $('#profile-select').addEventListener('change',()=>{const id=Number($('#profile-select').value);if(host)call('selectProfile',id);else{S.selectedProfile=id;render()}});
 // Full snapshots and small state-only updates share the existing message type.
 function acceptWebState(d){

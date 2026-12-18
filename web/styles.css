@@ -355,3 +355,13 @@ button.icon-button[data-icon="select"][aria-pressed="true"],#step-detail-toggle[
 
 
 .modal-content .setting-check{display:flex;align-items:center;gap:8px;cursor:pointer}
+
+/* Repeated actions are folded in the editor only, not in playback. */
+.repeat-label{display:flex;align-items:center;gap:6px;min-width:0}
+.repeat-toggle{flex:0 0 20px;width:20px;min-width:20px;height:20px;min-height:20px;padding:0;line-height:18px;border:0;background:transparent;color:inherit;font-size:15px;cursor:pointer}
+.repeat-toggle:hover:not(:disabled){background:var(--sel)}
+.repeat-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.repeat-count{flex:0 0 auto;font-weight:600;font-variant-numeric:tabular-nums}
+.repeat-open td{background:#edf1f6}
+tbody tr.repeat-open{cursor:default}
+.repeat-child td:nth-child(2){padding-left:34px}

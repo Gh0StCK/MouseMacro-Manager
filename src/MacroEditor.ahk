@@ -220,7 +220,7 @@ DuplicateStepRows(events, rows) {
     return result
 }
 
-MoveStep(direction, adjacentLength := 1) {
+MoveStep(direction, adjacentLength := 1, blockLength := 0) {
     global IsRecording, IsPlaying, PickerOpen
     if (IsRecording || IsPlaying || PickerOpen)
         return
@@ -228,17 +228,26 @@ MoveStep(direction, adjacentLength := 1) {
     if !IsObject(macro)
         return
     rows := SelectedStepRows()
-    if !rows.Length || rows.Length > 2 || (rows.Length = 2 && (rows[2] != rows[1] + 1 || !KeyboardTapAt(macro.events, rows[1]))) {
+    ; The WebView supplies the exact size of a selected visual block. Preserve
+    ; the original single-step/key-pair validation for callers without it.
+    if blockLength {
+        if blockLength != rows.Length || blockLength < 1 || adjacentLength < 1
+            return
+        for index, selectedRow in rows {
+            if selectedRow != rows[1] + index - 1
+                return
+        }
+    } else if !rows.Length || rows.Length > 2 || (rows.Length = 2 && (rows[2] != rows[1] + 1 || !KeyboardTapAt(macro.events, rows[1]))) {
         MsgBox(UiText("Для перемещения выбери ровно один шаг.", "Select exactly one step to move."), "MouseMacro")
         return
     }
-    if (adjacentLength != 1 && adjacentLength != 2)
+    if !blockLength && (adjacentLength != 1 && adjacentLength != 2)
         return
     row := rows[1], length := rows.Length
     adjacent := direction < 0 ? row - adjacentLength : row + length
     if (adjacent < 1 || adjacent + adjacentLength - 1 > macro.events.Length)
         return
-    if adjacentLength = 2 && !KeyboardTapAt(macro.events, adjacent)
+    if !blockLength && adjacentLength = 2 && !KeyboardTapAt(macro.events, adjacent)
         return
     before := CloneMacroSteps(macro.events)
     original := macro.events.Clone()
