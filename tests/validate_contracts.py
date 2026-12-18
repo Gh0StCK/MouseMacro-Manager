@@ -413,6 +413,10 @@ check("'channel':" not in manifest, "Unexpected non-JSON manifest format")
 data = json.loads(manifest)
 check(data.get("channel") == "updates", "Unexpected update channel")
 check(data.get("version") == version, "VERSION.txt differs from update.json")
+for readme in ("README.md", "README.ru.md", "README.txt"):
+    header = "\n".join((root / readme).read_text(encoding="utf-8-sig").splitlines()[:20])
+    check(version in header, readme + " version header differs from VERSION.txt")
+
 expected_files = data.get("files", {})
 check(len(expected_files) >= 6, "Missing update manifest file entries")
 file_list = re.search(r"\$files\s*=\s*@\(([^\n]+)", ps1)
