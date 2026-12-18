@@ -51,7 +51,7 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
             case "setLanguage":
                 SetInterfaceLanguage(String(a))
             case "setAppSettings":
-                SetAppSettings(String(a), String(b), String(c), String(d))
+                SetAppSettings(String(a), String(b), String(c), String(d), String(e))
             case "checkUpdate":
                 CheckAppUpdates()
             case "applyUpdate":

@@ -1,6 +1,16 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿param(
+    [string]$AutomaticVersion = '',
+    [int]$PreviousProcessId = 0,
+    [string]$AutoHotkeyPath = ''
+)
+$ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$automatic = $PSBoundParameters.ContainsKey('AutomaticVersion')
+$autoSucceeded = $false
+$updateLock = $null
+$ownsUpdateLock = $false
+$lockContended = $false
 if (Test-Path -LiteralPath (Join-Path $root '.testing-channel')) {
     Write-Host 'Private test installation: use Update_MouseMacro_Test.cmd instead.'
     exit 1
@@ -42,6 +52,30 @@ function Test-MouseMacroRunning {
 }
 
 try {
+    if ($automatic) {
+        if ($AutomaticVersion -notmatch '^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$' -or
+            $PreviousProcessId -le 0 -or -not (Test-Path -LiteralPath $AutoHotkeyPath -PathType Leaf)) {
+            throw 'Invalid automatic update request.'
+        }
+        # The app exits itself after starting us. Never terminate it or a
+        # newly started instance automatically.
+        if (Get-Process -Id $PreviousProcessId -ErrorAction SilentlyContinue) {
+            Wait-Process -Id $PreviousProcessId -Timeout 15 -ErrorAction SilentlyContinue
+        }
+        if ((Get-Process -Id $PreviousProcessId -ErrorAction SilentlyContinue) -or @(Test-MouseMacroRunning).Count -gt 0) {
+            throw (Select-UiText 'MouseMacro is still running.' 'MouseMacro ещё запущен.')
+        }
+    }
+    # Serialize manual and automatic installs per installation directory.
+    # An OS-held file handle is released even if the updater is killed.
+    try {
+        $updateLock = [IO.File]::Open((Join-Path $root '.mousemacro-update.lock'), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+        $ownsUpdateLock = $true
+    } catch {
+        # Win32 sharing violation (32) or lock violation (33).
+        $lockContended = ($_.Exception.GetBaseException().HResult -band 0xffff) -in @(32, 33)
+        throw (Select-UiText 'Another update is running or the installation is not writable.' 'Уже выполняется обновление или папка программы недоступна для записи.')
+    }
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     New-Item -ItemType Directory -Path $work -Force | Out-Null
     Write-Host (Select-UiText 'MouseMacro: checking for updates...' 'MouseMacro: проверка обновлений...')
@@ -54,6 +88,9 @@ try {
     $manifest = Invoke-RestMethod -UseBasicParsing -Uri $manifestUrl -TimeoutSec 25
     if (-not $manifest.version -or $manifest.channel -ne 'updates' -or -not $manifest.files) {
         throw (Select-UiText 'The update manifest is invalid.' 'Некорректный манифест обновления.')
+    }
+    if ($automatic -and [string]$manifest.version -ne $AutomaticVersion) {
+        throw (Select-UiText 'The available release changed. Retry from application settings.' 'Доступная версия изменилась. Повторите проверку в настройках.')
     }
     $versionFile = Join-Path $root 'VERSION.txt'
     $current = if (Test-Path -LiteralPath $versionFile) { (Get-Content -Raw -LiteralPath $versionFile).Trim() } else { '' }
@@ -70,11 +107,15 @@ try {
     }
     if ($localMatches) {
         Write-Host ((Select-UiText 'Already up to date: ' 'Уже установлена актуальная версия: ') + $current)
+        $autoSucceeded = $true
         exit 0
     }
 
     $running = @(Test-MouseMacroRunning)
     if ($running.Count -gt 0) {
+        if ($automatic) {
+            throw (Select-UiText 'MouseMacro was started again; no files were changed.' 'MouseMacro запустили снова; файлы не изменены.')
+        }
         Write-Host (Select-UiText 'MouseMacro is running. Requesting a normal shutdown...' 'MouseMacro запущен. Запрашиваю штатное завершение...')
         foreach ($p in $running) {
             try { (Get-Process -Id $p.ProcessId -ErrorAction Stop).CloseMainWindow() | Out-Null } catch { }
@@ -107,8 +148,24 @@ try {
         throw (Select-UiText 'Package version does not match the update manifest.' 'Версия пакета не совпадает с манифестом.')
     }
 
-    $backup = Join-Path $root ('Backups\before-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    if ($automatic -and @(Test-MouseMacroRunning).Count -gt 0) {
+        throw (Select-UiText 'MouseMacro was started again; no files were changed.' 'MouseMacro запустили снова; файлы не изменены.')
+    }
+    $backup = Join-Path $root ('Backups\before-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
     New-Item -ItemType Directory -Path $backup -Force | Out-Null
+    if ($automatic) {
+        # An unattended release may contain a data-format migration. Keep a
+        # private snapshot beside the existing program backup before copying
+        # any application files. The updater never restores over live data.
+        $dataBackup = Join-Path $backup 'data'
+        New-Item -ItemType Directory -Path $dataBackup -Force | Out-Null
+        foreach ($name in @('MouseMacro.profiles.ini', 'MouseMacro.settings.ini', 'MouseMacro.ini')) {
+            $savedData = Join-Path $root $name
+            if (Test-Path -LiteralPath $savedData -PathType Leaf) {
+                Copy-Item -LiteralPath $savedData -Destination (Join-Path $dataBackup $name)
+            }
+        }
+    }
     $present = @{}
     foreach ($rel in $files) {
         $dst = Join-Path $root $rel
@@ -144,11 +201,39 @@ try {
 
     Write-Host ((Select-UiText 'Update completed: ' 'Обновление завершено: ') + $manifest.version)
     Write-Host (Select-UiText 'Saved macros and MouseMacro_Images were not modified.' 'Сохранённые макросы и MouseMacro_Images не изменены.')
-    try { Start-Process -FilePath (Join-Path $root 'Start_MouseMacro.ahk') -WorkingDirectory $root }
-    catch { Write-Warning (Select-UiText 'Updated, but could not automatically start the app. Open Start_MouseMacro.ahk manually.' 'Обновление установлено, но автоматически запустить программу не удалось. Откройте Start_MouseMacro.ahk вручную.') }
+    $autoSucceeded = $true
+    if (-not $automatic) {
+        $updateLock.Dispose()
+        $ownsUpdateLock = $false
+        try { Start-Process -FilePath (Join-Path $root 'Start_MouseMacro.ahk') -WorkingDirectory $root }
+        catch { Write-Warning (Select-UiText 'Updated, but could not automatically start the app. Open Start_MouseMacro.ahk manually.' 'Обновление установлено, но автоматически запустить программу не удалось. Откройте Start_MouseMacro.ahk вручную.') }
+    }
 } catch {
     Write-Host ((Select-UiText 'Update error: ' 'Ошибка обновления: ') + $_.Exception.Message) -ForegroundColor Red
+    if ($automatic) {
+        try {
+            Add-Content -LiteralPath (Join-Path $root 'MouseMacro.errors.log') -Encoding UTF8 -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' | auto_update | ' + $_.Exception.Message)
+        } catch { }
+    }
     exit 1
 } finally {
     try { if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force } } catch { }
+    if ($ownsUpdateLock) { $updateLock.Dispose() }
+    # If acquisition failed because the directory is read-only, restore the app.
+    # A sharing violation belongs to another updater, which owns the restart.
+    if ($automatic -and ($ownsUpdateLock -or -not $lockContended)) {
+        # Restore normal operation on success, failed download, or rollback.
+        # The restart argument suppresses another automatic attempt.
+        try {
+            if (@(Test-MouseMacroRunning).Count -eq 0) {
+                $restartFlag = if ($autoSucceeded) { '--after-auto-update' } else { '--auto-update-failed' }
+                Start-Process -FilePath $AutoHotkeyPath -ArgumentList @(('"' + (Join-Path $root 'MouseMacro_WebView.ahk') + '"'), $restartFlag) -WorkingDirectory $root
+            }
+        } catch {
+            try {
+                Add-Type -AssemblyName System.Windows.Forms
+                [System.Windows.Forms.MessageBox]::Show((Select-UiText 'Could not restart MouseMacro. Open Start_MouseMacro.ahk manually.' 'Не удалось снова запустить MouseMacro. Откройте Start_MouseMacro.ahk вручную.'), 'MouseMacro') | Out-Null
+            } catch { }
+        }
+    }
 }

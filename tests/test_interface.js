@@ -306,3 +306,10 @@ assert.equal(element('#update-available').disabled,true);
 run('S.checkingUpdate=false;S.updateAvailable="";render()');
 assert.equal(element('#update-available').hidden,true);
 console.log('Passive localized update indicator, busy guards and reset passed.');
+
+// The setting is off on existing installations, localized and restored from native state.
+run("S.autoUpdate=undefined;applyInterfaceLanguage('ru');settingsModal()");
+assert.match(element('#modal-content').innerHTML,/id="auto-update" type="checkbox" > Устанавливать обновления автоматически/);
+run("S.autoUpdate=true;applyInterfaceLanguage('en');settingsModal()");
+assert.match(element('#modal-content').innerHTML,/id="auto-update" type="checkbox" checked> Install updates automatically/);
+console.log('Opt-in automatic update toggle and localization passed.');
