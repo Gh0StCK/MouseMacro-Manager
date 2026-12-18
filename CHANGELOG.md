@@ -2,6 +2,10 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## Unreleased
+
+- Automatically fold consecutive identical click, wheel and keyboard-tap actions into expandable counted rows. Support selecting, moving, duplicating, deleting and editing groups without changing recorded events or playback timing.
+
 ## 0.1.0-preview.21 — 2026-12-13
 
 - Sort macro table columns within profile groups without changing step order; show selected macro count.
