@@ -570,6 +570,12 @@ function renderRuntimeStatus(){
  $('#lamp').className='state-lamp '+state[0];
  $('#status').textContent=tr(state[1]);
  $('#status').title=$('#status').textContent;
+ const update=$('#update-available'),available=String(S.updateAvailable||'');
+ update.hidden=!available||!!(S.recording||S.playing||S.updating);
+ update.disabled=!!S.checkingUpdate;
+ update.textContent=tr('Доступно обновление');
+ update.title=tr('Доступно обновление')+(available?': '+available:'');
+ update.setAttribute('aria-label',update.title);
 }
 function refreshActivity(){
  const d=activityState;
@@ -1262,6 +1268,9 @@ function action(action,trigger=null){closeMenus();const busy=S.recording||S.play
  }
 }
 document.addEventListener('click',e=>{const repeat=e.target.closest('[data-repeat-toggle]');if(repeat){closeMenus();toggleRepeat(Number(repeat.dataset.repeatToggle));return}const sort=e.target.closest('[data-macro-sort]');if(sort){closeMenus();toggleMacroSort(sort.dataset.macroSort);return}const row=e.target.closest('tr[data-id]');if(row){closeMenus();chooseMacro(Number(row.dataset.id),e.ctrlKey,e.shiftKey);return}const step=e.target.closest('[data-row]');if(step){closeMenus();chooseStep(Number(step.dataset.row),e.ctrlKey,e.shiftKey);return}const actionBtn=e.target.closest('[data-action]');if(actionBtn&&!actionBtn.disabled){if(e.detail<=1||['moveUp','moveDown'].includes(actionBtn.dataset.action))action(actionBtn.dataset.action,actionBtn);return}if(!e.target.closest('#macro-context,#step-context'))closeMenus()});
+$('#update-available').addEventListener('click',()=>{
+ if(S.updateAvailable&&!S.recording&&!S.playing&&!S.updating&&!S.checkingUpdate&&!$('#overlay').classList.contains('visible'))action('checkUpdate');
+});
 $('#step-detail-toggle').addEventListener('click',()=>{
  if(S.recording||S.playing)return;
  compactSteps=!compactSteps;repeatExpanded.clear();repeatViewRevision++;

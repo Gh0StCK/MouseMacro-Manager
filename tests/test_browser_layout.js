@@ -67,6 +67,22 @@ function checkLayout() {
           assert(doc.documentElement.scrollWidth<=width+2,tag+' root horizontal overflow');
           const footer=doc.querySelector('.footer').getBoundingClientRect();
           assert(footer.bottom<=height+2&&footer.left>=-1&&footer.right<=width+2,tag+' footer outside window');
+          const update=doc.querySelector('#update-available');
+          assert(update.hidden,tag+' no update indicator when up to date');
+          win.eval("S.updateAvailable='0.1.0-preview.99';render()");
+          assert(!update.hidden&&update.textContent===(lang==='en'?'Update available':'Доступно обновление'),tag+' passive update indicator localized');
+          assert(update.title.includes('0.1.0-preview.99'),tag+' indicator names available version');
+          assert(!doc.querySelector('#overlay').classList.contains('visible'),tag+' update discovery never opens a dialog');
+          assert(update.scrollWidth<=update.clientWidth&&update.getBoundingClientRect().right<=width,tag+' update indicator fits');
+          assert(doc.querySelector('.footer').getBoundingClientRect().bottom<=height+2,tag+' update indicator keeps footer in bounds');
+          win.eval("window.savedUpdateCall=call;window.updateCalls=[];call=(...args)=>{window.updateCalls.push(args)}");
+          update.click();
+          assert(win.updateCalls.some(args=>args[0]==='checkUpdate')&&!win.updateCalls.some(args=>args[0]==='applyUpdate'),tag+' update click checks, does not install');
+          assert(doc.querySelector('#overlay').classList.contains('visible'),tag+' manual click opens existing update flow');
+          win.eval('closeModal();call=window.savedUpdateCall;S.playing=true;render()');
+          assert(update.hidden,tag+' available update never overlays playback');
+          win.eval("S.playing=false;S.updateAvailable='';render()");
+          assert(update.hidden,tag+' update indicator clears on current release');
           for(const panel of doc.querySelectorAll('.workspace,.leftpanel,.rightpanel,.profilebar')){
             assert(panel.scrollWidth<=panel.clientWidth+2,tag+' horizontal overflow in '+panel.className);
           }
