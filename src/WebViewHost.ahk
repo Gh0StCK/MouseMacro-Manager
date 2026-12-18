@@ -543,7 +543,7 @@ WebWindowVisible() {
 PublishWebState(force := false, *) {
     global WebGui, WebLastState, SelectedId, IsRecording, IsPlaying
     global AppLanguage, SelectedProfileId, MacrosPaused, ProfileMutationInProgress
-    global PendingPlaybackId, ProfileRuntimeReady, AppUpdatePending, UpdateCheckRequest
+    global PendingPlaybackId, ProfileRuntimeReady, AppUpdatePending, UpdateCheckRequest, UpdateCheckInteractive, AvailableUpdateVersion
     global StartMinimized, ProfileNotifications, AutoRecordProfile, Diagnostics
     if !IsObject(WebGui) || ProfileMutationInProgress
         return
@@ -576,7 +576,8 @@ PublishWebState(force := false, *) {
         . ',"pendingPlayback":' (PendingPlaybackId ? 'true' : 'false')
         . ',"runtimeReady":' (ProfileRuntimeReady ? 'true' : 'false')
         . ',"updating":' (AppUpdatePending ? 'true' : 'false')
-        . ',"checkingUpdate":' (IsObject(UpdateCheckRequest) ? 'true' : 'false')
+        . ',"checkingUpdate":' (IsObject(UpdateCheckRequest) && UpdateCheckInteractive ? 'true' : 'false')
+        . ',"updateAvailable":' WebJsonQuote(AvailableUpdateVersion)
         . ',"version":' WebJsonQuote(AppVersion())
         . ',"language":' WebJsonQuote(AppLanguage)
         . ',"startMinimized":' (StartMinimized ? 'true' : 'false')
@@ -724,18 +725,62 @@ WebUpdateMessage(status, version := "", message := "") {
         . ',"message":' WebJsonQuote(message) '}')
 }
 
-CheckAppUpdates() {
-    global UpdateCheckRequest, UpdateCheckStartedAt, IsRecording, IsPlaying
+NextAvailableUpdate(current, status, version) {
+    return status = "available" ? version : status = "latest" ? "" : current
+}
+
+; Mark a release once per session and persist the marker across restarts.
+; A read-only settings directory must not prevent checking for updates.
+MarkUpdateNotice(path, version) {
+    global LastUpdateNoticeVersion
+    if version = "" || version = LastUpdateNoticeVersion
+        return false
+    LastUpdateNoticeVersion := version
+    try {
+        if IniRead(path, "Updates", "LastNotifiedVersion", "") = version
+            return false
+        IniWrite(version, path, "Updates", "LastNotifiedVersion")
+    }
+    return true
+}
+
+ScheduleBackgroundUpdate(delay) {
+    ; Test installations use a different updater. Never start it automatically.
+    if !FileExist(A_ScriptDir "\.testing-channel")
+        SetTimer(BackgroundUpdateTick, -delay)
+}
+
+BackgroundUpdateTick(*) {
+    CheckAppUpdates(true)
+}
+
+BackgroundUpdateBlocked() {
+    global IsRecording, IsPlaying, PickerOpen, EditorModalOpen, AppUpdatePending, PendingPlaybackId
+    return IsRecording || IsPlaying || PickerOpen || EditorModalOpen || AppUpdatePending || PendingPlaybackId
+}
+
+CheckAppUpdates(background := false) {
+    global UpdateCheckRequest, UpdateCheckStartedAt, UpdateCheckInteractive, IsRecording, IsPlaying
+    if FileExist(A_ScriptDir "\.testing-channel") {
+        if !background
+            ApplyAppUpdate()
+        return
+    }
+    if background && (BackgroundUpdateBlocked() || IsObject(UpdateCheckRequest)) {
+        ScheduleBackgroundUpdate(60000)
+        return
+    }
     if (IsRecording || IsPlaying) {
         WebUpdateMessage("error", "", UiText("Сначала останови запись или воспроизведение.", "Stop recording or playback first."))
         return
     }
-    if FileExist(A_ScriptDir "\.testing-channel") {
-        ApplyAppUpdate()
+    if IsObject(UpdateCheckRequest) {
+        ; A manual request can join a background request instead of being lost.
+        if !background
+            UpdateCheckInteractive := true
         return
     }
-    if IsObject(UpdateCheckRequest)
-        return
+    UpdateCheckInteractive := !background
     try {
         req := ComObject("WinHttp.WinHttpRequest.5.1")
         req.SetTimeouts(4000, 4000, 7000, 7000)
@@ -746,17 +791,47 @@ CheckAppUpdates() {
         UpdateCheckStartedAt := A_TickCount
         SetTimer(PollAppUpdates, 150)
     } catch as err {
-        UpdateCheckRequest := ""
-        WebUpdateMessage("error", "", err.Message)
+        FinishAppUpdateCheck("error", "", err.Message)
     }
 }
 
+FinishAppUpdateCheck(status, version := "", message := "") {
+    global UpdateCheckRequest, UpdateCheckInteractive, AvailableUpdateVersion, InterfaceSettingsPath
+    interactive := UpdateCheckInteractive
+    if IsObject(UpdateCheckRequest)
+        try UpdateCheckRequest.Abort()
+    UpdateCheckRequest := ""
+    UpdateCheckInteractive := false
+    SetTimer(PollAppUpdates, 0)
+    nextVersion := NextAvailableUpdate(AvailableUpdateVersion, status, version)
+    if (nextVersion != AvailableUpdateVersion) {
+        AvailableUpdateVersion := nextVersion
+        try SetupTray()
+    }
+    ; A manual check already shows the version, so it also marks it as seen.
+    if status = "available" && MarkUpdateNotice(InterfaceSettingsPath, version) && !interactive {
+        text := UiText("Доступно обновление: ", "Update available: ") version
+        if WebWindowIsActive()
+            WebReport(text, "info")
+        else
+            try TrayTip(text, "MouseMacro", 0x34)
+    }
+    ; Background network failures are silent; retry sooner without modal spam.
+    ScheduleBackgroundUpdate(status = "error" ? 3600000 : 86400000)
+    if interactive
+        WebUpdateMessage(status, version, message)
+}
+
 PollAppUpdates(*) {
-    global UpdateCheckRequest, UpdateCheckStartedAt
+    global UpdateCheckRequest, UpdateCheckStartedAt, UpdateCheckInteractive
     if !IsObject(UpdateCheckRequest) {
         SetTimer(PollAppUpdates, 0)
         return
     }
+    ; An asynchronous request may finish during a macro: defer processing
+    ; and any notice until the protected operation is over.
+    if !UpdateCheckInteractive && BackgroundUpdateBlocked()
+        return
     try {
         if !UpdateCheckRequest.WaitForResponse(0) {
             if (A_TickCount - UpdateCheckStartedAt > 15000)
@@ -774,13 +849,10 @@ PollAppUpdates(*) {
         state := AppUpdateState(version, AppVersion())
         if (state = "error")
             throw Error(UiText("Не удалось сравнить номера версий.", "Could not compare versions."))
-        WebUpdateMessage(state, version)
+        FinishAppUpdateCheck(state, version)
     } catch as err {
-        WebUpdateMessage("error", "", err.Message)
+        FinishAppUpdateCheck("error", "", err.Message)
     }
-    try UpdateCheckRequest.Abort()
-    UpdateCheckRequest := ""
-    SetTimer(PollAppUpdates, 0)
 }
 
 ApplyAppUpdate() {

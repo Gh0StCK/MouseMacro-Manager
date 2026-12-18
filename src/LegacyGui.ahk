@@ -28,17 +28,22 @@ OnWebSideButton(button) {
 }
 
 SetupTray() {
-    global MacrosPaused
+    global MacrosPaused, AvailableUpdateVersion
     A_TrayMenu.Delete()
     A_TrayMenu.Add(UiText("Открыть MouseMacro", "Open MouseMacro"), ShowWindow)
     A_TrayMenu.Add()
     A_TrayMenu.Add(MacrosPaused ? UiText("Возобновить макросы", "Resume macros") : UiText("Приостановить макросы", "Pause macros"), PauseMacrosFromTray)
-    A_TrayMenu.Add(UiText("Проверить обновления", "Check for updates"), CheckUpdatesFromTray)
+    updateLabel := AvailableUpdateVersion != ""
+        ? UiText("Доступно обновление: ", "Update available: ") AvailableUpdateVersion
+        : UiText("Проверить обновления", "Check for updates")
+    A_TrayMenu.Add(updateLabel, CheckUpdatesFromTray)
     A_TrayMenu.Add()
     A_TrayMenu.Add(UiText("Выход", "Exit"), ExitManager)
     A_TrayMenu.Default := UiText("Открыть MouseMacro", "Open MouseMacro")
     A_TrayMenu.ClickCount := 2
     A_IconTip := "MouseMacro"
+    if AvailableUpdateVersion != ""
+        A_IconTip := "MouseMacro — " updateLabel
 }
 
 ; Shared runtime error log, created only when an error occurs.

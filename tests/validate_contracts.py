@@ -276,6 +276,20 @@ check("CancelPendingPlayback()" in ahk,
 
 # The route to updates must be unique; About is informational.
 check(html.count('data-action="checkUpdate"') == 0 and js.count('id="settings-update"') == 1, "Update entry must live in settings")
+check("ScheduleBackgroundUpdate(5000)" in entry and "SetTimer(BackgroundUpdateTick, -delay)" in ahk
+      and "CheckAppUpdates(true)" in ahk and "3600000 : 86400000" in ahk,
+      "Background update schedule missing")
+check("BackgroundUpdateBlocked() || IsObject(UpdateCheckRequest)" in ahk
+      and "if !UpdateCheckInteractive && BackgroundUpdateBlocked()" in ahk
+      and "if !background\n            ApplyAppUpdate()" in ahk,
+      "Background checks must defer during protected operations and never start the test updater")
+check("if interactive\n        WebUpdateMessage(status, version, message)" in ahk
+      and "LastNotifiedVersion" in ahk and "MarkUpdateNotice(InterfaceSettingsPath, version)" in ahk,
+      "Background results must be silent and deduplicate update notices")
+check('id="update-available" hidden' in html and "S.updateAvailable" in js
+      and "WebJsonQuote(AvailableUpdateVersion)" in ahk,
+      "Missing persistent update availability indicator")
+
 about_pos = js.find("if(action==='about')")
 check(about_pos >= 0, "About dialog missing")
 if about_pos >= 0:
