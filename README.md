@@ -15,7 +15,7 @@ MouseMacro is a local mouse and keyboard macro recorder and manager for Windows.
   <a href="https://github.com/sponsors/Gh0StCK"><img src="docs/assets/sponsor-button.svg" alt="Sponsor on GitHub" width="182" height="42"></a>
 </p>
 
-Current public preview: `0.1.0-preview.21` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
+Current public preview: `0.1.0-preview.22` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
 
 **Interface languages:** English and Russian (Русский). Switch languages in application settings (gear icon).
 

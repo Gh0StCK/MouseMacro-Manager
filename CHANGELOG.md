@@ -2,7 +2,7 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
-## Unreleased
+## 0.1.0-preview.22 — 2026-12-18
 
 - Automatically fold consecutive identical click, wheel and keyboard-tap actions into expandable counted rows. Support selecting, moving, duplicating, deleting and editing groups without changing recorded events or playback timing.
 
