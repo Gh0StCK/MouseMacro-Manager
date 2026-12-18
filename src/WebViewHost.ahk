@@ -57,9 +57,16 @@ ReadAutoRecordProfile(path) {
         return true
 }
 
-WriteAppSettings(path, minimized, notifications, autoRecord := 1, language := "") {
+ReadAutoUpdate(path) {
+    ; Installing a release without confirmation must always be opt-in.
+    try return IniRead(path, "Interface", "AutoUpdate", "0") == "1"
+    catch
+        return false
+}
+
+WriteAppSettings(path, minimized, notifications, autoRecord := 1, language := "", autoUpdate := 0) {
     if (!ProfileIntegerValid(minimized, 0, 1) || !ProfileIntegerValid(notifications, 0, 1)
-        || !ProfileIntegerValid(autoRecord, 0, 1))
+        || !ProfileIntegerValid(autoRecord, 0, 1) || !ProfileIntegerValid(autoUpdate, 0, 1))
         throw ValueError("Invalid interface preferences")
     if (language != "" && language != "ru" && language != "en")
         throw ValueError("Unsupported interface language")
@@ -67,34 +74,35 @@ WriteAppSettings(path, minimized, notifications, autoRecord := 1, language := ""
     try pairs := IniRead(path, "Interface")
     catch
         pairs := ""
-    pairs := RegExReplace(pairs, "im)^(StartMinimized|ProfileNotifications|AutoRecordProfile)=.*(?:\R|$)", "")
+    pairs := RegExReplace(pairs, "im)^(StartMinimized|ProfileNotifications|AutoRecordProfile|AutoUpdate)=.*(?:\R|$)", "")
     if language != ""
         pairs := RegExReplace(pairs, "im)^Language=.*(?:\R|$)", "")
     pairs := RTrim(pairs, "`r`n")
     IniWrite((pairs != "" ? pairs "`n" : "") "StartMinimized=" minimized "`nProfileNotifications=" notifications "`nAutoRecordProfile=" autoRecord
-        . (language != "" ? "`nLanguage=" language : ""), path, "Interface")
+        . "`nAutoUpdate=" autoUpdate . (language != "" ? "`nLanguage=" language : ""), path, "Interface")
 }
 
-SetAppSettings(startValue, noticeValue, autoValue, language := "") {
-    global StartMinimized, ProfileNotifications, AutoRecordProfile, LastObservedProfile, InterfaceSettingsPath, WebGui
+SetAppSettings(startValue, noticeValue, autoValue, language := "", updateValue := "0") {
+    global StartMinimized, ProfileNotifications, AutoRecordProfile, AutoUpdate, LastObservedProfile, InterfaceSettingsPath, WebGui
     global IsRecording, IsPlaying, PickerOpen, AppUpdatePending, AppLanguage, WebLastState
     if (IsRecording || IsPlaying || PickerOpen || AppUpdatePending)
         return WebReport(UiText("Сначала заверши текущую операцию.", "Finish the current operation first."), "warning")
-    if (!(startValue ~= "^[01]$") || !(noticeValue ~= "^[01]$") || !(autoValue ~= "^[01]$"))
+    if (!(startValue ~= "^[01]$") || !(noticeValue ~= "^[01]$") || !(autoValue ~= "^[01]$") || !(updateValue ~= "^[01]$"))
         throw ValueError("Invalid interface preferences")
-    minimized := Integer(startValue), notifications := Integer(noticeValue), autoRecord := Integer(autoValue)
+    minimized := Integer(startValue), notifications := Integer(noticeValue), autoRecord := Integer(autoValue), autoUpdate := Integer(updateValue)
     if language = ""
         language := AppLanguage
     if (language != "ru" && language != "en")
         throw ValueError("Unsupported interface language")
-    if (minimized != StartMinimized || notifications != ProfileNotifications || autoRecord != AutoRecordProfile || language != AppLanguage) {
+    if (minimized != StartMinimized || notifications != ProfileNotifications || autoRecord != AutoRecordProfile || autoUpdate != AutoUpdate || language != AppLanguage) {
         ; Change runtime values only after the native settings write succeeds.
-        WriteAppSettings(InterfaceSettingsPath, minimized, notifications, autoRecord, language)
+        WriteAppSettings(InterfaceSettingsPath, minimized, notifications, autoRecord, language, autoUpdate)
         if (notifications != ProfileNotifications)
             LastObservedProfile := 0
         StartMinimized := minimized
         ProfileNotifications := notifications
         AutoRecordProfile := autoRecord
+        AutoUpdate := autoUpdate
         if language != AppLanguage {
             AppLanguage := language
             try SetupTray()
@@ -544,7 +552,7 @@ PublishWebState(force := false, *) {
     global WebGui, WebLastState, SelectedId, IsRecording, IsPlaying
     global AppLanguage, SelectedProfileId, MacrosPaused, ProfileMutationInProgress
     global PendingPlaybackId, ProfileRuntimeReady, AppUpdatePending, UpdateCheckRequest, UpdateCheckInteractive, AvailableUpdateVersion
-    global StartMinimized, ProfileNotifications, AutoRecordProfile, Diagnostics
+    global StartMinimized, ProfileNotifications, AutoRecordProfile, AutoUpdate, Diagnostics
     if !IsObject(WebGui) || ProfileMutationInProgress
         return
     visible := force || WebWindowVisible()
@@ -583,6 +591,7 @@ PublishWebState(force := false, *) {
         . ',"startMinimized":' (StartMinimized ? 'true' : 'false')
         . ',"profileNotifications":' (ProfileNotifications ? 'true' : 'false')
         . ',"autoRecordProfile":' (AutoRecordProfile ? 'true' : 'false')
+        . ',"autoUpdate":' (AutoUpdate ? 'true' : 'false')
         . ',"dataKey":' WebJsonQuote(tables.key)
     header := result
     result := ',"rows":['
@@ -754,9 +763,31 @@ BackgroundUpdateTick(*) {
     CheckAppUpdates(true)
 }
 
+UpdateInstallerRunning(path) {
+    ; A leftover lock file is harmless; only an active exclusive handle
+    ; indicates installation. Never open or truncate the file ourselves.
+    if !FileExist(path)
+        return false
+    handle := DllCall("Kernel32\CreateFileW", "Str", path, "UInt", 0x80000000, "UInt", 7,
+        "Ptr", 0, "UInt", 3, "UInt", 0x80, "Ptr", 0, "Ptr")
+    if handle = -1
+        return A_LastError = 32 || A_LastError = 33
+    DllCall("Kernel32\CloseHandle", "Ptr", handle)
+    return false
+}
+
+UpdateOperationBusy() {
+    global IsRecording, IsPlaying, PickerOpen, EditorModalOpen, PendingPlaybackId, ProfileMutationInProgress
+    return IsRecording || IsPlaying || PickerOpen || EditorModalOpen || PendingPlaybackId || ProfileMutationInProgress
+}
+
 BackgroundUpdateBlocked() {
-    global IsRecording, IsPlaying, PickerOpen, EditorModalOpen, AppUpdatePending, PendingPlaybackId
-    return IsRecording || IsPlaying || PickerOpen || EditorModalOpen || AppUpdatePending || PendingPlaybackId
+    global AppUpdatePending
+    return AppUpdatePending || UpdateOperationBusy()
+}
+
+ShouldAutoInstall(status, interactive, optedIn, busy, testing) {
+    return status = "available" && !interactive && optedIn && !busy && !testing
 }
 
 CheckAppUpdates(background := false) {
@@ -803,7 +834,7 @@ CheckAppUpdates(background := false) {
 }
 
 FinishAppUpdateCheck(status, version := "", message := "") {
-    global UpdateCheckRequest, UpdateCheckInteractive, AvailableUpdateVersion, InterfaceSettingsPath
+    global UpdateCheckRequest, UpdateCheckInteractive, AvailableUpdateVersion, InterfaceSettingsPath, AutoUpdate
     interactive := UpdateCheckInteractive
     if IsObject(UpdateCheckRequest)
         try UpdateCheckRequest.Abort()
@@ -814,6 +845,12 @@ FinishAppUpdateCheck(status, version := "", message := "") {
     if (nextVersion != AvailableUpdateVersion) {
         AvailableUpdateVersion := nextVersion
         try SetupTray()
+    }
+    ; Startup checks alone can trigger opt-in installation. Manual checks
+    ; always preserve their existing explicit confirmation dialog.
+    if ShouldAutoInstall(status, interactive, AutoUpdate, BackgroundUpdateBlocked(), FileExist(A_ScriptDir "\.testing-channel")) {
+        if ApplyAppUpdate(version)
+            return
     }
     ; A manual check already shows the version, so it also marks it as seen.
     if status = "available" && MarkUpdateNotice(InterfaceSettingsPath, version) && !interactive {
@@ -861,36 +898,58 @@ PollAppUpdates(*) {
     }
 }
 
-ApplyAppUpdate() {
-    global IsRecording, IsPlaying, AppUpdatePending
-    if (IsRecording || IsPlaying) {
-        WebUpdateMessage("error", "", UiText("Сначала останови запись или воспроизведение.", "Stop recording or playback first."))
-        return
+ApplyAppUpdate(automaticVersion := "") {
+    global IsRecording, IsPlaying, AppUpdatePending, PendingAutoUpdateVersion
+    if (IsRecording || IsPlaying || (automaticVersion != "" && BackgroundUpdateBlocked())) {
+        if automaticVersion = ""
+            WebUpdateMessage("error", "", UiText("Сначала останови запись или воспроизведение.", "Stop recording or playback first."))
+        return false
     }
     if AppUpdatePending
-        return
+        return false
     if FileExist(A_ScriptDir "\.testing-channel") {
+        if automaticVersion != ""
+            return false
         if !FileExist(A_ScriptDir "\Update_MouseMacro_Test.cmd")
-            return WebUpdateMessage("error", "", UiText("Не найден Update_MouseMacro_Test.cmd рядом с программой.", "Update_MouseMacro_Test.cmd was not found next to the application."))
+            return UpdateLaunchError("Не найден Update_MouseMacro_Test.cmd рядом с программой.", "Update_MouseMacro_Test.cmd was not found next to the application.", false)
         CancelPendingPlayback()
-        AppUpdatePending := true
-        SetTimer(LaunchAppUpdateAfterWebCallback, -250)
-        return
+    } else {
+        if !FileExist(A_ScriptDir "\Update_MouseMacro.cmd")
+            return UpdateLaunchError("Не найден Update_MouseMacro.cmd рядом с программой.", "Update_MouseMacro.cmd was not found next to the application.", automaticVersion != "")
+        if !FileExist(A_ScriptDir "\Update_MouseMacro.ps1")
+            return UpdateLaunchError("Не найден Update_MouseMacro.ps1 рядом с программой.", "Update_MouseMacro.ps1 was not found next to the application.", automaticVersion != "")
     }
-    if !FileExist(A_ScriptDir "\Update_MouseMacro.cmd")
-        return WebUpdateMessage("error", "", UiText("Не найден Update_MouseMacro.cmd рядом с программой.", "Update_MouseMacro.cmd was not found next to the application."))
-    if !FileExist(A_ScriptDir "\Update_MouseMacro.ps1")
-        return WebUpdateMessage("error", "", UiText("Не найден Update_MouseMacro.ps1 рядом с программой.", "Update_MouseMacro.ps1 was not found next to the application."))
-    ; The WebView2 host-object call is synchronous. ExitApp must NOT run inside
-    ; that callback; let the HTML handler return first.
+    ; Do not exit inside the synchronous WebView2 host callback.
+    PendingAutoUpdateVersion := automaticVersion
     AppUpdatePending := true
     SetTimer(LaunchAppUpdateAfterWebCallback, -250)
+    return true
+}
+
+UpdateLaunchError(ru, en, automatic, detail := "") {
+    message := UiText(ru, en) detail
+    if automatic {
+        LogAppError("update", message)
+        try TrayTip(message, "MouseMacro", 0x34)
+    } else
+        WebUpdateMessage("error", "", message)
+    return false
 }
 
 LaunchAppUpdateAfterWebCallback(*) {
-    global AppUpdatePending, IsRecording, IsPlaying
+    global AppUpdatePending, PendingAutoUpdateVersion, IsRecording, IsPlaying, AutoUpdate
     if !AppUpdatePending
         return
+    version := PendingAutoUpdateVersion
+    PendingAutoUpdateVersion := ""
+    automatic := version != ""
+    ; Recheck after the short handoff delay; do not interrupt a newly
+    ; opened editor or macro operation, nor install after opt-out.
+    if automatic && (!AutoUpdate || UpdateOperationBusy() || FileExist(A_ScriptDir "\.testing-channel")
+        || UpdateInstallerRunning(A_ScriptDir "\.mousemacro-update.lock")) {
+        AppUpdatePending := false
+        return
+    }
     if (IsRecording || IsPlaying) {
         AppUpdatePending := false
         return WebUpdateMessage("error", "", UiText("Сначала останови запись или воспроизведение.", "Stop recording or playback first."))
@@ -898,16 +957,25 @@ LaunchAppUpdateAfterWebCallback(*) {
     testing := FileExist(A_ScriptDir "\.testing-channel")
     updater := A_ScriptDir (testing ? "\Update_MouseMacro_Test.cmd" : "\Update_MouseMacro.cmd")
     try {
-        ; In testing, give the loader the current process ID so it can wait
-        ; for graceful exit before reading or replacing any program files.
         if !FileExist(updater)
             throw Error("Updater is missing: " updater)
-        command := '"' A_ComSpec '" /d /c ""' updater '"' (testing ? " " ProcessExist() : "") '"'
-        Run(command, A_ScriptDir)
+        if automatic {
+            script := A_ScriptDir "\Update_MouseMacro.ps1"
+            if !FileExist(script) || !RegExMatch(version, "i)^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$")
+                throw Error("Invalid automatic update request")
+            ; Use the existing updater with an explicit target version and
+            ; recover/restart without running a second automatic check.
+            command := '"' A_WinDir '\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' script '" -AutomaticVersion "' version '" -PreviousProcessId ' ProcessExist() ' -AutoHotkeyPath "' A_AhkPath '"'
+            Run(command, A_ScriptDir, "Hide")
+            try TrayTip(UiText("Установка обновления: ", "Installing update: ") version, "MouseMacro", 0x34)
+        } else {
+            ; The private test loader waits for the current process to exit.
+            command := '"' A_ComSpec '" /d /c ""' updater '"' (testing ? " " ProcessExist() : "") '"'
+            Run(command, A_ScriptDir)
+        }
         ExitApp()
     } catch as err {
         AppUpdatePending := false
-        WebUpdateMessage("error", "", UiText("Не удалось запустить обновление: ", "Could not start the update: ") err.Message)
+        UpdateLaunchError("Не удалось запустить обновление: ", "Could not start the update: ", automatic, err.Message)
     }
 }
-

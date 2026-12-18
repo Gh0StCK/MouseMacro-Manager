@@ -2,6 +2,10 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.25 — 2026-12-19
+
+- Add opt-in automatic installation of a newer version found by the single startup check; keep notification-only behavior by default and manual confirmation for manual checks. Reuse checksum verification and backups, snapshot local INI files before unattended installation, and recover the application after failure without a startup retry loop. Prevent concurrent updating and reopening during file replacement.
+
 ## 0.1.0-preview.24 — 2026-12-19
 
 - Check for updates once after startup instead of daily; no automatic retry after a network failure. Manual checks cancel any not-yet-started background check. Retain the quiet availability indicator and notification.

@@ -23,6 +23,7 @@ global AppLanguage := "ru"
 global StartMinimized := false
 global ProfileNotifications := true
 global AutoRecordProfile := true
+global AutoUpdate := false
 global LastObservedProfile := 0
 global ErrorLogPath := ""
 global Diagnostics := ""
@@ -80,6 +81,7 @@ global UpdateCheckInteractive := false
 global AvailableUpdateVersion := ""
 global LastUpdateNoticeVersion := ""
 global AppUpdatePending := false
+global PendingAutoUpdateVersion := ""
 
 
 ; Automated version-check regression test; exits before opening GUI.
@@ -99,6 +101,25 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-versions") {
     ; The notice marker is local, independent of macros and survives restart.
     noticePath := A_Temp "\MouseMacro_update_notice_test_" ProcessExist() "_" A_TickCount ".ini"
     try {
+        lockPath := noticePath ".lock"
+        if UpdateInstallerRunning(lockPath)
+            throw Error("Missing update lock must not block startup")
+        handle := DllCall("Kernel32\CreateFileW", "Str", lockPath, "UInt", 0xC0000000, "UInt", 0,
+            "Ptr", 0, "UInt", 2, "UInt", 0x80, "Ptr", 0, "Ptr")
+        if handle = -1
+            throw Error("Could not create update lock test")
+        try {
+            if !UpdateInstallerRunning(lockPath)
+                throw Error("Active updater lock was not detected")
+        } finally {
+            DllCall("Kernel32\CloseHandle", "Ptr", handle)
+        }
+        try {
+            if UpdateInstallerRunning(lockPath)
+                throw Error("Released update lock blocked startup")
+        } finally {
+            try FileDelete(lockPath)
+        }
         if BackgroundUpdateBlocked()
             throw Error("Idle update check is blocked")
         IsRecording := true
@@ -109,6 +130,27 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-versions") {
         if !BackgroundUpdateBlocked()
             throw Error("Background check did not defer during playback")
         IsPlaying := false
+        EditorModalOpen := true
+        if !BackgroundUpdateBlocked()
+            throw Error("Update must not interrupt an editor dialog")
+        EditorModalOpen := false
+        ProfileMutationInProgress := true
+        if !BackgroundUpdateBlocked()
+            throw Error("Update must not interrupt storage mutation")
+        ProfileMutationInProgress := false
+        for status in ["available", "latest", "error"] {
+            for interactive in [false, true] {
+                for optedIn in [false, true] {
+                    for busy in [false, true] {
+                        for testing in [false, true] {
+                            expected := status = "available" && !interactive && optedIn && !busy && !testing
+                            if ShouldAutoInstall(status, interactive, optedIn, busy, testing) != expected
+                                throw Error("Invalid automatic installation decision")
+                        }
+                    }
+                }
+            }
+        }
         if NextAvailableUpdate("", "available", "0.1.0-preview.9") != "0.1.0-preview.9"
             || NextAvailableUpdate("0.1.0-preview.9", "error", "") != "0.1.0-preview.9"
             || NextAvailableUpdate("0.1.0-preview.9", "latest", "0.1.0-preview.8") != ""
@@ -250,13 +292,22 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             IniWrite("retained", languageTestPath, "Interface", "OtherSetting")
             if !ReadAutoRecordProfile(languageTestPath)
                 throw Error("Automatic recording profile must default to enabled")
-            WriteAppSettings(languageTestPath, 1, 0, 0)
+            if ReadAutoUpdate(languageTestPath)
+                throw Error("Automatic updates must default to disabled")
+            IniWrite("invalid", languageTestPath, "Interface", "AutoUpdate")
+            if ReadAutoUpdate(languageTestPath)
+                throw Error("Invalid automatic update setting must default to disabled")
+            WriteAppSettings(languageTestPath, 1, 0, 0, "", 1)
+            if !ReadAutoUpdate(languageTestPath)
+                throw Error("Enabled automatic updates did not round-trip")
             if (!ReadStartMinimized(languageTestPath) || ReadProfileNotifications(languageTestPath) || ReadAutoRecordProfile(languageTestPath)
                 || ReadInterfaceLanguage(languageTestPath) != "en"
                 || IniRead(languageTestPath, "Storage", "ProfilesMigrated", "0") != "1"
                 || IniRead(languageTestPath, "Interface", "OtherSetting", "") != "retained")
                 throw Error("Interface preferences did not round-trip or modified other settings")
             WriteAppSettings(languageTestPath, 0, 1)
+            if ReadAutoUpdate(languageTestPath)
+                throw Error("Disabled automatic updates did not round-trip")
             if (ReadStartMinimized(languageTestPath) || !ReadProfileNotifications(languageTestPath) || !ReadAutoRecordProfile(languageTestPath))
                 throw Error("Visible startup or enabled notification preference did not round-trip")
             IniWrite("invalid", languageTestPath, "Interface", "StartMinimized")
@@ -637,6 +688,11 @@ AppLanguage := ReadInterfaceLanguage(InterfaceSettingsPath)
 StartMinimized := ReadStartMinimized(InterfaceSettingsPath)
 ProfileNotifications := ReadProfileNotifications(InterfaceSettingsPath)
 AutoRecordProfile := ReadAutoRecordProfile(InterfaceSettingsPath)
+AutoUpdate := ReadAutoUpdate(InterfaceSettingsPath)
+if UpdateInstallerRunning(A_ScriptDir "\.mousemacro-update.lock") {
+    MsgBox(UiText("Выполняется обновление MouseMacro. Дождись его завершения.", "MouseMacro is being updated. Wait for it to finish."), "MouseMacro", "Iconi")
+    ExitApp()
+}
 try LoadAll()
 catch as err {
     LogAppError("storage.load", "Could not open profile store", err)
@@ -646,7 +702,13 @@ catch as err {
 RefreshList()
 SetupTray()
 InitWebInterface()
-ScheduleBackgroundUpdate(5000)
+; An updater-initiated restart is part of the same startup. Never retry
+; automatically after a failed installation, or check twice on success.
+if (A_Args.Length && A_Args[1] = "--auto-update-failed") {
+    LogAppError("update", "Automatic installation did not complete; see updater log.")
+    try TrayTip(UiText("Автообновление не установлено. Можно повторить вручную.", "Automatic update failed. You can retry manually."), "MouseMacro", 0x34)
+} else if !(A_Args.Length && A_Args[1] = "--after-auto-update")
+    ScheduleBackgroundUpdate(5000)
  ; Public release: temporary runtime measurements remain disabled.
 
 $^!r::ToggleRecording()
