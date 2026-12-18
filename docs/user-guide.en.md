@@ -31,7 +31,7 @@ Choose Russian or English in application settings (gear icon). The language chan
 
 ## Updates and local data
 
-Use **Настройки программы → Проверить обновления** (Application settings → Check for updates) or run `Update_MouseMacro.cmd`. Updates come from the `updates` branch, with checksum verification and backups of replaced application files. The launcher can complete installation of missing modules after upgrading from an older updater.
+The public version checks for updates in the background shortly after startup and once a day, retrying in an hour after a network error. Checks defer during recording, playback or open dialogs. A new release is indicated in the status bar and tray menu, with one quiet notice per version. Updates are never installed automatically and background checks never open a modal dialog. Click the indicator or use **Настройки программы → Проверить обновления** (Application settings → Check for updates), or run `Update_MouseMacro.cmd`. Updates come from the `updates` branch, with checksum verification and backups of replaced application files. The launcher can complete installation of missing modules after upgrading from an older updater.
 
 Macros and profiles are saved in `MouseMacro.profiles.ini` (schema 2), with a `.bak` backup. The original `MouseMacro.ini` is preserved on first migration. Back up both data files and `MouseMacro.settings.ini` before upgrading. Older versions do not see changes made to the new profile store. Do not commit these files, their backups, legacy image templates, or `Backups/`.
 

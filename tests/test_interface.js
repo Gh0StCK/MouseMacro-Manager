@@ -291,3 +291,18 @@ assert.equal(run('visibleStepBlocks().length'),12);
 assert.equal(run('JSON.stringify(S.steps)===originalEvents'),true);
 run('call=originalCall');
 console.log('Repeated actions: grouping, boundaries, exact raw selection, block move, edit, collapse and detailed view passed.');
+
+// Availability is passive UI state, not a request to install or open a dialog.
+run(`S.updateAvailable='0.1.0-preview.99';S.version='0.1.0-preview.22';S.recording=false;S.playing=false;S.updating=false;S.checkingUpdate=false;applyInterfaceLanguage('ru');render();`);
+assert.equal(element('#update-available').hidden,false);
+assert.equal(element('#update-available').textContent,'Доступно обновление');
+assert.match(element('#update-available').title,/0.1.0-preview.99/);
+run("applyInterfaceLanguage('en');render()");
+assert.equal(element('#update-available').textContent,'Update available');
+run('S.playing=true;render()');
+assert.equal(element('#update-available').hidden,true);
+run('S.playing=false;S.checkingUpdate=true;render()');
+assert.equal(element('#update-available').disabled,true);
+run('S.checkingUpdate=false;S.updateAvailable="";render()');
+assert.equal(element('#update-available').hidden,true);
+console.log('Passive localized update indicator, busy guards and reset passed.');

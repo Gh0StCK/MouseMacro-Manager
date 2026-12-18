@@ -76,6 +76,9 @@ global WebDataRevision := 0
 global StepUndoHistory := []
 global UpdateCheckRequest := ""
 global UpdateCheckStartedAt := 0
+global UpdateCheckInteractive := false
+global AvailableUpdateVersion := ""
+global LastUpdateNoticeVersion := ""
 global AppUpdatePending := false
 
 
@@ -92,6 +95,31 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-versions") {
         actual := AppUpdateState(sample[1], sample[2])
         if (actual != sample[3])
             throw Error("Version check failed: " sample[1] " vs " sample[2] " => " actual)
+    }
+    ; The notice marker is local, independent of macros and survives restart.
+    noticePath := A_Temp "\MouseMacro_update_notice_test_" ProcessExist() "_" A_TickCount ".ini"
+    try {
+        if BackgroundUpdateBlocked()
+            throw Error("Idle update check is blocked")
+        IsRecording := true
+        if !BackgroundUpdateBlocked()
+            throw Error("Background check did not defer during recording")
+        IsRecording := false
+        IsPlaying := true
+        if !BackgroundUpdateBlocked()
+            throw Error("Background check did not defer during playback")
+        IsPlaying := false
+        if NextAvailableUpdate("", "available", "0.1.0-preview.9") != "0.1.0-preview.9"
+            || NextAvailableUpdate("0.1.0-preview.9", "error", "") != "0.1.0-preview.9"
+            || NextAvailableUpdate("0.1.0-preview.9", "latest", "0.1.0-preview.8") != ""
+            throw Error("Update availability state failed")
+        if !MarkUpdateNotice(noticePath, "0.1.0-preview.9") || MarkUpdateNotice(noticePath, "0.1.0-preview.9")
+            throw Error("Duplicate update notices are not suppressed")
+        LastUpdateNoticeVersion := ""
+        if MarkUpdateNotice(noticePath, "0.1.0-preview.9") || !MarkUpdateNotice(noticePath, "0.1.0-preview.10")
+            throw Error("Update notice did not survive restart or a new release")
+    } finally {
+        try FileDelete(noticePath)
     }
     ExitApp(0)
 }
@@ -455,6 +483,14 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-tray") {
         SetupTray()
         if (A_IconTip != "MouseMacro" || A_TrayMenu.ClickCount != 2)
             throw Error("Tray identity or double-click behavior is incorrect")
+        AvailableUpdateVersion := "0.1.0-preview.99"
+        SetupTray()
+        if !InStr(A_IconTip, AvailableUpdateVersion) || A_TrayMenu.ClickCount != 2
+            throw Error("Available release is not visible in the tray")
+        AvailableUpdateVersion := ""
+        SetupTray()
+        if A_IconTip != "MouseMacro"
+            throw Error("Tray update indicator did not clear")
         InstallAppIcon(WebGui, testIcon)
         ErrorLogPath := testIcon ".log"
         if FileExist(ErrorLogPath)
@@ -610,6 +646,7 @@ catch as err {
 RefreshList()
 SetupTray()
 InitWebInterface()
+ScheduleBackgroundUpdate(5000)
  ; Public release: temporary runtime measurements remain disabled.
 
 $^!r::ToggleRecording()

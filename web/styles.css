@@ -201,6 +201,9 @@ tbody tr:focus-visible { outline-offset: -2px; }
 .status-group { flex: 1 1 240px; min-width: 0; }
 #status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #side-status { max-width: 100%; white-space: normal; margin-left: auto; }
+#update-available { flex: 0 0 auto; margin-left: 8px; min-height: 22px; padding: 2px 6px; border: 0; background: transparent; color: var(--accent); font-size: 12px; font-weight: 600; white-space: nowrap; }
+#update-available:hover:not(:disabled) { background: #e4f0ff; text-decoration: underline; }
+#update-available:disabled { color: var(--muted); }
 .state-lamp { flex: 0 0 10px; height: 10px; border-radius: 50%; background: #278343; margin-right: 8px; }
 .state-lamp.recording { background: #c92f32; }
 .state-lamp.playing { background: #2672c5; }
