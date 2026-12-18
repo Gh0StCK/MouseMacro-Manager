@@ -470,12 +470,15 @@ windows_ps = shutil.which("powershell.exe") or shutil.which("powershell")
 if os.name == "nt" and "--check-package" not in sys.argv:
     check(bool(windows_ps), "Windows PowerShell needed for automatic updater recovery tests")
     if windows_ps:
+        # CI runs Python under PowerShell 7. Do not pass its module path to
+        # Windows PowerShell 5.1; let the latter resolve its own built-ins.
+        ps_env = {key: value for key, value in os.environ.items() if key.lower() != "psmodulepath"}
         result = subprocess.run([windows_ps, "-NoProfile", "-ExecutionPolicy", "Bypass",
                                  "-File", str(root / "tests/test_auto_updater.ps1")],
                                 cwd=root, encoding="utf-8", errors="replace", text=True,
-                                capture_output=True, timeout=90)
+                                capture_output=True, timeout=90, env=ps_env)
         print(result.stdout)
-        check(result.returncode == 0 and result.stdout.count("Automatic update scenario passed:") == 7,
+        check(result.returncode == 0 and result.stdout.count("Automatic update scenario passed:") == 8,
               "Automatic updater runtime tests: " + result.stderr.strip())
 
 if errors:

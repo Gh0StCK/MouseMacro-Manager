@@ -51,6 +51,18 @@ function Get-CimInstance {
     }
 }
 
+function Copy-Item {
+    param([string]$LiteralPath, [string]$Destination, [switch]$Force)
+    # Fail one actual replacement, after the first program file has already
+    # been copied, to exercise rollback rather than just download rejection.
+    if ($global:MouseMacroTestScenario -eq 'copy' -and
+        $Destination -eq (Join-Path $global:MouseMacroTestInstall 'Start_MouseMacro.ahk') -and
+        $LiteralPath -like '*\expanded\*') {
+        throw 'Simulated file replacement failure'
+    }
+    Microsoft.PowerShell.Management\Copy-Item @PSBoundParameters
+}
+
 function Start-Process {
     param([string]$FilePath, [string[]]$ArgumentList, [string]$WorkingDirectory)
     $global:MouseMacroTestStarts += [pscustomobject]@{Path=$FilePath; Arguments=$ArgumentList; Directory=$WorkingDirectory}
@@ -67,7 +79,7 @@ try {
         $manifest.files.PSObject.Properties[$rel].Value = (Get-FileHash -LiteralPath (Join-Path $release $rel) -Algorithm SHA256).Hash
     }
     Compress-Archive -Path $release -DestinationPath $archive
-    foreach ($scenario in @('success', 'network', 'changed', 'checksum', 'busy', 'current', 'locked')) {
+    foreach ($scenario in @('success', 'network', 'changed', 'checksum', 'busy', 'current', 'locked', 'copy')) {
         $global:MouseMacroTestScenario = $scenario
         $install = Join-Path $work ('install-' + $scenario)
         $global:MouseMacroTestInstall = $install
@@ -118,6 +130,10 @@ try {
             Assert-True (Test-Path -LiteralPath (Join-Path $install 'Backups')) 'Missing backup'
         } else {
             Assert-True ((Get-FileHash -LiteralPath $engine).Hash -eq $oldEngineHash) "$scenario changed engine unexpectedly"
+            if ($scenario -eq 'copy') {
+                Assert-True (Test-Path -LiteralPath (Join-Path $install 'Backups')) 'Rollback test did not reach replacement'
+                Assert-True (-not (Test-Path -LiteralPath (Join-Path $install 'Start_MouseMacro.ahk'))) 'Rollback left a new file'
+            }
         }
         if ($scenario -in @('busy','locked')) {
             Assert-True ($starts.Count -eq 0) 'Must not restart over a running instance'
