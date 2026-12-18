@@ -9,6 +9,7 @@ Backups/
 Lib/
 *.log
 *.tmp
+.mousemacro-update.lock
 
 # Local development artifacts.
 __pycache__/

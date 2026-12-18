@@ -28,6 +28,8 @@ const EN = {
   "Настройки": "Settings",
   "Уведомлять об активации профиля": "Notify when an application profile activates",
   "Автоматически выбирать профиль при записи": "Automatically select profile when recording",
+  "Устанавливать обновления автоматически": "Install updates automatically",
+  "При запуске программа может перезапуститься для установки новой версии.": "The app may restart at startup to install a new version.",
   "При включении этой настройки окно будет скрыто в трее при следующем запуске.": "When enabled, the window will be hidden in the system tray on the next launch.",
   "Макрос": "Macro",
   "Макросы": "Macros",
@@ -1187,9 +1189,9 @@ function clickModal(step){
  },{okText:tr('Применить')});
 }
 function settingsModal(){
- const initial=[S.startMinimized?'1':'0',S.profileNotifications!==false?'1':'0',S.autoRecordProfile!==false?'1':'0',interfaceLanguage];
- const values=()=>[$('#start-minimized').checked?'1':'0',$('#profile-notifications').checked?'1':'0',$('#auto-record-profile').checked?'1':'0',$('#interface-language').value];
- openModal(tr('Настройки программы'),loc`<div class="form-row"><label for="interface-language">Язык</label><select id="interface-language"><option value="ru" ${interfaceLanguage==='ru'?'selected':''}>Русский</option><option value="en" ${interfaceLanguage==='en'?'selected':''}>English</option></select></div><label class="setting-check"><input id="start-minimized" type="checkbox" ${S.startMinimized?'checked':''}> Запускать в трее</label><label class="setting-check"><input id="profile-notifications" type="checkbox" ${S.profileNotifications!==false?'checked':''}> Уведомлять об активации профиля</label><label class="setting-check"><input id="auto-record-profile" type="checkbox" ${S.autoRecordProfile!==false?'checked':''}> Автоматически выбирать профиль при записи</label><div class="settings-section"><p class="hint">Версия: <strong>${esc(S.version||'—')}</strong></p><button id="settings-update">Проверить обновления</button></div>`,()=>call('setAppSettings',...values()));
+ const initial=[S.startMinimized?'1':'0',S.profileNotifications!==false?'1':'0',S.autoRecordProfile!==false?'1':'0',interfaceLanguage,S.autoUpdate===true?'1':'0'];
+ const values=()=>[$('#start-minimized').checked?'1':'0',$('#profile-notifications').checked?'1':'0',$('#auto-record-profile').checked?'1':'0',$('#interface-language').value,$('#auto-update').checked?'1':'0'];
+ openModal(tr('Настройки программы'),loc`<div class="form-row"><label for="interface-language">Язык</label><select id="interface-language"><option value="ru" ${interfaceLanguage==='ru'?'selected':''}>Русский</option><option value="en" ${interfaceLanguage==='en'?'selected':''}>English</option></select></div><label class="setting-check"><input id="start-minimized" type="checkbox" ${S.startMinimized?'checked':''}> Запускать в трее</label><label class="setting-check"><input id="profile-notifications" type="checkbox" ${S.profileNotifications!==false?'checked':''}> Уведомлять об активации профиля</label><label class="setting-check"><input id="auto-record-profile" type="checkbox" ${S.autoRecordProfile!==false?'checked':''}> Автоматически выбирать профиль при записи</label><div class="settings-section"><p class="hint">Версия: <strong>${esc(S.version||'—')}</strong></p><label class="setting-check"><input id="auto-update" type="checkbox" ${S.autoUpdate===true?'checked':''}> Устанавливать обновления автоматически</label><p class="hint">При запуске программа может перезапуститься для установки новой версии.</p><button id="settings-update">Проверить обновления</button></div>`,()=>call('setAppSettings',...values()));
  $('#settings-update').onclick=()=>{
   if(values().some((v,i)=>v!==initial[i]))return toast(tr('Сохрани или отмени изменения.'));
   action('checkUpdate');

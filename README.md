@@ -49,7 +49,7 @@ Physical keyboard events are recorded only during explicit recording. Do not ent
 
 ## Updates and local data
 
-Check for updates in application settings (gear icon) or run `Update_MouseMacro.cmd`. Updates come from the public `updates` branch; your saved macros are not replaced.
+Check for updates in application settings (gear icon) or run `Update_MouseMacro.cmd`. Optionally enable **Install updates automatically** (off by default); installation then occurs after the startup check, when no protected operation is active, and restarts the app. Updates come from the public `updates` branch; your saved macros are not replaced.
 
 Before upgrading, back up `MouseMacro.profiles.ini` and `MouseMacro.settings.ini` (and `MouseMacro.ini` if migrating from an older version). Preview.19 cannot read new keyboard records created by preview.20 or later.
 

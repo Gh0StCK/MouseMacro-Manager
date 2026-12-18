@@ -292,6 +292,24 @@ check("if background && BackgroundUpdateBlocked()" in ahk
 check("if interactive\n        WebUpdateMessage(status, version, message)" in ahk
       and "LastNotifiedVersion" in ahk and "MarkUpdateNotice(InterfaceSettingsPath, version)" in ahk,
       "Background results must be silent and deduplicate update notices")
+check('id="auto-update"' in js and 'S.autoUpdate===true' in js
+      and 'AutoUpdate := ReadAutoUpdate(InterfaceSettingsPath)' in entry
+      and 'IniRead(path, "Interface", "AutoUpdate", "0") == "1"' in ahk
+      and 'SetAppSettings(String(a), String(b), String(c), String(d), String(e))' in ahk,
+      "Automatic update preference must be opt-in and persist through the settings bridge")
+check('ShouldAutoInstall(status, interactive, AutoUpdate, BackgroundUpdateBlocked(),' in finish_check
+      and 'if ApplyAppUpdate(version)' in finish_check
+      and 'if automatic && (!AutoUpdate || UpdateOperationBusy()' in ahk
+      and 'if ($automatic -and [string]$manifest.version -ne $AutomaticVersion)' in ps1,
+      "Automatic installation must use the safe background result and expected version")
+check('UpdateInstallerRunning(A_ScriptDir "\\.mousemacro-update.lock")' in entry
+      and '[IO.FileShare]::None' in ps1 and '$updateLock.Dispose()' in ps1
+      and '.mousemacro-update.lock' in (root / ".gitignore").read_text(),
+      "Update installer must prevent concurrent installs and app reopening during replacement")
+check('--auto-update-failed' in entry and '--after-auto-update' in entry
+      and "Start-Process -FilePath $AutoHotkeyPath" in ps1
+      and "'--auto-update-failed'" in ps1 and "'--after-auto-update'" in ps1,
+      "Automatic updater must restore the app without initiating another automatic check")
 check('id="update-available" hidden' in html and "S.updateAvailable" in js
       and "WebJsonQuote(AvailableUpdateVersion)" in ahk,
       "Missing persistent update availability indicator")
@@ -445,6 +463,20 @@ if pwsh:
                             cwd=root, text=True, encoding="utf-8",
                             capture_output=True, timeout=20)
     check(result.returncode == 0, "PowerShell updater parse error: " + result.stderr.strip())
+
+# Run the real Windows PowerShell updater against isolated local fixtures.
+# The package-verification CI step already ran this test in the first step.
+windows_ps = shutil.which("powershell.exe") or shutil.which("powershell")
+if os.name == "nt" and "--check-package" not in sys.argv:
+    check(bool(windows_ps), "Windows PowerShell needed for automatic updater recovery tests")
+    if windows_ps:
+        result = subprocess.run([windows_ps, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                                 "-File", str(root / "tests/test_auto_updater.ps1")],
+                                cwd=root, encoding="utf-8", errors="replace", text=True,
+                                capture_output=True, timeout=90)
+        print(result.stdout)
+        check(result.returncode == 0 and result.stdout.count("Automatic update scenario passed:") == 7,
+              "Automatic updater runtime tests: " + result.stderr.strip())
 
 if errors:
     for item in errors:
