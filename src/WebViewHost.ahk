@@ -202,11 +202,17 @@ WebDataSnapshot() {
                 . ',"includeCommon":' (profile.includeCommon ? 'true' : 'false') '}'
         }
         result .= '],"macros":['
+        graph := MacroCallGraph(CurrentProfileState())
         for macro in Macros {
             if (A_Index > 1)
                 result .= ","
             repeats := HasProp(macro, "repeat") ? macro.repeat : 1
+            info := graph[macro.id]
+            calls := ""
+            for id in info.calls
+                calls .= (A_Index > 1 ? "," : "") id
             result .= '{"id":' macro.id ',"name":' WebJsonQuote(macro.name)
+                . ',"calls":[' calls '],"duration":' info.duration
                 . ',"key":' WebJsonQuote(macro.key) ',"count":' macro.events.Length ',"compactCount":' CompactStepCount(macro.events)
                 . ',"useLayout":' (MacroUsesLayout(macro) ? 'true' : 'false')
                 . ',"repeat":' repeats ',"profileId":' macro.profileId ',"enabled":' (macro.enabled ? 'true' : 'false') '}'
@@ -230,6 +236,12 @@ WebDataSnapshot() {
                 name := UiText("Прокрутка колеса", "Mouse wheel")
                 detail := (event.button = "WheelUp" ? UiText("Колесо вверх", "Scroll up") : UiText("Колесо вниз", "Scroll down")) " — X=" event.x " Y=" event.y
                 extra := '"x":' event.x ',"y":' event.y ',"button":' WebJsonQuote(event.button)
+            } else if kind = "macro_call" {
+                child := FindById(event.targetId)
+                name := UiText("Макрос", "Macro")
+                detail := name ": " (IsObject(child) ? child.name : "?") (event.callRepeat > 1 ? " ×" event.callRepeat : "")
+                ; Resolve duration in JS from the cached macro library metadata.
+                extra := '"targetId":' event.targetId ',"callRepeat":' event.callRepeat
             } else if KeyboardStepKind(kind) {
                 name := kind = "key_down" ? UiText("Нажать клавишу", "Key down") : UiText("Отпустить клавишу", "Key up")
                 detail := name ": " KeyboardLabel(event.vk, event.sc)

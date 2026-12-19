@@ -99,6 +99,18 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                 CancelRecording()
             case "recordExtra":
                 AddStepsToSelected()
+            case "insertMacro":
+                if ProfileOperationsAllowed()
+                    WebMacroCall(false, Integer(a), Integer(b), Integer(c), Integer(d), Integer(e))
+            case "editMacroCall":
+                if ProfileOperationsAllowed()
+                    WebMacroCall(true, Integer(a), Integer(b), Integer(c), Integer(d), Integer(e))
+            case "createComposite":
+                if ProfileOperationsAllowed()
+                    WebCreateComposite(Integer(a), String(b), Integer(c))
+            case "openNested":
+                if ProfileOperationsAllowed()
+                    WebOpenNested(Integer(a), Integer(b))
             case "stop":
                 StopPlayback()
             case "rename":
@@ -293,7 +305,7 @@ WebSetDelay(value, startsRaw := "") {
     }
     for row in rows {
         kind := StepKind(macro.events[row])
-        if (kind != "click" && kind != "wheel" && !KeyboardStepKind(kind))
+        if (kind != "click" && kind != "wheel" && kind != "macro_call" && !KeyboardStepKind(kind))
             return WebReport(UiText("Устаревший шаг: удали его.", "Obsolete step: remove it."), "warning")
     }
     ; Compact bulk editing changes pauses before visible actions, not hold times.
@@ -321,4 +333,72 @@ WebSetDelay(value, startsRaw := "") {
     WebReport(saved ? UiText("Паузы обновлены.", "Delays updated.") : UiText("Паузы не изменены: сохранение INI не удалось.", "Delays unchanged: could not save INI."), saved ? "success" : "error")
     if saved
         try WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
+}
+
+; A call is a single editable event. All writes use the same validated,
+; transactional store and step undo history as ordinary steps.
+WebMacroCall(editing, parentId, row, childId, count, delay) {
+    global WebGui
+    macro := GetSelected()
+    if !IsObject(macro) || macro.id != parentId
+        throw ValueError(UiText("Выбор макроса изменился.", "Macro selection changed."))
+    if !ProfileIntegerValid(count, 1, 1000) || !ProfileIntegerValid(delay, 0, 600000)
+        throw ValueError(UiText("Недопустимые повторы или пауза.", "Invalid call repeats or delay."))
+    if !ProfileIntegerValid(childId, 1, 2147483646)
+        throw ValueError("Invalid macro ID")
+    if editing {
+        if row < 1 || row > macro.events.Length || StepKind(macro.events[row]) != "macro_call"
+            throw ValueError(UiText("Шаг не найден.", "Step not found."))
+    } else {
+        if row < 0 || row > macro.events.Length || macro.events.Length >= 10000
+            throw ValueError(UiText("Недопустимая позиция или слишком много шагов.", "Invalid insertion position or too many steps."))
+    }
+    child := FindById(childId)
+    if !IsObject(child)
+        throw ValueError(UiText("Макрос не найден.", "Macro not found."))
+    before := CloneMacroSteps(macro.events)
+    event := {type: "macro_call", targetId: childId, callRepeat: count, delay: delay}
+    if editing
+        macro.events[row] := event
+    else {
+        row := row ? row + 1 : macro.events.Length + 1
+        macro.events.InsertAt(row, event)
+    }
+    if !CommitStepChange(macro, before)
+        return
+    RefreshSteps()
+    SetSelectedRow(row)
+    WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
+    WebReport(UiText("Шаг сохранён.", "Step saved."), "success")
+}
+
+WebCreateComposite(profileId, name, childId) {
+    global SelectedProfileId, WebGui
+    if profileId != SelectedProfileId || !ProfileNameValid(Trim(name)) || !IsObject(FindById(childId))
+        throw ValueError(UiText("Недопустимое название, профиль или макрос.", "Invalid name, profile or macro."))
+    state := ProfileStateClone(CurrentProfileState())
+    id := state.nextMacroId
+    state.macros.Push({id: id, profileId: profileId, name: Trim(name), key: "", enabled: true, repeat: 1,
+        events: [{type: "macro_call", targetId: childId, delay: 0, callRepeat: 1}]})
+    state.nextMacroId += 1
+    CommitProfileEdit(state, profileId, id)
+    WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
+    WebReport(UiText("Макрос создан. При необходимости назначь клавишу.", "Macro created. Assign a hotkey if needed."), "success")
+}
+
+WebOpenNested(parentId, row) {
+    global SelectedProfileId, SelectedId
+    macro := GetSelected()
+    if !IsObject(macro) || macro.id != parentId || row < 1 || row > macro.events.Length
+        return
+    event := macro.events[row]
+    if StepKind(event) != "macro_call"
+        return
+    child := FindById(event.targetId)
+    if !IsObject(child)
+        return
+    if !ProfileMacroVisible(child)
+        SelectApplicationProfile(child.profileId)
+    SelectedId := child.id
+    RefreshSteps(false)
 }
