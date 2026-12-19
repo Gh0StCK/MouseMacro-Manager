@@ -28,21 +28,23 @@ function checkLayout() {
         const toolbar=doc.querySelector('.macro-actions');
         const rect=toolbar.getBoundingClientRect();
         const buttons=[...toolbar.querySelectorAll('button')];
+        assert(buttons.map(b=>b.dataset.action).join(',')==='transferProfile,toggleMacro,deleteMacro',tag+' original three toolbar actions');
+        const [transfer,toggle,remove]=buttons;
+        const expected=doc.documentElement.lang==='en'?'Copy / move':'Копировать / переместить';
+        assert(transfer.textContent.trim()===expected&&transfer.querySelectorAll('svg').length===1,tag+' original transfer button and label');
+        const range=doc.createRange();
+        range.selectNodeContents(transfer.querySelector('span'));
+        const labels=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
         const positions=buttons.map(b=>b.getBoundingClientRect());
-        assert(buttons.length===4,tag+' all macro actions remain available');
-        const [composite,transfer,toggle,remove]=buttons;
-        const expected=doc.documentElement.lang==='en'?['Composite macro','Copy / move']:['Составной макрос','Копировать / переместить'];
-        assert(composite.textContent.trim()===expected[0]&&!composite.querySelector('svg'),tag+' original composite button');
-        assert(transfer.textContent.trim()===expected[1]&&transfer.querySelectorAll('svg').length===1,tag+' original transfer button');
-        for(const button of [composite,transfer]){
-          const range=doc.createRange();
-          range.selectNodeContents(button.querySelector('span')||button);
-          assert([...range.getClientRects()].some(r=>r.width>0&&r.height>0),tag+' text label stays visible');
-        }
-        assert(positions.every(b=>b.width>=31*scale&&b.height>=31*scale),tag+' action buttons keep their usable size');
-        const power=toggle.getBoundingClientRect(), trash=remove.getBoundingClientRect();
-        assert(Math.abs(power.top-trash.top)<=2&&Math.abs(trash.left-power.right-6*scale)<=2,tag+' power and trash buttons stay adjacent when wrapping');
-        assert(positions.every(b=>b.left>=rect.left-1&&b.right<=rect.right+1),tag+' macro toolbar stays in bounds');
+        const [copy,power,trash]=positions;
+        assert(labels.length>0&&labels.every(r=>r.left>=copy.left-1&&r.right<=copy.right+1),tag+' full transfer label stays visible');
+        assert(positions.every(b=>b.left>=rect.left-1&&b.right<=rect.right+1),tag+' toolbar stays in bounds');
+        assert(positions.every(b=>Math.abs((b.top+b.bottom)-(copy.top+copy.bottom))<=3),tag+' toolbar stays on one row');
+        assert(Math.abs(trash.left-power.right-6*scale)<=2&&power.left>=copy.right-1,tag+' icon controls remain adjacent');
+        assert([power,trash].every(b=>b.width>=27.5*scale&&b.width<=32.5*scale&&b.height>=27.5*scale&&b.height<=32.5*scale),tag+' icon button size remains within 28–32 px');
+        const font=parseFloat(win.getComputedStyle(transfer).fontSize);
+        assert(font>=12&&font<=13,tag+' label stays readable');
+        if(rect.width>=260*scale)assert(labels.length===1&&copy.height<=33*scale,tag+' ordinary widths keep the full label on one line');
       }
       const settingsIcon=doc.querySelector('button.icon-button[data-action="settings"] svg');
       const macroIcon=doc.querySelector('button.icon-button[data-action="macroSettings"] svg');
@@ -70,6 +72,15 @@ function checkLayout() {
       assert(win.getComputedStyle(pauseButton.querySelector('.icon-pause')).display==='none'&&win.getComputedStyle(pauseButton.querySelector('.icon-resume')).display!=='none','resume icon visible while paused');
       win.eval('S.paused=false;render()');
       for(const lang of ['ru','en']){
+        for(const width of [1300,1100,950,850,780,720,681,680,550]){
+          frame.style.width=width+'px';
+          win.eval("applyInterfaceLanguage("+JSON.stringify(lang)+");render();");
+          for(const scale of [1,1.25,1.5,2]){
+            doc.documentElement.style.zoom=String(scale);
+            assertMacroToolbar(lang+' '+width+' zoom '+scale,scale);
+          }
+          doc.documentElement.style.zoom='';
+        }
         for(const [width,height] of [[1100,600],[850,480],[680,400],[550,320]]){
           frame.style.width=width+'px';frame.style.height=height+'px';
           win.eval("applyInterfaceLanguage("+JSON.stringify(lang)+");render();");
@@ -337,9 +348,9 @@ function checkLayout() {
       win.eval("closeModal();call=window.deleteOriginalCall;chooseMacro(1);chooseMacro(2,true);render()");
       const actions=selector=>Array.from(doc.querySelectorAll(selector+' [data-action]')).map(b=>b.dataset.action).join(',');
       assert(!doc.querySelector('.menubar,[data-menu],.menu-wrap'),'classic menu removed');
-      assert(actions('#macro-context')==='rename,rekey,macroSettings,transferProfile,toggleMacro,deleteMacro','macro context commands preserved');
+      assert(actions('#macro-context')==='rename,rekey,macroSettings,createComposite,transferProfile,toggleMacro,deleteMacro','composite creation belongs in macro context');
       assert(actions('#step-context')==='addClicks,insertMacro,openNested,editStep,duplicateStep,moveUp,moveDown,deleteStep,undoStep','step context commands preserved');
-      assert(actions('.macro-actions')==='createComposite,transferProfile,toggleMacro,deleteMacro','macro list actions scoped');
+      assert(actions('.macro-actions')==='transferProfile,toggleMacro,deleteMacro','macro list actions scoped');
       assert(actions('.step-tools').split(',').sort().join(',')===actions('#step-context').split(',').filter(x=>x!=='openNested').sort().join(','),'step toolbar commands match context');
       assert(doc.querySelector('.macro-detail-actions [data-action="macroSettings"] svg'),'macro settings beside macro name');
       assert(doc.querySelector('.profile-settings[data-action="manageProfiles"] svg'),'profile settings beside selector');
@@ -455,7 +466,11 @@ function checkLayout() {
       assert(nested.value==='8','search must restore matching target');
       win.eval("closeModal();nestedMacroModal('edit',S.steps[0]);");
       assert(doc.querySelector('#nested-repeat').value==='2'&&doc.querySelector('#nested-delay').value==='5','call edit must keep repeat and delay');
-      win.eval("closeModal();nestedMacroModal('create');");
+      win.eval('closeModal();');
+      doc.querySelector('#macro-list tr[data-id="7"]').dispatchEvent(new win.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:24,clientY:100}));
+      const composite=doc.querySelector('#macro-context [data-action="createComposite"]');
+      assert(!doc.querySelector('#macro-context').hidden&&composite&&!composite.disabled,'composite creation is available on right-click');
+      composite.click();
       assert(doc.querySelector('#nested-name').value.length>0&&doc.querySelector('#nested-target').options.length===3,'composite creation must expose existing macros');
       win.eval('closeModal();');
       win.eval("S.macros=[];S.selected=0;S.steps=[];S.dataKey='empty-ui';render()");
