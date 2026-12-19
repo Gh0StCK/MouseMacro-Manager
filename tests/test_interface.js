@@ -343,3 +343,6 @@ assert.equal(run("S.macros[0].key"),'^F8','reservation never changes the macro b
 assert.equal(run("macroOrigin(S.macros[0],scopedKeys())"),'');
 assert.doesNotMatch(element('#macro-list').innerHTML,/Control hotkey priority/);
 console.log('Configurable control shortcut reservations and live status passed.');
+
+// An earlier fragment in the translation dictionary must not truncate help text.
+for(const phrase of [' — запись и сохранение',' — отмена записи',' — остановка макроса'])assert.doesNotMatch(run('tr('+JSON.stringify(phrase)+')'),/[А-Яа-яЁё]/);
