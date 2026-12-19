@@ -24,12 +24,23 @@ function checkLayout() {
         selected:7,steps:Array.from({length:24},(_,i)=>({n:i+1,type:'click',detail:'Left button: X=12345 Y=-12345 / длинное описание',delay:250})),
         rows:[1,3],canUndo:false,recording:false,playing:false,status:'Очень длинное сообщение состояния '.repeat(7),version:'0.1.0-preview.18',dataKey:'layout'};
       win.eval('S='+JSON.stringify(state)+';selection=[1,3];render();');
+      function assertMacroToolbar(tag,scale=1){
+        const toolbar=doc.querySelector('.macro-actions');
+        const rect=toolbar.getBoundingClientRect();
+        const buttons=[...toolbar.querySelectorAll('button')];
+        const positions=buttons.map(b=>b.getBoundingClientRect());
+        assert(buttons.length===4,tag+' all macro actions remain available');
+        assert(positions.every(b=>b.width>=31*scale&&b.height>=31*scale&&b.height<=34*scale),tag+' action buttons keep their compact size');
+        assert(Math.max(...positions.map(b=>b.top))-Math.min(...positions.map(b=>b.top))<=2,tag+' macro toolbar must not wrap');
+        assert(positions.every(b=>b.left>=rect.left-1&&b.right<=rect.right+1),tag+' macro toolbar stays in bounds');
+      }
       const settingsIcon=doc.querySelector('button.icon-button[data-action="settings"] svg');
       const macroIcon=doc.querySelector('button.icon-button[data-action="macroSettings"] svg');
       assert(settingsIcon.innerHTML!==macroIcon.innerHTML,'global and macro settings must use distinct symbols');
       assert(macroIcon.parentElement.dataset.icon==='file-settings','macro settings icon identity');
       for(const scale of [1,1.25,1.5,2]){
         doc.documentElement.style.zoom=String(scale);
+        assertMacroToolbar('zoom '+scale,scale);
         for(const icon of doc.querySelectorAll('button svg')){
           if(!icon.getClientRects().length)continue;
           const size=icon.closest('.edit-name')?16:20;
@@ -53,6 +64,7 @@ function checkLayout() {
           frame.style.width=width+'px';frame.style.height=height+'px';
           win.eval("applyInterfaceLanguage("+JSON.stringify(lang)+");render();");
           const tag=lang+' '+width+'x'+height;
+          assertMacroToolbar(tag);
           assert(doc.documentElement.lang===lang,tag+' language');
           // Exercise the real toolbar button, not just the modal helper.
           doc.querySelector('.app-tools [data-action="help"]').click();
