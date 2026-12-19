@@ -4,8 +4,8 @@
   "files": {
     "MouseMacro_WebView.ahk": "46bfae2e2413805f4ec300160789b090b5a844f254e3f9c53ab55195f0334660",
     "Start_MouseMacro.ahk": "bb403564399bbb1730f0bb64e365328fd7df424ba80460013c6922d914952ef2",
-    "web/index.html": "5abb3b8b3ec7ee81cc3ececaaebeea784f9349145266c9a1cf1c713d2b156e65",
-    "README.txt": "a7fdd4605c987af8480f3790465304d34bd4affdc3f58beee62a28f575573864",
+    "web/index.html": "49ec90ff6d13ddb219e0c4b4fc46140ee72424a61749d8e355a99e27b9e8af1f",
+    "README.txt": "131a0b574cb7d12656bbac38bef94dd9ebcdf68e590a97c8e2f8cbeef0f7703b",
     "TEST_REPORT.txt": "7e4e36d8023fb5b01a2de0e9ca205e61ac086ea1cf2d33827409470df2b941f3",
     "Update_MouseMacro.cmd": "9932dd426af6c13ff6c74855aef7c8dd0c1631c82af9e8817018af82b7c6cc22",
     "Update_MouseMacro.ps1": "cace3df7772ddbebefa6bf740a7fbb82844fd6788ddb63b36be8d6107e73c105",
@@ -17,7 +17,7 @@
     "src/Storage.ahk": "4e2405642143af81e765b2f485f739742bf188505268c62aed5355457cd82a5c",
     "src/WebViewHost.ahk": "3591963eee8b65014da25e30a64cb0313e6f4742577653727b1ceb4f260cab87",
     "src/WebActions.ahk": "818da6b807689a82dac5316dabe711cd6e5e654ee2095f4cb985ce84f1bac4c7",
-    "web/styles.css": "6e7101dc949b80105f9d7c162101cb812e2ffbc481cc1d98d6db9731ca832b07",
+    "web/styles.css": "93c482cfacbf55008334d64269aec6a00d736d1b7d692fe45f319ace3a776fff",
     "web/app.js": "70aa95ce45825f5fc998915f7d0734b3427210fa5df96f9c7b11c2169d29424e",
     "src/Profiles.ahk": "640d375e041928f3c6c5b3f4a70af7dd1b5e69db4f96bf12ae3faf704648c1de",
     "src/Hotkeys.ahk": "96296c3608466d29036915b60882e796851b5b3e01a40dc52844a8a45eb99887"
