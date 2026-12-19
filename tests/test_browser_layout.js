@@ -312,9 +312,9 @@ function checkLayout() {
       const actions=selector=>Array.from(doc.querySelectorAll(selector+' [data-action]')).map(b=>b.dataset.action).join(',');
       assert(!doc.querySelector('.menubar,[data-menu],.menu-wrap'),'classic menu removed');
       assert(actions('#macro-context')==='rename,rekey,macroSettings,transferProfile,toggleMacro,deleteMacro','macro context commands preserved');
-      assert(actions('#step-context')==='addClicks,editStep,duplicateStep,moveUp,moveDown,deleteStep,undoStep','step context commands preserved');
-      assert(actions('.macro-actions')==='transferProfile,toggleMacro,deleteMacro','macro list actions scoped');
-      assert(actions('.step-tools').split(',').sort().join(',')===actions('#step-context').split(',').sort().join(','),'step toolbar commands match context');
+      assert(actions('#step-context')==='addClicks,insertMacro,openNested,editStep,duplicateStep,moveUp,moveDown,deleteStep,undoStep','step context commands preserved');
+      assert(actions('.macro-actions')==='createComposite,transferProfile,toggleMacro,deleteMacro','macro list actions scoped');
+      assert(actions('.step-tools').split(',').sort().join(',')===actions('#step-context').split(',').filter(x=>x!=='openNested').sort().join(','),'step toolbar commands match context');
       assert(doc.querySelector('.macro-detail-actions [data-action="macroSettings"] svg'),'macro settings beside macro name');
       assert(doc.querySelector('.profile-settings[data-action="manageProfiles"] svg'),'profile settings beside selector');
       assert(doc.querySelector('.app-tools [data-action="settings"] svg'),'application settings in application controls');
