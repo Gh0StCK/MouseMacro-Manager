@@ -266,13 +266,13 @@ check('PlaybackStopCause := "focus_lost"' in ahk
       "Playback stop cause must be recorded")
 
 # Macro hotkeys on mouse buttons fire while the trigger is physically pressed.
-# Playback must defer until release, and F9 must cancel that pending start.
+# Playback must defer until release, and the stop shortcut must cancel that pending start.
 check("if PhysicalMouseButtonHeld()" in ahk and 'QueuePlaybackAfterRelease(id, target, hasKeyboard ? macro.key : "")' in ahk,
       "Mouse hotkey still refuses to start rather than waiting for release")
 check("PlayPendingAfterRelease" in ahk and "SetTimer(PlayPendingAfterRelease, 20)" in ahk,
       "Mouse release callback/timer missing")
 check("CancelPendingPlayback()" in ahk,
-      "Pending mouse-hotkey launch cannot be cancelled with F9")
+      "Pending mouse-hotkey launch cannot be cancelled with the configured stop shortcut")
 
 # The route to updates must be unique; About is informational.
 check(html.count('data-action="checkUpdate"') == 0 and js.count('id="settings-update"') == 1, "Update entry must live in settings")
@@ -295,7 +295,7 @@ check("if interactive\n        WebUpdateMessage(status, version, message)" in ah
 check('id="auto-update"' in js and 'S.autoUpdate===true' in js
       and 'AutoUpdate := ReadAutoUpdate(InterfaceSettingsPath)' in entry
       and 'IniRead(path, "Interface", "AutoUpdate", "0") == "1"' in ahk
-      and 'SetAppSettings(String(a), String(b), String(c), String(d), String(e))' in ahk,
+      and 'SetAppSettings(String(a), String(b), String(c), String(d), String(e), String(f), String(g), String(h))' in ahk,
       "Automatic update preference must be opt-in and persist through the settings bridge")
 check('ShouldAutoInstall(status, interactive, AutoUpdate, BackgroundUpdateBlocked(),' in finish_check
       and 'if ApplyAppUpdate(version)' in finish_check

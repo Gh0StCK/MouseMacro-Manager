@@ -324,3 +324,25 @@ assert.equal(run("estimateTiming([{type:'macro_call',delay:10,callDuration:120,c
 console.log('Nested macro candidates, optional keys and duration passed.');
 // A collapsed run is one visible block and can be the insertion anchor.
 assert.equal(run("pendingPrimary=0;unavailableReason('insertMacro',S.macros[0],{busy:false,count:2,n:2,rawN:2,number:1,shown:[],canCopy:true,moveTargets:[],chosen:[S.macros[0]],selectedGroups:[{},{}],selectedBlocks:[{}]})"),'');
+
+// Service shortcuts must be configurable without changing stored macro keys.
+assert.equal(run("isProtectedKey('F9')"),false,'plain F9 is no longer reserved');
+assert.equal(run("isProtectedKey('^F9')"),true,'default stop shortcut is reserved');
+run("S.serviceKeys={record:'^!g',cancel:'^!esc',stop:'^f8'};S.pendingPlayback=true;render()");
+assert.equal(run("isProtectedKey('^!g')"),true,'record shortcut reserved');
+assert.equal(run("isProtectedKey('^F8')"),true,'custom stop shortcut reserved');
+assert.equal(run("isProtectedKey('^F9')"),false,'old stop shortcut released');
+assert.match(element('#side-status').textContent,/Ctrl\+F8 — cancel launch$/);
+run("S.pendingPlayback=false;S.playing=true;render()");
+assert.match(element('#side-status').textContent,/Ctrl\+F8 — stop playback$/);
+run("S.playing=false;S.macros[0].key='^F8';render()");
+assert.equal(run("macroOrigin(S.macros[0],scopedKeys())"),'Control hotkey priority');
+assert.match(element('#macro-list').innerHTML,/Control hotkey priority/);
+run("delete S.serviceKeys;render()");
+assert.equal(run("S.macros[0].key"),'^F8','reservation never changes the macro binding');
+assert.equal(run("macroOrigin(S.macros[0],scopedKeys())"),'');
+assert.doesNotMatch(element('#macro-list').innerHTML,/Control hotkey priority/);
+console.log('Configurable control shortcut reservations and live status passed.');
+
+// An earlier fragment in the translation dictionary must not truncate help text.
+for(const phrase of [' — запись и сохранение',' — отмена записи',' — остановка макроса'])assert.doesNotMatch(run('tr('+JSON.stringify(phrase)+')'),/[А-Яа-яЁё]/);

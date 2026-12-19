@@ -6,7 +6,7 @@
 ; MouseMacro - multiple mouse-click macros, AutoHotkey v2 / Windows.
 ; Ctrl+Alt+R   Start a new recording / stop and save current recording.
 ; Ctrl+Alt+Esc Cancel current recording.
-; F9           Emergency stop during playback.
+; Ctrl+F9      Default emergency stop during playback; all three controls are configurable.
 ; Each saved macro has its own configurable playback hotkey.
 ; Recorded: left/right/middle mouse clicks and wheel up/down + screen coordinates + timing.
 ; Keyboard: physical VK/SC down/up events only during explicit recording.
@@ -42,6 +42,8 @@ global PlaybackHeldKeys := Map()
 global MacrosPaused := false
 global ProfileHotkeyIndex := ""
 global RegisteredProfileKeys := Map()
+global ServiceKeys := DefaultServiceKeys()
+global RegisteredServiceKeys := Map()
 global ProfileRuntimeReady := false
 global ProfileMutationInProgress := false
 global PendingPlaybackTarget := ""
@@ -511,13 +513,14 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
 
         RunProfileFoundationTests()
         RunNestedMacroTests()
+        RunServiceHotkeyTests()
 
-        ; F9 must cancel a macro scheduled to start after a mouse-button release.
+        ; The configured stop shortcut must cancel a pending mouse-hotkey launch.
         PendingPlaybackId := 42
         PendingPlaybackDeadline := A_TickCount + 5000
         StopPlayback()
         if (PendingPlaybackId != 0 || PendingPlaybackDeadline != 0)
-            throw Error("F9 failed to cancel queued mouse-hotkey playback.")
+            throw Error("Stop control failed to cancel queued mouse-hotkey playback.")
     } catch as err {
         FileAppend(err.Message "`n" err.Stack, A_Temp "\MouseMacro_core_test_error.log", "UTF-8")
         ExitApp(1)
@@ -694,6 +697,12 @@ if UpdateInstallerRunning(A_ScriptDir "\.mousemacro-update.lock") {
     MsgBox(UiText("Выполняется обновление MouseMacro. Дождись его завершения.", "MouseMacro is being updated. Wait for it to finish."), "MouseMacro", "Iconi")
     ExitApp()
 }
+try InitServiceHotkeys()
+catch as err {
+    LogAppError("controls.register", "Could not register control hotkeys", err)
+    MsgBox(UiText("Не удалось зарегистрировать служебные сочетания. Макросы не активированы.", "Could not register control hotkeys. Macros were not activated.") "`n`n" err.Message, "MouseMacro", "Icon!")
+    ExitApp(1)
+}
 try LoadAll()
 catch as err {
     LogAppError("storage.load", "Could not open profile store", err)
@@ -711,10 +720,6 @@ if (A_Args.Length && A_Args[1] = "--auto-update-failed") {
 } else if !(A_Args.Length && A_Args[1] = "--after-auto-update")
     ScheduleBackgroundUpdate(5000)
  ; Public release: temporary runtime measurements remain disabled.
-
-$^!r::ToggleRecording()
-$^!Esc::CancelRecording()
-$F9::StopPlayback()
 
 #HotIf IsRecording && !PickerOpen
 ~*LButton::RecordClick("LButton")
@@ -755,8 +760,135 @@ $F9::StopPlayback()
 
 
 ; Phase-one profile regression suite, isolated from the real user INI and input hooks.
+RunServiceHotkeyTests() {
+    global ServiceKeys, RegisteredServiceKeys, ProfileRuntimeReady, IsRecording, IsPlaying, EditorModalOpen
+    global PendingPlaybackId, PendingPlaybackDeadline, PickerOpen, AppUpdatePending, ProfileMutationInProgress
+    previous := ServiceKeys
+    flags := [ProfileRuntimeReady, IsRecording, IsPlaying, EditorModalOpen, PickerOpen, AppUpdatePending, ProfileMutationInProgress]
+    path := A_Temp "\MouseMacro-controls-" ProcessExist() ".ini"
+    defaults := DefaultServiceKeys()
+    custom := ValidateServiceKeys("+^F10", "!^G", "^F8")
+    try {
+        if !ServiceKeysEqual(ReadServiceKeys(path), defaults) || CanonicalServiceKey("F9") != ""
+            || CanonicalServiceKey("#F9") != "" || CanonicalServiceKey("!F4") != ""
+            throw Error("Control defaults or reserved keyboard combinations are incorrect")
+        duplicateAccepted := false
+        try {
+            ValidateServiceKeys("^F9", "^f9", "^F8")
+            duplicateAccepted := true
+        }
+        if duplicateAccepted
+            throw Error("Duplicate control shortcuts accepted")
+        IniWrite("retained", path, "Interface", "OtherSetting")
+        WriteAppSettings(path, 0, 1, 1, "ru", 0, custom)
+        if !ServiceKeysEqual(ReadServiceKeys(path), custom) || IniRead(path, "Interface", "OtherSetting") != "retained"
+            throw Error("Control shortcut settings round-trip failed")
+        WriteAppSettings(path, 1, 0)
+        if !ServiceKeysEqual(ReadServiceKeys(path), custom)
+            throw Error("Unrelated preference change erased control shortcuts")
+        IniWrite("^F8", path, "Interface", "ControlRecord")
+        if !ServiceKeysEqual(ReadServiceKeys(path), defaults)
+            throw Error("Invalid saved control shortcuts must fall back to defaults")
+
+        PrepareServiceHotkeys(defaults)
+        if RegisteredServiceKeys.Count != 3
+            throw Error("Default control registration failed")
+        PrepareServiceHotkeys(custom)
+        ServiceKeys := custom
+        PruneServiceHotkeys(custom)
+        if (RegisteredServiceKeys.Count != 3 || !RegisteredServiceKeys.Has("*^f8") || RegisteredServiceKeys.Has("*^f9")
+            || ServiceKeyText("record") != "Ctrl+Shift+F10")
+            throw Error("Changing control shortcut registration failed")
+        ProfileRuntimeReady := true
+        IsRecording := false, IsPlaying := false, EditorModalOpen := false, PickerOpen := false
+        AppUpdatePending := false, ProfileMutationInProgress := false
+        if !ServiceHotkeyAllowed("^+f10") || ServiceHotkeyAllowed("*^f8") || ServiceHotkeyAllowed("^!g")
+            throw Error("Idle control gating failed")
+        EditorModalOpen := true
+        if ServiceHotkeyAllowed("^+f10")
+            throw Error("Settings capture must not start a recording")
+        EditorModalOpen := false
+        IsRecording := true
+        if !ServiceHotkeyAllowed("^!g") || !ServiceHotkeyAllowed("^+f10") || ServiceHotkeyAllowed("*^f8")
+            throw Error("Recording control gating failed")
+        if !IsRecordingControlKey(0x79, true, false, true) || !IsRecordingControlKey(0x47, true, true, false)
+            || IsRecordingControlKey(0x78, false, false, false) || IsRecordingControlKey(0x52, true, true, false)
+            || IsRecordingControlKey(0x79, true, true, true) || !IsRecordingControlModifier(0x10) || IsRecordingControlModifier(0x12)
+            throw Error("Recording filter did not follow the custom control keys")
+        if IsRecordingControlKey(0x41) || IsRecordingControlKey(0x79, true, false, true, true)
+            throw Error("Ordinary or Win-modified keys were incorrectly filtered")
+        ; A settings change must invalidate the cached VKs and masks, even
+        ; when both actions share one terminal key with different modifiers.
+        ServiceKeys := ValidateServiceKeys("^F10", "!F10", "^F8")
+        if !IsRecordingControlKey(0x79, true, false, false) || !IsRecordingControlKey(0x79, false, true, false)
+            || IsRecordingControlKey(0x79, true, false, true) || IsRecordingControlKey(0x47, true, true, false)
+            throw Error("Cached recording filter failed to follow changed modifiers")
+        ServiceKeys := custom
+        if !IsRecordingControlKey(0x79, true, false, true)
+            throw Error("Restoring a previous control configuration failed")
+        IsRecording := false
+        IsPlaying := true
+        if !ServiceHotkeyAllowed("*^f8") || ServiceHotkeyAllowed("^+f10") || ServiceHotkeyAllowed("^!g")
+            throw Error("Playback control gating failed")
+        IsPlaying := false
+        PendingPlaybackId := 42, PendingPlaybackDeadline := A_TickCount + 5000
+        if !ServiceHotkeyAllowed("*^f8")
+            throw Error("Stop control unavailable during pending playback")
+        RunServiceHotkey("*^f8")
+        if PendingPlaybackId || PendingPlaybackDeadline
+            throw Error("Custom stop did not cancel pending playback")
+        RunControlInputSmokeTest()
+    } finally {
+        ProfileRuntimeReady := flags[1], IsRecording := flags[2], IsPlaying := flags[3], EditorModalOpen := flags[4]
+        PickerOpen := flags[5], AppUpdatePending := flags[6], ProfileMutationInProgress := flags[7]
+        ServiceKeys := previous
+        PrepareServiceHotkeys(previous)
+        PruneServiceHotkeys(previous)
+        try FileDelete(path)
+    }
+}
+
+; Exercise the actual registered stop hook on the Windows test desktop.
+; Only a dedicated, empty test window and a fake queued playback are used:
+; no real macro or recording is launched, and no user data is accessed.
+RunControlInputSmokeTest() {
+    global PendingPlaybackId, PendingPlaybackDeadline, IsPlaying, StopRequested, PlaybackStopCause
+    testWindow := Gui("+ToolWindow", "MouseMacro control input test")
+    try {
+        testWindow.Show("w240 h80")
+        WinActivate("ahk_id " testWindow.Hwnd)
+        if !WinWaitActive("ahk_id " testWindow.Hwnd, , 2)
+            throw Error("Could not activate isolated control test window")
+        PendingPlaybackId := 42, PendingPlaybackDeadline := A_TickCount + 5000
+        SendLevel(0)
+        SendEvent("^{F8}")
+        Sleep(80)
+        if PendingPlaybackId != 42
+            throw Error("Default-level macro input triggered the emergency stop")
+        SendLevel(2)
+        SendEvent("^+{F8}") ; Extra held Shift must not prevent the stop.
+        deadline := A_TickCount + 1000
+        while PendingPlaybackId && A_TickCount < deadline
+            Sleep(10)
+        if PendingPlaybackId || PendingPlaybackDeadline
+            throw Error("Registered emergency stop did not cancel queued playback")
+        IsPlaying := true, StopRequested := false, PlaybackStopCause := ""
+        SendEvent("^{F8}")
+        deadline := A_TickCount + 1000
+        while !StopRequested && A_TickCount < deadline
+            Sleep(10)
+        if !StopRequested || PlaybackStopCause != "manual_stop"
+            throw Error("Registered emergency stop did not interrupt playback")
+    } finally {
+        SendLevel(0)
+        IsPlaying := false, StopRequested := false, PlaybackStopCause := ""
+        CancelPendingPlayback()
+        testWindow.Destroy()
+    }
+}
+
 RunProfileFoundationTests() {
-    global RegisteredProfileKeys, AppLanguage
+    global RegisteredProfileKeys, AppLanguage, ServiceKeys
     previousLanguage := AppLanguage
     try {
         AppLanguage := "ru"
@@ -783,10 +915,22 @@ RunProfileFoundationTests() {
         state.macros.Push({id: index, profileId: profile.id, enabled: true, name: "Macro " index,
             key: "^!F6", repeat: 2, events: CloneMacroSteps(events)})
     state.nextMacroId := 4
-    if (CanonicalMacroKey("!^F6") != "^!f6" || CanonicalMacroKey("F9") != ""
+    if (CanonicalMacroKey("!^F6") != "^!f6" || CanonicalMacroKey("F9") != "f9" || ValidateMacroKey("^F9").key != ""
         || CanonicalMacroKey("^^F6") != "" || CanonicalMacroKey("~F6") != "")
         throw Error("Hotkey normalization or reserved key protection failed")
     index := BuildProfileHotkeyIndex(state)
+    before := ServiceKeys
+    try {
+        ServiceKeys := ValidateServiceKeys("^!r", "^!esc", "^!f6")
+        ValidateProfileState(state)
+        if (state.macros[1].key != "^!F6" || ValidateMacroKey("^!F6").key != ""
+            || ResolveProfileHotkey(index, "^!F6", "C:\Tools\A.exe") != 0)
+            throw Error("Service shortcut did not shadow the existing hotkey")
+    } finally {
+        ServiceKeys := before
+    }
+    if ResolveProfileHotkey(index, "^!F6", "C:\Tools\A.exe") != 1
+        throw Error("Changing the service shortcut must restore the macro hotkey")
     try {
         PrepareProfileHotkeys(index)
         if (RegisteredProfileKeys.Count != 1)

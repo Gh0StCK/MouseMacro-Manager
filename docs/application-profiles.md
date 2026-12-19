@@ -18,7 +18,7 @@ Application profiles were introduced in `0.1.0-preview.19`. This document descri
 - Recording ownership stays fixed once recording starts. Appending steps retains the existing macro's profile; newly created profiles remain even if the subsequent hotkey picker is canceled.
 - Copying macros creates independent events and new IDs. Moving preserves IDs. Key conflicts request a replacement key; group operations are transactional. Deleting a nonempty profile requires explicit selection of how to handle its macros.
 - Playback starts via an assigned hotkey. Application-scoped playback only targets the matching foreground window; the manager does not activate a target for playback. HWND/PID/EXE and focus checks prevent stale execution on a best-effort basis, not as an atomic Windows input guarantee.
-- Common playback can span multiple windows. Application-scoped playback stops when the target loses focus. F9 stops playback, and cleanup releases injected keys and the mouse guard. Edit and undo operations retain macro ownership.
+- Common playback can span multiple windows. Application-scoped playback stops when the target loses focus. Ctrl+F9 stops playback, and cleanup releases injected keys and the mouse guard. Edit and undo operations retain macro ownership.
 
 ## Storage, migration and updates
 
@@ -39,6 +39,6 @@ Application profiles were introduced in `0.1.0-preview.19`. This document descri
 | `src/LegacyGui.ahk` | Native window/tray helpers, profile notifications and recording prompt |
 | `src/WebActions.ahk`, `src/WebViewHost.ahk`, `web/` | Editor controls and AHK/WebView2 bridge |
 
-The [Windows CI workflow](../.github/workflows/validate-ahk.yml) covers core profile and migration contracts, hotkey index logic, bridge commands, responsive RU/EN layout, tray behavior and update integrity. For actual input behavior, manually verify profile switching, hotkey pass-through, recording, loss of focus during playback, F9, and restoration of saved data. CI success is not a substitute for hands-on testing.
+The [Windows CI workflow](../.github/workflows/validate-ahk.yml) covers core profile and migration contracts, hotkey index logic, bridge commands, responsive RU/EN layout, tray behavior and update integrity. For actual input behavior, manually verify profile switching, hotkey pass-through, recording, loss of focus during playback, Ctrl+F9, and restoration of saved data. CI success is not a substitute for hands-on testing.
 
 The original draft implementation plan remains in Git history; its staged rollout instructions are no longer applicable to the published application.

@@ -64,7 +64,15 @@ ReadAutoUpdate(path) {
         return false
 }
 
-WriteAppSettings(path, minimized, notifications, autoRecord := 1, language := "", autoUpdate := 0) {
+ReadServiceKeys(path) {
+    defaults := DefaultServiceKeys()
+    try return ValidateServiceKeys(IniRead(path, "Interface", "ControlRecord", defaults.record),
+        IniRead(path, "Interface", "ControlCancel", defaults.cancel), IniRead(path, "Interface", "ControlStop", defaults.stop))
+    catch
+        return defaults
+}
+
+WriteAppSettings(path, minimized, notifications, autoRecord := 1, language := "", autoUpdate := 0, keys := "") {
     if (!ProfileIntegerValid(minimized, 0, 1) || !ProfileIntegerValid(notifications, 0, 1)
         || !ProfileIntegerValid(autoRecord, 0, 1) || !ProfileIntegerValid(autoUpdate, 0, 1))
         throw ValueError("Invalid interface preferences")
@@ -77,14 +85,19 @@ WriteAppSettings(path, minimized, notifications, autoRecord := 1, language := ""
     pairs := RegExReplace(pairs, "im)^(StartMinimized|ProfileNotifications|AutoRecordProfile|AutoUpdate)=.*(?:\R|$)", "")
     if language != ""
         pairs := RegExReplace(pairs, "im)^Language=.*(?:\R|$)", "")
+    if IsObject(keys) {
+        keys := ValidateServiceKeys(keys.record, keys.cancel, keys.stop)
+        pairs := RegExReplace(pairs, "im)^(ControlRecord|ControlCancel|ControlStop)=.*(?:\R|$)", "")
+    }
     pairs := RTrim(pairs, "`r`n")
     IniWrite((pairs != "" ? pairs "`n" : "") "StartMinimized=" minimized "`nProfileNotifications=" notifications "`nAutoRecordProfile=" autoRecord
-        . "`nAutoUpdate=" autoUpdate . (language != "" ? "`nLanguage=" language : ""), path, "Interface")
+        . "`nAutoUpdate=" autoUpdate . (language != "" ? "`nLanguage=" language : "")
+        . (IsObject(keys) ? "`nControlRecord=" keys.record "`nControlCancel=" keys.cancel "`nControlStop=" keys.stop : ""), path, "Interface")
 }
 
-SetAppSettings(startValue, noticeValue, autoValue, language := "", updateValue := "0") {
+SetAppSettings(startValue, noticeValue, autoValue, language := "", updateValue := "0", recordKey := "", cancelKey := "", stopKey := "") {
     global StartMinimized, ProfileNotifications, AutoRecordProfile, AutoUpdate, LastObservedProfile, InterfaceSettingsPath, WebGui
-    global IsRecording, IsPlaying, PickerOpen, AppUpdatePending, AppLanguage, WebLastState
+    global IsRecording, IsPlaying, PickerOpen, AppUpdatePending, AppLanguage, WebLastState, ServiceKeys
     if (IsRecording || IsPlaying || PickerOpen || AppUpdatePending)
         return WebReport(UiText("Сначала заверши текущую операцию.", "Finish the current operation first."), "warning")
     if (!(startValue ~= "^[01]$") || !(noticeValue ~= "^[01]$") || !(autoValue ~= "^[01]$") || !(updateValue ~= "^[01]$"))
@@ -94,9 +107,25 @@ SetAppSettings(startValue, noticeValue, autoValue, language := "", updateValue :
         language := AppLanguage
     if (language != "ru" && language != "en")
         throw ValueError("Unsupported interface language")
-    if (minimized != StartMinimized || notifications != ProfileNotifications || autoRecord != AutoRecordProfile || autoUpdate != AutoUpdate || language != AppLanguage) {
-        ; Change runtime values only after the native settings write succeeds.
-        WriteAppSettings(InterfaceSettingsPath, minimized, notifications, autoRecord, language, autoUpdate)
+    keys := recordKey = "" && cancelKey = "" && stopKey = "" ? ServiceKeys : ValidateServiceKeys(recordKey, cancelKey, stopKey)
+    keysChanged := !ServiceKeysEqual(keys, ServiceKeys)
+    if (minimized != StartMinimized || notifications != ProfileNotifications || autoRecord != AutoRecordProfile || autoUpdate != AutoUpdate || language != AppLanguage || keysChanged) {
+        ; Stage new variants first. The context predicate keeps them dormant
+        ; until the settings are saved; failures leave the prior controls active.
+        try {
+            if keysChanged
+                PrepareServiceHotkeys(keys)
+            WriteAppSettings(InterfaceSettingsPath, minimized, notifications, autoRecord, language, autoUpdate, keys)
+        } catch as err {
+            PruneServiceHotkeys(ServiceKeys)
+            throw err
+        }
+        if keysChanged {
+            ServiceKeys := keys
+            PruneServiceHotkeys(ServiceKeys)
+            InvalidateWebData()
+            WebLastState := ""
+        }
         if (notifications != ProfileNotifications)
             LastObservedProfile := 0
         StartMinimized := minimized
@@ -564,7 +593,7 @@ PublishWebState(force := false, *) {
     global WebGui, WebLastState, SelectedId, IsRecording, IsPlaying
     global AppLanguage, SelectedProfileId, MacrosPaused, ProfileMutationInProgress
     global PendingPlaybackId, ProfileRuntimeReady, AppUpdatePending, UpdateCheckRequest, UpdateCheckInteractive, AvailableUpdateVersion
-    global StartMinimized, ProfileNotifications, AutoRecordProfile, AutoUpdate, Diagnostics
+    global StartMinimized, ProfileNotifications, AutoRecordProfile, AutoUpdate, Diagnostics, ServiceKeys
     if !IsObject(WebGui) || ProfileMutationInProgress
         return
     visible := force || WebWindowVisible()
@@ -604,6 +633,7 @@ PublishWebState(force := false, *) {
         . ',"profileNotifications":' (ProfileNotifications ? 'true' : 'false')
         . ',"autoRecordProfile":' (AutoRecordProfile ? 'true' : 'false')
         . ',"autoUpdate":' (AutoUpdate ? 'true' : 'false')
+        . ',"serviceKeys":{"record":' WebJsonQuote(ServiceKeys.record) ',"cancel":' WebJsonQuote(ServiceKeys.cancel) ',"stop":' WebJsonQuote(ServiceKeys.stop) '}'
         . ',"dataKey":' WebJsonQuote(tables.key)
     header := result
     result := ',"rows":['
@@ -661,9 +691,7 @@ PublishWebActivity(force := false) {
     if (!force && result = lastActivity)
         return
     if (IsRecording && IsObject(Draft)) {
-        hint := RecordingTargetId
-            ? UiText("Добавление шагов: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Adding steps: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel")
-            : UiText("Запись: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Recording: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel")
+        hint := RecordingControlHint(RecordingTargetId)
         ShowRecordingHint(hint "`n" UiText("Записано: ", "Recorded: ") (CompactStepView ? compactCount : eventCount))
     }
     try {

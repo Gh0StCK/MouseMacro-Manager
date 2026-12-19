@@ -2,6 +2,12 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.31 — 2026-12-19
+
+- Make record/save, cancel and emergency stop shortcuts configurable in application settings. Default stop is now Ctrl+F9; plain F9 can be recorded or assigned to a macro. Control shortcuts take priority without erasing conflicting macro bindings; changing the control shortcut restores the binding.
+- Filter recording controls by cached terminal key and modifier mask; ordinary keystrokes need no additional modifier queries. Avoid redundant service-key checks during macro table rendering and foreground-window lookup for shadowed shortcuts.
+- Extend RU/EN settings, persistence, dispatch, keyboard filtering, conflict and stop regression coverage. Add a comparative renderer benchmark for development (not part of the installed app).
+
 ## 0.1.0-preview.30 — 2026-12-19
 
 - Clarify the profile manager: make Change name and settings the primary action, group the other existing commands, show the executable filename, macro count and enabled state, and keep the full path available in a tooltip and editor. Test that renaming preserves the profile ID and executable binding.

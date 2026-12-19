@@ -353,6 +353,9 @@ tbody tr.macro-section:hover td{background:#edf1f6}
 button.icon-button[data-icon="select"][aria-pressed="true"],#step-detail-toggle[aria-pressed="true"]{color:var(--accent);border-color:#83b3e3;background:#e4f0ff}
 .settings-section{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
 .settings-section .hint{margin:0 0 8px}
+.control-key-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,42%);gap:8px;align-items:center;margin-top:8px}
+.control-key-row label{margin:0}
+#control-defaults,#control-conflicts{margin-top:8px}
 .step-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex-shrink:0}
 .step-tools>.tool-button{flex:0 1 auto;min-height:32px;padding:5px 8px}
 .step-order{display:flex;gap:4px;flex:0 0 auto}

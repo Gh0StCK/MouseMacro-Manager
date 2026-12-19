@@ -429,7 +429,7 @@ InstallAppIcon(gui, iconPath := "") {
 ExitManager(*) {
     global IsRecording, IsPlaying
     if IsPlaying {
-        MsgBox(UiText("Сначала останови воспроизведение клавишей F9.", "Stop playback with F9 first."), "MouseMacro")
+        MsgBox(UiText("Сначала останови воспроизведение сочетанием ", "Stop playback first using ") ServiceKeyText("stop") ".", "MouseMacro")
         return
     }
     if IsRecording {
