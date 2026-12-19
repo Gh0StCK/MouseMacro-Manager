@@ -63,3 +63,7 @@ WebView2 is the only application UI. Macro and step selection and status are kep
 These checks do not replace hands-on testing of mouse hooks, WebView2 interactions, DPI scaling or multiple monitors. Keyboard recording is physical key-event based, not layout-independent Unicode text. Drag recording and horizontal scrolling are not supported. Click hold duration is fixed during playback rather than recorded.
 
 This is a preview release, not a fully validated production application. It is not code-signed. The external WebViewToo dependency has its own MIT license.
+
+## Nested macros
+
+Use **Insert macro** after the selected step (or append when none is selected). The call references the original, so edits propagate. Double-click to replace it, set per-call repeats (independent of standalone repeats), or set its delay. Right-click a call to open the original. **Composite macro** creates a new macro from an existing one. Choose **No hotkey** in the hotkey picker for a reusable macro. Calls are limited to the caller's profile and Common; explicit Common calls remain available even if Common hotkeys are hidden. F9 stops the whole chain. Dependencies prevent deletion or incompatible transfer. A new profile format is used only when needed; the first conversion preserves the previous file as `.pre-nested.bak`. Older versions cannot open format 3.

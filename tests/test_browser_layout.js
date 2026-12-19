@@ -420,6 +420,18 @@ function checkLayout() {
       assert(win.confirmCount===1,'double click must not repeat confirmation');
       assert(!ok.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',repeat:true,bubbles:true,cancelable:true})),'held Enter must not repeatedly activate buttons');
       win.eval('closeModal();');
+      win.eval(`S.macros=[{id:7,name:'Root',key:'F8',profileId:1,count:1,repeat:1,calls:[8]},{id:8,name:'Reusable',key:'',profileId:1,count:1,repeat:5,calls:[],duration:60},{id:9,name:'Cycle',key:'F9',profileId:1,count:1,repeat:1,calls:[7]}];S.selected=7;S.selectedProfile=1;S.steps=[{n:1,type:'macro_call',targetId:8,callRepeat:2,delay:5,detail:'Macro: Reusable ×2'}];S.rows=[1];S.dataKey='calls';selection=[1];macroSelection=[7];pendingPrimary=0;render();nestedMacroModal('insert');`);
+      const nested=doc.querySelector('#nested-target'),search=doc.querySelector('#nested-search');
+      assert(nested.options.length===1&&nested.value==='8','nested picker must hide cycles and self');
+      search.value='missing';search.dispatchEvent(new win.Event('input'));
+      assert(!nested.value,'search must not retain an invisible target');
+      search.value='reus';search.dispatchEvent(new win.Event('input'));
+      assert(nested.value==='8','search must restore matching target');
+      win.eval("closeModal();nestedMacroModal('edit',S.steps[0]);");
+      assert(doc.querySelector('#nested-repeat').value==='2'&&doc.querySelector('#nested-delay').value==='5','call edit must keep repeat and delay');
+      win.eval("closeModal();nestedMacroModal('create');");
+      assert(doc.querySelector('#nested-name').value.length>0&&doc.querySelector('#nested-target').options.length===3,'composite creation must expose existing macros');
+      win.eval('closeModal();');
       win.eval("S.macros=[];S.selected=0;S.steps=[];S.dataKey='empty-ui';render()");
       assert(doc.querySelector('#macro-list').textContent.includes('Ctrl+Alt+R'),'empty list must describe actual recording shortcut');
       document.documentElement.dataset.result='pass';

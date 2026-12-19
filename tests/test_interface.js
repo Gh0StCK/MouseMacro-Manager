@@ -313,3 +313,12 @@ assert.match(element('#modal-content').innerHTML,/id="auto-update" type="checkbo
 run("S.autoUpdate=true;applyInterfaceLanguage('en');settingsModal()");
 assert.match(element('#modal-content').innerHTML,/id="auto-update" type="checkbox" checked> Install updates automatically/);
 console.log('Opt-in automatic update toggle and localization passed.');
+
+// Nested macro picker: only eligible targets; IDs, not hotkeys/names, identify links.
+run(`S={macros:[{id:1,name:'Root',key:'F8',profileId:2,calls:[2]},{id:2,name:'Reusable',key:'',profileId:2,calls:[]},{id:3,name:'Cycle',key:'F7',profileId:2,calls:[1]},{id:4,name:'Common',key:'',profileId:1,calls:[]},{id:5,name:'Foreign',key:'F5',profileId:3,calls:[]}],profiles:[{id:1,name:'Common'},{id:2,name:'App'},{id:3,name:'Other'}],selected:1,selectedProfile:2,steps:[],rows:[]};applyInterfaceLanguage('en');`);
+assert.equal(run("nestedCandidates(1,2,'').map(m=>m.id).sort().join(',')"),'2,4');
+assert.equal(run("nestedCandidates(1,2,'reus').map(m=>m.id).join(',')"),'2');
+assert.equal(run("nestedCandidates(0,1,'').map(m=>m.id).join(',')"),'4');
+assert.equal(run("buildTransferPlan([S.macros[1],S.macros[3]],1).entries.some(m=>m.conflict)"),false);
+assert.equal(run("estimateTiming([{type:'macro_call',delay:10,callDuration:120,callRepeat:3},{type:'click',delay:20}],2).ms"),930);
+console.log('Nested macro candidates, optional keys and duration passed.');

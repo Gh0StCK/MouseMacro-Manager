@@ -512,6 +512,8 @@ CheckKey(key, skipId := 0, profileId := 0) {
     original := FindById(skipId)
     if !profileId
         profileId := IsObject(original) ? original.profileId : SelectedProfileId
+    if key = ""
+        return true ; Optional binding; an enabled reusable macro is still callable.
     result := ValidateMacroKey(key)
     if (result.key = "") {
         DiagnosticEvent("picker_validation", "result=invalid | profile=" profileId)

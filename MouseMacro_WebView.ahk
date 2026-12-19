@@ -510,6 +510,7 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             throw Error("Empty macro list retained an invalid selection.")
 
         RunProfileFoundationTests()
+        RunNestedMacroTests()
 
         ; F9 must cancel a macro scheduled to start after a mouse-button release.
         PendingPlaybackId := 42
@@ -1018,6 +1019,119 @@ RunProfileFoundationTests() {
             rejected := true
         if (!rejected || FileExist(invalidNew) || FileRead(invalid) != invalidOriginal)
             throw Error("Corrupt legacy data must never be partially imported")
+    } finally {
+        try DirDelete(dir, true)
+    }
+}
+
+; Pure data/graph tests: no live input, no user INI.
+RunNestedMacroTests() {
+    global PlaybackProgress, PlaybackHeldKeys, StopRequested, IsPlaying, PlaybackStopCause
+    call := ParseStep("M|25|2|3")
+    if !IsObject(call) || StepKind(call) != "macro_call" || SerializeStep(call) != "M|25|2|3"
+        throw Error("Macro call encoding")
+    if IsObject(ParseStep("M|0|2|0")) || IsObject(ParseStep("M|0|0|1"))
+        throw Error("Invalid macro call accepted")
+    state := NewProfileState()
+    leaf := {id: 2, profileId: 1, enabled: true, name: "Leaf", key: "", repeat: 9,
+        events: [ParseStep("10|LButton|1|2")]}
+    root := {id: 1, profileId: 1, enabled: true, name: "Root", key: "F8", repeat: 2,
+        events: [call, ParseStep("20|LButton|2|3")]}
+    state.macros := [root, leaf], state.nextMacroId := 3
+    ValidateProfileState(state)
+    index := BuildProfileHotkeyIndex(state)
+    if index.byProfile[1].Count != 1
+        throw Error("Keyless macro registered as a hotkey")
+    graph := MacroCallGraph(state)
+    if graph[1].count != 4 || graph[1].duration != 275 || graph[1].depth != 2
+        throw Error("Call repeat/timing must ignore standalone repeat")
+    leaf.name := "Renamed"
+    if MacroCallGraph(state)[1].count != 4
+        throw Error("Rename broke ID link")
+    leaf.enabled := false
+    if MacroCallGraph(state)[1].problem = ""
+        throw Error("Disabled child not detected in preflight")
+    leaf.enabled := true
+    copied := ProfileTransferBatch(state, [{id: 1, key: "F7"}, {id: 2, key: ""}], 1)
+    if copied.state.macros[3].events[1].targetId != copied.ids[2] || root.events[1].targetId != 2
+        throw Error("Batch copy must remap only copied links")
+    old := leaf.events
+    leaf.events := [ParseStep("M|0|1|1")]
+    rejected := false
+    try ValidateProfileState(state)
+    catch ValueError
+        rejected := true
+    if !rejected
+        throw Error("Indirect cycle accepted")
+    leaf.events := old
+    broken := ProfileStateClone(state)
+    broken.macros.Pop()
+    rejected := false
+    try ValidateProfileState(broken)
+    catch ValueError
+        rejected := true
+    if !rejected
+        throw Error("Deleting referenced macro accepted")
+    ; A second call to the same child is not a cycle.
+    root.events.Push(ParseStep("M|0|2|1"))
+    if MacroCallGraph(state)[1].count != 5
+        throw Error("Repeated sibling link rejected or miscounted")
+    root.events.Pop()
+    ; Calls must not start with a parent-injected key still held.
+    root.events.InsertAt(1, ParseStep("K|0|16|42|D"))
+    if MacroCallGraph(state)[1].problem = ""
+        throw Error("Held key crossing call boundary accepted for playback")
+    root.events.RemoveAt(1)
+    scoped := ProfileAdd(state, "App", "C:\Tools\Nested.exe").state
+    scoped.macros[2] := leaf.Clone()
+    scoped.macros[2].profileId := 2
+    rejected := false
+    try ValidateProfileState(scoped)
+    catch ValueError
+        rejected := true
+    if !rejected
+        throw Error("Common macro allowed to call a scoped macro")
+    ; A harmless unheld key_up exercises the actual recursive playback loop,
+    ; repeats and root progress without sending any OS input.
+    silentLeaf := leaf.Clone()
+    silentLeaf.events := [ParseStep("K|0|65|30|U")]
+    silentRoot := root.Clone()
+    silentRoot.events := [ParseStep("M|0|2|3"), ParseStep("K|0|65|30|U")]
+    session := {heldButton: "", stopReason: "", hasKeyboard: true, executed: 0,
+        lateTotal: 0, lateMax: 0, macros: Map(1, silentRoot, 2, silentLeaf)}
+    PlaybackHeldKeys := Map(), PlaybackProgress := {completed: 0}
+    StopRequested := false, PlaybackStopCause := ""
+    if !PlaybackRunSteps(silentRoot, 2, "", session, Map(), true)
+        || session.executed != 8 || PlaybackProgress.completed != 4
+        throw Error("Nested playback repeat/parent progress incorrect")
+    silentLeaf.events[1].delay := 250
+    session.executed := 0, PlaybackProgress.completed := 0
+    IsPlaying := true
+    try {
+        SetTimer(StopPlayback, -10)
+        if PlaybackRunSteps(silentRoot, 2, "", session, Map(), true)
+            || session.executed != 0 || PlaybackProgress.completed != 0
+            throw Error("Stop did not cancel entire nested chain")
+    } finally {
+        SetTimer(StopPlayback, 0)
+        IsPlaying := false, StopRequested := false, PlaybackProgress := "", PlaybackStopCause := ""
+    }
+    dir := A_Temp "\MouseMacro_nested_test_" ProcessExist() "_" A_TickCount
+    DirCreate(dir)
+    try {
+        path := dir "\profiles.ini"
+        plain := NewProfileState()
+        plain.macros := [{id: 1, profileId: 1, enabled: true, name: "Original", key: "F8", repeat: 1,
+            events: [ParseStep("10|LButton|1|2")]}]
+        plain.nextMacroId := 2
+        WriteProfileStore(plain, path)
+        WriteProfileStore(state, path)
+        oldStore := ReadProfileStore(path ".pre-nested.bak")
+        if oldStore.macros[1].name != "Original"
+            throw Error("Pre-schema-3 backup missing")
+        loaded := ReadProfileStore(path)
+        if loaded.macros[2].key != "" || SerializeStep(loaded.macros[1].events[1]) != "M|25|2|3"
+            throw Error("Nested macro round trip")
     } finally {
         try DirDelete(dir, true)
     }

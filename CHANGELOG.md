@@ -2,6 +2,10 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.26 — development candidate
+
+- Add linked macro calls with per-call delays and repeats, searchable insertion, composite creation, optional hotkeys, and guarded nested playback. Validate profile dependencies and cycles; preserve a schema-2 backup before writing schema 3.
+
 ## 0.1.0-preview.25 — 2026-12-19
 
 - Add opt-in automatic installation of a newer version found by the single startup check; keep notification-only behavior by default and manual confirmation for manual checks. Reuse checksum verification and backups, snapshot local INI files before unattended installation, and recover the application after failure without a startup retry loop. Prevent concurrent updating and reopening during file replacement.

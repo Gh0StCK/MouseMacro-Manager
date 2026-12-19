@@ -70,6 +70,14 @@ LoadAll() {
 
 ParseStep(encoded) {
     parts := StrSplit(encoded, "|")
+    if parts.Length = 4 && parts[1] = "M" {
+        if !(parts[2] ~= "^\d{1,10}$") || !(parts[3] ~= "^\d{1,10}$") || !(parts[4] ~= "^\d{1,4}$")
+            return ""
+        delay := Integer(parts[2]), id := Integer(parts[3]), count := Integer(parts[4])
+        if !ProfileIntegerValid(delay, 0, 2147483647) || !ProfileIntegerValid(id, 1, 2147483646) || !ProfileIntegerValid(count, 1, 1000)
+            return ""
+        return {type: "macro_call", delay: delay, targetId: id, callRepeat: count}
+    }
     ; K = physical keyboard action: delay, VK, SC, D/U. Legacy mouse
     ; records are unchanged and remain readable.
     if ((parts.Length = 5 || parts.Length = 6) && parts[1] = "K") {
@@ -128,6 +136,11 @@ ParseStep(encoded) {
 ; Shared event encoding for the legacy and profile stores.
 SerializeStep(event) {
     kind := StepKind(event)
+    if kind = "macro_call" {
+        if !ProfileIntegerValid(event.delay, 0, 2147483647) || !ProfileIntegerValid(event.targetId, 1, 2147483646) || !ProfileIntegerValid(event.callRepeat, 1, 1000)
+            throw ValueError("Invalid macro call")
+        return "M|" event.delay "|" event.targetId "|" event.callRepeat
+    }
     if KeyboardStepKind(kind) {
         if !KeyboardCodesValid(event.vk, event.sc) || !ProfileIntegerValid(event.delay, 0, 2147483647)
             throw ValueError("Invalid keyboard event")
@@ -182,8 +195,7 @@ ProfileReadSteps(path, section, count, legacy := false) {
 ReadProfileStore(path) {
     if !FileExist(path)
         throw ValueError("Profile store missing")
-    if (ProfileReadInt(path, "Settings", "SchemaVersion", 2, 2) != 2)
-        throw ValueError("Unsupported profile schema")
+    schema := ProfileReadInt(path, "Settings", "SchemaVersion", 2, 3)
     state := NewProfileState()
     state.profiles := []
     state.paused := ProfileReadInt(path, "Settings", "Paused", 0, 1)
@@ -210,6 +222,8 @@ ReadProfileStore(path) {
             events: ProfileReadSteps(path, section, ProfileReadInt(path, section, "StepCount", 1, 10000))})
     }
     ValidateProfileState(state)
+    if schema = 2 && ProfileStoreSchema(state) = 3
+        throw ValueError("Nested macro data requires profile schema 3")
     return state
 }
 
@@ -251,8 +265,21 @@ ProfileIniText(value, section, key) {
     return '"' value '"'
 }
 
+ProfileStoreSchema(state) {
+    for macro in state.macros {
+        if macro.key = ""
+            return 3
+        for event in macro.events {
+            if StepKind(event) = "macro_call"
+                return 3
+        }
+    }
+    return 2
+}
+
 WriteProfileStore(state, path) {
     ValidateProfileState(state)
+    schema := ProfileStoreSchema(state)
     temp := path ".tmp"
     try {
         if FileExist(temp)
@@ -261,7 +288,7 @@ WriteProfileStore(state, path) {
         ; Avoid the per-key Windows INI write/cache flush overhead.
         file := FileOpen(temp, "w", "UTF-16")
         try {
-            text := "[Settings]`r`nSchemaVersion=2`r`nPaused=" (state.paused ? 1 : 0)
+            text := "[Settings]`r`nSchemaVersion=" schema "`r`nPaused=" (state.paused ? 1 : 0)
                 . "`r`nSelectedProfileId=" state.selectedProfileId "`r`nProfileCount=" state.profiles.Length
                 . "`r`nMacroCount=" state.macros.Length "`r`nNextProfileId=" state.nextProfileId
                 . "`r`nNextMacroId=" state.nextMacroId "`r`n"
@@ -317,6 +344,8 @@ WriteProfileStore(state, path) {
         if FileExist(path) {
             ; Do not overwrite a known-good backup with a corrupt store.
             ReadProfileStore(path)
+            if schema = 3 && IniRead(path, "Settings", "SchemaVersion") = "2" && !FileExist(path ".pre-nested.bak")
+                FileCopy(path, path ".pre-nested.bak")
             FileCopy(path, path ".bak", true)
         }
         if !DllCall("Kernel32\MoveFileExW", "Str", temp, "Str", path, "UInt", 9, "Int")
