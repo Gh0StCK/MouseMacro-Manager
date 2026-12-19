@@ -2,6 +2,10 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.29 — 2026-12-19
+
+- Restore the original three macro toolbar actions. Move composite macro creation into the existing macro context menu. Keep the toolbar on one row using bounded responsive button sizing (28–32 px for icon buttons) and a 300 px minimum sidebar width in the side-by-side layout. Verify both interface languages at 550–1300 px and up to 200% zoom.
+
 ## 0.1.0-preview.28 — 2026-12-19
 
 - Restore the original macro toolbar buttons and text labels. Keep the enable/disable and delete buttons adjacent when the toolbar wraps, without imposing a new window size restriction. Verify resizing and zoom up to 200% in both interface languages.
