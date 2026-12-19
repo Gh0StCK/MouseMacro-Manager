@@ -32,16 +32,33 @@ IsRecordingControlModifier(vk) {
         || (InStr(key, "+") && (vk = 0x10 || vk = 0xA0 || vk = 0xA1))
 }
 
-IsRecordingControlKey(vk, ctrl, alt, shift, win := false) {
+IsRecordingControlKey(vk, ctrl := unset, alt := false, shift := false, win := false) {
     global ServiceKeys
+    ; ServiceKeys is replaced, not mutated, when settings change. Cache the
+    ; two terminal VKs and masks; ordinary recording requires no modifier
+    ; queries, regex parsing or per-event array allocation.
+    static cached := "", recordVk := 0, cancelVk := 0, recordMask := 0, cancelMask := 0
+    if !IsObject(cached) || cached != ServiceKeys {
+        recordVk := GetKeyVK(RegExReplace(ServiceKeys.record, "^[\^!+]+"))
+        cancelVk := GetKeyVK(RegExReplace(ServiceKeys.cancel, "^[\^!+]+"))
+        recordMask := ServiceModifierMask(ServiceKeys.record)
+        cancelMask := ServiceModifierMask(ServiceKeys.cancel)
+        cached := ServiceKeys
+    }
+    if (vk != recordVk && vk != cancelVk)
+        return false
+    if !IsSet(ctrl) {
+        ctrl := GetKeyState("Ctrl", "P"), alt := GetKeyState("Alt", "P"), shift := GetKeyState("Shift", "P")
+        win := GetKeyState("LWin", "P") || GetKeyState("RWin", "P")
+    }
     if win
         return false
-    for key in [ServiceKeys.record, ServiceKeys.cancel] {
-        if (ctrl = (InStr(key, "^") != 0) && alt = (InStr(key, "!") != 0)
-            && shift = (InStr(key, "+") != 0) && vk = GetKeyVK(RegExReplace(key, "^[\^!+]+")))
-            return true
-    }
-    return false
+    mask := (ctrl ? 1 : 0) | (alt ? 2 : 0) | (shift ? 4 : 0)
+    return (vk = recordVk && mask = recordMask) || (vk = cancelVk && mask = cancelMask)
+}
+
+ServiceModifierMask(key) {
+    return (InStr(key, "^") ? 1 : 0) | (InStr(key, "!") ? 2 : 0) | (InStr(key, "+") ? 4 : 0)
 }
 
 RecordingControlHint(targetId := 0) {
@@ -185,8 +202,7 @@ RecordKeyboard(down, hook, vk, sc) {
     ; The stop shortcut is inactive while recording, so F9 (and any other
     ; ordinary application key) can be recorded. Exclude only the active
     ; record/save and cancel chords; their final modifiers are handled below.
-    if down && IsRecordingControlKey(vk, GetKeyState("Ctrl", "P"), GetKeyState("Alt", "P"),
-        GetKeyState("Shift", "P"), GetKeyState("LWin", "P") || GetKeyState("RWin", "P"))
+    if down && IsRecordingControlKey(vk)
         return
     hwnd := DllCall("User32\GetForegroundWindow", "Ptr")
     if down && !RecordingAcceptWindow(hwnd)

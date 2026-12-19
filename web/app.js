@@ -427,7 +427,11 @@ function serviceKeyLabel(key){
  return (k.includes('^')?'Ctrl+':'')+(k.includes('!')?'Alt+':'')+(k.includes('+')?'Shift+':'')+(base==='esc'?'Esc':base.toUpperCase());
 }
 function serviceKeyText(role){return serviceKeyLabel(serviceKeys()[role])}
-function isServiceHotkey(key){return !!key&&serviceRoles.some(role=>canonicalKey(serviceKeys()[role])===canonicalKey(key))}
+function isServiceHotkey(key){
+ if(!key)return false;
+ const k=canonicalKey(key),controls=serviceKeys(); // Native state and defaults are canonical.
+ return k===controls.record||k===controls.cancel||k===controls.stop;
+}
 function serviceCaption(role,text){return serviceKeyText(role)+tr(text)}
 
 // Nominal schedule includes the click hold, but not OS delays.
@@ -771,8 +775,8 @@ function scopedKeys(){
  return new Set(currentProfile()!==1&&S.showCommon!==false?S.macros.filter(m=>macroProfile(m)===1&&macroEnabled(m)&&m.key).map(m=>canonicalKey(m.key)):[]);
 }
 function macroShadowed(m,keys){return !!m.key&&macroProfile(m)!==1&&macroEnabled(m)&&keys.has(canonicalKey(m.key))}
-function macroOrigin(m,keys){
- return m.enabled===false?tr('Отключён'):profileById(macroProfile(m))?.enabled===false?tr('Профиль отключён'):isServiceHotkey(m.key)?tr('Приоритет служебной клавиши'):macroShadowed(m,keys)?tr('Приоритет общего'):'';
+function macroOrigin(m,keys,controlConflict=isServiceHotkey(m.key)){
+ return m.enabled===false?tr('Отключён'):profileById(macroProfile(m))?.enabled===false?tr('Профиль отключён'):controlConflict?tr('Приоритет служебной клавиши'):macroShadowed(m,keys)?tr('Приоритет общего'):'';
 }
 function profileOptionMarkup(profiles){return profiles.map(p=>'<option value="'+p.id+'">'+esc((p.id===1?tr('Общий'):p.name)+(p.enabled===false?' — '+tr('Отключён'):''))+'</option>').join('')}
 function profileOptions(exclude=0){return profileOptionMarkup(profileList().filter(p=>p.id!==exclude))}
@@ -957,7 +961,7 @@ function render(){
   const keys=scopedKeys();
   let lastOwner=0;
   const macroMarkup=shown.length?shown.map(m=>{
-   const owner=macroProfile(m),origin=macroOrigin(m,keys),inactive=!macroEnabled(m)||isServiceHotkey(m.key)||macroShadowed(m,keys);
+   const owner=macroProfile(m),controlConflict=isServiceHotkey(m.key),origin=macroOrigin(m,keys,controlConflict),inactive=!macroEnabled(m)||controlConflict||macroShadowed(m,keys);
    const heading=currentProfile()!==1&&S.showCommon!==false&&lastOwner!==owner?'<tr class="macro-section"><td colspan="3">'+esc(owner===1?tr('Общие макросы'):profileName(owner))+'</td></tr>':'';
    lastOwner=owner;
    return heading+'<tr data-id="'+m.id+'" tabindex="0" aria-selected="false" class="'+(inactive?'inactive-macro':'')+'"><td title="'+esc(m.name+(origin?' — '+origin:''))+'"><span class="macro-name">'+esc(m.name)+'</span>'+(origin?'<span class="macro-origin">'+esc(origin)+'</span>':'')+'</td><td title="'+esc(displayKey(m.key))+'">'+esc(displayKey(m.key))+'</td><td>'+(compactSteps?(m.compactCount??m.count):m.count)+'</td></tr>';

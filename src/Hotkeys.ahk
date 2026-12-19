@@ -233,7 +233,7 @@ ProfileDispatchBlocked() {
 
 ProfileHotkeyAllowed(hotkey) {
     global ProfileHotkeyIndex
-    if ProfileDispatchBlocked() || !IsObject(ProfileHotkeyIndex)
+    if ProfileDispatchBlocked() || !IsObject(ProfileHotkeyIndex) || IsServiceHotkey(hotkey)
         return false
     context := ActiveWindowContext()
     if !IsObject(context)
@@ -243,7 +243,7 @@ ProfileHotkeyAllowed(hotkey) {
 
 RunProfileHotkey(hotkey) {
     global ProfileHotkeyIndex
-    if ProfileDispatchBlocked() || !IsObject(ProfileHotkeyIndex)
+    if ProfileDispatchBlocked() || !IsObject(ProfileHotkeyIndex) || IsServiceHotkey(hotkey)
         return
     context := ActiveWindowContext()
     if !IsObject(context)

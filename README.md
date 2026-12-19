@@ -15,7 +15,7 @@ MouseMacro is a local mouse and keyboard macro recorder and manager for Windows.
   <a href="https://github.com/sponsors/Gh0StCK"><img src="docs/assets/sponsor-button.svg" alt="Sponsor on GitHub" width="182" height="42"></a>
 </p>
 
-Current public preview: `0.1.0-preview.30` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
+Current public preview: `0.1.0-preview.31` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
 
 **Interface languages:** English and Russian (Русский). Switch languages in application settings (gear icon).
 
@@ -55,7 +55,7 @@ Physical keyboard events are recorded only during explicit recording. Do not ent
 
 Check for updates in application settings (gear icon) or run `Update_MouseMacro.cmd`. Optionally enable **Install updates automatically** (off by default); installation then occurs after the startup check, when no protected operation is active, and restarts the app. Updates come from the public `updates` branch; your saved macros are not replaced.
 
-Before upgrading, back up `MouseMacro.profiles.ini` and `MouseMacro.settings.ini` (and `MouseMacro.ini` if migrating from an older version). Preview.19 cannot read new keyboard records created by preview.20 or later.
+Before upgrading, back up `MouseMacro.profiles.ini` and `MouseMacro.settings.ini` (and `MouseMacro.ini` if migrating from an older version). Preview.19 cannot read new keyboard records created by preview.20 or later. Versions before preview.31 may reject profiles containing newly permitted bindings such as F9; restore a compatible backup before downgrading.
 
 ## Limitations
 

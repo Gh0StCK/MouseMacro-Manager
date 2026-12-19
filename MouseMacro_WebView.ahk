@@ -815,6 +815,17 @@ RunServiceHotkeyTests() {
             || IsRecordingControlKey(0x78, false, false, false) || IsRecordingControlKey(0x52, true, true, false)
             || IsRecordingControlKey(0x79, true, true, true) || !IsRecordingControlModifier(0x10) || IsRecordingControlModifier(0x12)
             throw Error("Recording filter did not follow the custom control keys")
+        if IsRecordingControlKey(0x41) || IsRecordingControlKey(0x79, true, false, true, true)
+            throw Error("Ordinary or Win-modified keys were incorrectly filtered")
+        ; A settings change must invalidate the cached VKs and masks, even
+        ; when both actions share one terminal key with different modifiers.
+        ServiceKeys := ValidateServiceKeys("^F10", "!F10", "^F8")
+        if !IsRecordingControlKey(0x79, true, false, false) || !IsRecordingControlKey(0x79, false, true, false)
+            || IsRecordingControlKey(0x79, true, false, true) || IsRecordingControlKey(0x47, true, true, false)
+            throw Error("Cached recording filter failed to follow changed modifiers")
+        ServiceKeys := custom
+        if !IsRecordingControlKey(0x79, true, false, true)
+            throw Error("Restoring a previous control configuration failed")
         IsRecording := false
         IsPlaying := true
         if !ServiceHotkeyAllowed("*^f8") || ServiceHotkeyAllowed("^+f10") || ServiceHotkeyAllowed("^!g")
@@ -826,6 +837,7 @@ RunServiceHotkeyTests() {
         RunServiceHotkey("*^f8")
         if PendingPlaybackId || PendingPlaybackDeadline
             throw Error("Custom stop did not cancel pending playback")
+        RunControlInputSmokeTest()
     } finally {
         ProfileRuntimeReady := flags[1], IsRecording := flags[2], IsPlaying := flags[3], EditorModalOpen := flags[4]
         PickerOpen := flags[5], AppUpdatePending := flags[6], ProfileMutationInProgress := flags[7]
@@ -833,6 +845,45 @@ RunServiceHotkeyTests() {
         PrepareServiceHotkeys(previous)
         PruneServiceHotkeys(previous)
         try FileDelete(path)
+    }
+}
+
+; Exercise the actual registered stop hook on the Windows test desktop.
+; Only a dedicated, empty test window and a fake queued playback are used:
+; no real macro or recording is launched, and no user data is accessed.
+RunControlInputSmokeTest() {
+    global PendingPlaybackId, PendingPlaybackDeadline, IsPlaying, StopRequested, PlaybackStopCause
+    testWindow := Gui("+ToolWindow", "MouseMacro control input test")
+    try {
+        testWindow.Show("w240 h80")
+        WinActivate("ahk_id " testWindow.Hwnd)
+        if !WinWaitActive("ahk_id " testWindow.Hwnd, , 2)
+            throw Error("Could not activate isolated control test window")
+        PendingPlaybackId := 42, PendingPlaybackDeadline := A_TickCount + 5000
+        SendLevel(0)
+        SendEvent("^{F8}")
+        Sleep(80)
+        if PendingPlaybackId != 42
+            throw Error("Default-level macro input triggered the emergency stop")
+        SendLevel(2)
+        SendEvent("^+{F8}") ; Extra held Shift must not prevent the stop.
+        deadline := A_TickCount + 1000
+        while PendingPlaybackId && A_TickCount < deadline
+            Sleep(10)
+        if PendingPlaybackId || PendingPlaybackDeadline
+            throw Error("Registered emergency stop did not cancel queued playback")
+        IsPlaying := true, StopRequested := false, PlaybackStopCause := ""
+        SendEvent("^{F8}")
+        deadline := A_TickCount + 1000
+        while !StopRequested && A_TickCount < deadline
+            Sleep(10)
+        if !StopRequested || PlaybackStopCause != "manual_stop"
+            throw Error("Registered emergency stop did not interrupt playback")
+    } finally {
+        SendLevel(0)
+        IsPlaying := false, StopRequested := false, PlaybackStopCause := ""
+        CancelPendingPlayback()
+        testWindow.Destroy()
     }
 }
 
