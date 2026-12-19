@@ -80,7 +80,8 @@ const EN = {
   "Название": "Name",
   "Клавиша": "Hotkey",
   "Шагов": "Steps",
-  "Макросов пока нет — Ctrl+Alt+R для записи": "No macros — Ctrl+Alt+R to record",
+  "Макросов пока нет — ": "No macros — ",
+  " для записи": " to record",
   "Макросов пока нет": "No macros yet",
   "Добавить": "Add",
   "Шаги макроса:": "Macro steps:",
@@ -97,13 +98,13 @@ const EN = {
   "Приостановлено": "Paused",
   "Ожидание отпускания клавиши": "Waiting for key release",
   "Отпусти клавишу или кнопку": "Release the key or button",
-  "F9 — отмена запуска": "F9 — cancel launch",
+  " — отмена запуска": " — cancel launch",
   "Установка обновления": "Installing update",
   "Ошибка регистрации клавиш": "Hotkey registration error",
-  "Ctrl+Alt+R — запись • F9 — стоп": "Ctrl+Alt+R — record • F9 — stop",
-  "Ctrl+Alt+R — запись": "Ctrl+Alt+R — record",
-  "F9 — остановить воспроизведение": "F9 — stop playback",
-  "Ctrl+Alt+R — сохранить • Ctrl+Alt+Esc — отменить": "Ctrl+Alt+R — save • Ctrl+Alt+Esc — cancel",
+  " — запись": " — record",
+  " — остановить воспроизведение": " — stop playback",
+  " — сохранить": " — save",
+  " — отменить": " — cancel",
   "Закрыть": "Close",
   "Сохранить запись": "Save recording",
   "Сохранить": "Save",
@@ -117,6 +118,18 @@ const EN = {
   "Сменить горячую клавишу": "Change hotkey",
   "Сначала нажми допустимую клавишу или кнопку.": "Press a valid key or button first.",
   "Эта клавиша зарезервирована. Выбери другую.": "This hotkey is reserved. Choose another.",
+  "Горячие клавиши управления": "Control hotkeys",
+  "Запись / сохранение": "Record / save",
+  "Отмена записи": "Cancel recording",
+  "Остановка макроса": "Stop macro",
+  "Нажми сочетание…": "Press a shortcut…",
+  "По умолчанию": "Reset defaults",
+  "Используй Ctrl или Alt с буквой, цифрой или F1–F24.": "Use Ctrl or Alt with a letter, digit or F1–F24.",
+  "Служебные сочетания должны различаться.": "Control hotkeys must be different.",
+  "Совпадение с макросами: ": "Conflicting macros: ",
+  "Служебные сочетания имеют приоритет. Назначения макросов сохраняются.": "Control hotkeys take priority. Macro bindings are preserved.",
+  "Приоритет служебной клавиши": "Control hotkey priority",
+  "Эта комбинация назначена служебному действию.": "This hotkey is assigned to an application control.",
   "Подтвердить": "Confirm",
   "Изменить паузу": "Edit delay",
   "шагом №": "step #",
@@ -144,7 +157,7 @@ const EN = {
   "Локальная программа на AutoHotkey v2 + WebView2.": "Local application built with AutoHotkey v2 and WebView2.",
   "Сначала заверши запись или воспроизведение.": "Finish recording or playback first.",
   "Проверка обновлений": "Checking for updates",
-  "Завершить программу? Во время записи лучше сначала сохранить её сочетанием Ctrl+Alt+R.": "Exit the application? Save an active recording with Ctrl+Alt+R first.",
+  "Завершить программу? Во время записи лучше сначала сохранить её сочетанием ": "Exit the application? Save an active recording first using ",
   "Переименовать макрос": "Rename macro",
   "Название:": "Name:",
   "Название не может быть пустым": "Name cannot be empty",
@@ -183,9 +196,9 @@ const EN = {
   "Достигнут предел 10 000 шагов.": "The 10,000-step limit has been reached.",
   "Копии превысят предел 10 000 шагов.": "Copies would exceed the 10,000-step limit.",
   "Устаревший шаг: удали его.": "Obsolete step: remove it.",
-  "Сохранить запись (Ctrl+Alt+R)": "Save recording (Ctrl+Alt+R)",
-  "Отменить запись (Ctrl+Alt+Esc)": "Cancel recording (Ctrl+Alt+Esc)",
-  "Остановить воспроизведение (F9)": "Stop playback (F9)",
+  "Сохранить запись": "Save recording",
+  "Отменить запись": "Cancel recording",
+  "Остановить воспроизведение": "Stop playback",
   "Изменить паузу перед выделенными шагами": "Edit delay before selected steps",
   "Выделить все шаги макроса": "Select all macro steps",
   "Редактировать один выбранный шаг": "Edit one selected step",
@@ -231,7 +244,7 @@ const EN = {
   "Записываются только действия в одном окне выбранного приложения.": "Only actions in one window of the selected application are recorded.",
   "Все приложения": "All applications",
   "Макросов: ": "Macros: ",
-  "Поддерживаются F1–F24, буквы, цифры, NumPad, клавиши навигации, XButton1/XButton2 и средняя кнопка мыши, в том числе с Ctrl/Alt/Shift. Win и системные сочетания запрещены; F9 и Ctrl+Alt+R/Esc зарезервированы.": "Supported: F1–F24, letters, digits, numpad, navigation keys, XButton1/XButton2 and middle mouse button, including Ctrl/Alt/Shift combinations. Win and system shortcuts are prohibited; F9 and Ctrl+Alt+R/Esc are reserved.",
+  "Поддерживаются F1–F24, буквы, цифры, NumPad, клавиши навигации, XButton1/XButton2 и средняя кнопка мыши, в том числе с Ctrl/Alt/Shift. Win и системные сочетания запрещены; служебные сочетания зарезервированы.": "Supported: F1–F24, letters, digits, numpad, navigation keys, XButton1/XButton2 and middle mouse button, including Ctrl/Alt/Shift combinations. Win and system shortcuts are prohibited; application control shortcuts are reserved.",
   "(копия)": "(copy)",
   "Выбор": "Selection",
   "Создать копию": "Duplicate macro",
@@ -406,6 +419,17 @@ function finishToast(){
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function selectedMacro(){return S.macros.find(m=>m.id===S.selected)}
 function displayKey(k){const raw=String(k||'');const names={'^':'Ctrl','!':'Alt','+':'Shift','#':'Win'};let i=0,parts=[];while(i<raw.length&&names[raw[i]])parts.push(names[raw[i++]]);return [...parts,raw.slice(i)].filter(Boolean).join(' + ')||'—'}
+const defaultServiceKeys=Object.freeze({record:'^!r',cancel:'^!esc',stop:'^f9'});
+const serviceRoles=['record','cancel','stop'];
+function serviceKeys(){return S.serviceKeys||defaultServiceKeys}
+function serviceKeyLabel(key){
+ const k=canonicalKey(key),base=k.replace(/^[\^!+]+/,'');
+ return (k.includes('^')?'Ctrl+':'')+(k.includes('!')?'Alt+':'')+(k.includes('+')?'Shift+':'')+(base==='esc'?'Esc':base.toUpperCase());
+}
+function serviceKeyText(role){return serviceKeyLabel(serviceKeys()[role])}
+function isServiceHotkey(key){return !!key&&serviceRoles.some(role=>canonicalKey(serviceKeys()[role])===canonicalKey(key))}
+function serviceCaption(role,text){return serviceKeyText(role)+tr(text)}
+
 // Nominal schedule includes the click hold, but not OS delays.
 function estimateTiming(steps,repeats){
  let target=0,elapsed=0,obsolete=false;
@@ -434,7 +458,7 @@ const actionHints={
  selectMacros:'Выделить всё',
  macroSettings:'Настройки макроса',
  manageProfiles:'Управление профилями',pauseMacros:'Приостановить макросы',toggleMacro:'Отключить макрос',
- stop:'Остановить воспроизведение (F9)',
+ stop:'Остановить воспроизведение',
  rename:'Переименовать',rekey:'Сменить клавишу',
  deleteMacro:'Удалить макрос',addClicks:'Записать дополнительные шаги',insertMacro:'Вставить макрос',createComposite:'Создать составной макрос',openNested:'Открыть вложенный макрос',
  duplicateStep:'Дублировать',
@@ -748,7 +772,7 @@ function scopedKeys(){
 }
 function macroShadowed(m,keys){return !!m.key&&macroProfile(m)!==1&&macroEnabled(m)&&keys.has(canonicalKey(m.key))}
 function macroOrigin(m,keys){
- return m.enabled===false?tr('Отключён'):profileById(macroProfile(m))?.enabled===false?tr('Профиль отключён'):macroShadowed(m,keys)?tr('Приоритет общего'):'';
+ return m.enabled===false?tr('Отключён'):profileById(macroProfile(m))?.enabled===false?tr('Профиль отключён'):isServiceHotkey(m.key)?tr('Приоритет служебной клавиши'):macroShadowed(m,keys)?tr('Приоритет общего'):'';
 }
 function profileOptionMarkup(profiles){return profiles.map(p=>'<option value="'+p.id+'">'+esc((p.id===1?tr('Общий'):p.name)+(p.enabled===false?' — '+tr('Отключён'):''))+'</option>').join('')}
 function profileOptions(exclude=0){return profileOptionMarkup(profileList().filter(p=>p.id!==exclude))}
@@ -768,6 +792,7 @@ function renderProfiles(){
 function profileConflict(key,profileId,skip=0){return !!key&&S.macros.some(m=>m.id!==skip&&macroProfile(m)===Number(profileId)&&canonicalKey(m.key)===canonicalKey(key))}
 function profileKeyHint(key,profileId,skip=0){
  if(!key)return '';
+ if(isServiceHotkey(key))return tr('Эта комбинация назначена служебному действию.');
  if(profileConflict(key,profileId,skip))return tr('Клавиша уже занята в этом профиле.');
  if(Number(profileId)!==1&&(Number(profileId)===currentProfile()?S.showCommon!==false:profileById(profileId)?.includeCommon!==false)&&S.macros.some(m=>macroProfile(m)===1&&macroEnabled(m)&&canonicalKey(m.key)===canonicalKey(key)))return tr('Общий макрос имеет приоритет.');
  return '';
@@ -927,16 +952,16 @@ function render(){
  for(const column of ['name','key','count'])$('#macro-sort-'+column).setAttribute('aria-sort',macroSort.column===column?(macroSort.direction===1?'ascending':'descending'):'none');
  renderProfiles();
  const groups=stepGroups(),visibleSelection=selectedStepGroups(groups),blocks=visibleStepBlocks(groups),blockSelection=selectedStepBlocks(blocks);
- const tableKey=S.dataKey==null?null:S.dataKey+'|'+interfaceLanguage+'|'+currentProfile()+'|'+(S.showCommon!==false)+'|'+compactSteps+'|'+macroSort.column+'|'+macroSort.direction+'|'+repeatViewRevision+'|'+Boolean(S.recording||S.playing);
+ const tableKey=S.dataKey==null?null:S.dataKey+'|'+interfaceLanguage+'|'+currentProfile()+'|'+(S.showCommon!==false)+'|'+compactSteps+'|'+macroSort.column+'|'+macroSort.direction+'|'+repeatViewRevision+'|'+serviceRoles.map(role=>serviceKeys()[role]).join(',')+'|'+Boolean(S.recording||S.playing);
  if(tableKey===null||tableKey!==lastTableDataKey){
   const keys=scopedKeys();
   let lastOwner=0;
   const macroMarkup=shown.length?shown.map(m=>{
-   const owner=macroProfile(m),origin=macroOrigin(m,keys),inactive=!macroEnabled(m)||macroShadowed(m,keys);
+   const owner=macroProfile(m),origin=macroOrigin(m,keys),inactive=!macroEnabled(m)||isServiceHotkey(m.key)||macroShadowed(m,keys);
    const heading=currentProfile()!==1&&S.showCommon!==false&&lastOwner!==owner?'<tr class="macro-section"><td colspan="3">'+esc(owner===1?tr('Общие макросы'):profileName(owner))+'</td></tr>':'';
    lastOwner=owner;
    return heading+'<tr data-id="'+m.id+'" tabindex="0" aria-selected="false" class="'+(inactive?'inactive-macro':'')+'"><td title="'+esc(m.name+(origin?' — '+origin:''))+'"><span class="macro-name">'+esc(m.name)+'</span>'+(origin?'<span class="macro-origin">'+esc(origin)+'</span>':'')+'</td><td title="'+esc(displayKey(m.key))+'">'+esc(displayKey(m.key))+'</td><td>'+(compactSteps?(m.compactCount??m.count):m.count)+'</td></tr>';
-  }).join(''):tr('<tr class="placeholder"><td colspan="3">Макросов пока нет — Ctrl+Alt+R для записи</td></tr>');
+  }).join(''):'<tr class="placeholder"><td colspan="3">'+esc(tr('Макросов пока нет — ')+serviceKeyText('record')+tr(' для записи'))+'</td></tr>';
   if(macroMarkup!==lastMacroMarkup){$('#macro-list').innerHTML=macroMarkup;lastMacroMarkup=macroMarkup;lastMacroSelectionKey=null;}
   // Refresh row markup only when step contents change, not when selection changes.
   // Replacing <tr> after the first click prevents a normal browser dblclick.
@@ -985,6 +1010,7 @@ function render(){
   b.disabled=!!reason;
   const allSelected=cmd==='selectAll'&&S.steps.length>0&&selection.length===S.steps.length;
   let label=actionHints[cmd]||'';
+  if(cmd==='stop')label=tr(label)+' ('+serviceKeyText('stop')+')';
   if(cmd==='selectAll'){label=allSelected?'Снять выделение':label;b.setAttribute('aria-pressed',String(allSelected));}
   if(cmd==='toggleMacro'){
    const {enable}=context.togglePlan;
@@ -998,7 +1024,7 @@ function render(){
   if(b.dataset.icon)b.setAttribute('aria-label',tr(label));
   b.title=tr(reason||label||'');
  });
- $('#side-status').textContent='v'+(S.version||'—')+' • '+(S.playing?tr('F9 — остановить воспроизведение'):S.recording?tr('Ctrl+Alt+R — сохранить • Ctrl+Alt+Esc — отменить'):S.pendingPlayback?tr('F9 — отмена запуска'):tr('Ctrl+Alt+R — запись'));
+ $('#side-status').textContent='v'+(S.version||'—')+' • '+(S.playing?serviceCaption('stop',' — остановить воспроизведение'):S.recording?serviceCaption('record',' — сохранить')+' • '+serviceCaption('cancel',' — отменить'):S.pendingPlayback?serviceCaption('stop',' — отмена запуска'):serviceCaption('record',' — запись'));
  refreshActivity();
 }
 function closeMenus(){$('#macro-context').hidden=true;$('#step-context').hidden=true}
@@ -1104,12 +1130,12 @@ document.addEventListener('keydown',e=>{
 },true);
 
 function hotkeyModifiers(e){return (e.metaKey?'#':'')+(e.ctrlKey?'^':'')+(e.altKey?'!':'')+(e.shiftKey?'+':'');}
-function isProtectedKey(combo){
+function isProtectedKey(combo,allowService=false){
  if(!combo||combo.includes('#'))return true;
  const b=combo.replace(/[\^!+]/g,'').toLowerCase();
  const ctrl=combo.includes('^'),alt=combo.includes('!'),shift=combo.includes('+');
- return b==='f9'
-  ||(ctrl&&alt&&['r','esc','delete'].includes(b))
+ return (!allowService&&isServiceHotkey(combo))
+  ||(ctrl&&alt&&b==='delete')
   ||(ctrl&&shift&&b==='esc')
   ||(alt&&['tab','f4','esc','space'].includes(b))
   ||(ctrl&&!alt&&!shift&&['d','z'].includes(b))
@@ -1117,6 +1143,11 @@ function isProtectedKey(combo){
   ||['lbutton','rbutton'].includes(b)
   ||(b.startsWith('wheel')&&!(ctrl||alt||shift))
   ||b.startsWith('browser_');
+}
+function validServiceKey(combo){
+ const k=canonicalKey(combo);
+ if(k==='^!esc')return true;
+ return /^[\^!+]+(?:[a-z0-9]|f(?:[1-9]|1[0-9]|2[0-4]))$/.test(k)&&(k.includes('^')||k.includes('!'))&&!isProtectedKey(k,true);
 }
 function keyName(e){
  const keys={Escape:'Esc',' ':'Space',ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right',Delete:'Delete',Insert:'Insert',Backspace:'Backspace',PageUp:'PgUp',PageDown:'PgDn',Home:'Home',End:'End',Enter:'Enter',Tab:'Tab',CapsLock:'CapsLock',ScrollLock:'ScrollLock',Pause:'Pause',PrintScreen:'PrintScreen',ContextMenu:'AppsKey',AudioVolumeUp:'Volume_Up',AudioVolumeDown:'Volume_Down',AudioVolumeMute:'Volume_Mute',MediaPlayPause:'Media_Play_Pause',MediaStop:'Media_Stop',MediaTrackPrevious:'Media_Prev',MediaTrackNext:'Media_Next',BrowserBack:'Browser_Back',BrowserForward:'Browser_Forward',BrowserRefresh:'Browser_Refresh',BrowserStop:'Browser_Stop',BrowserSearch:'Browser_Search',BrowserFavorites:'Browser_Favorites',BrowserHome:'Browser_Home'};
@@ -1222,9 +1253,35 @@ function clickModal(step){
  },{okText:tr('Применить')});
 }
 function settingsModal(){
- const initial=[S.startMinimized?'1':'0',S.profileNotifications!==false?'1':'0',S.autoRecordProfile!==false?'1':'0',interfaceLanguage,S.autoUpdate===true?'1':'0'];
- const values=()=>[$('#start-minimized').checked?'1':'0',$('#profile-notifications').checked?'1':'0',$('#auto-record-profile').checked?'1':'0',$('#interface-language').value,$('#auto-update').checked?'1':'0'];
- openModal(tr('Настройки программы'),loc`<div class="form-row"><label for="interface-language">Язык</label><select id="interface-language"><option value="ru" ${interfaceLanguage==='ru'?'selected':''}>Русский</option><option value="en" ${interfaceLanguage==='en'?'selected':''}>English</option></select></div><label class="setting-check"><input id="start-minimized" type="checkbox" ${S.startMinimized?'checked':''}> Запускать в трее</label><label class="setting-check"><input id="profile-notifications" type="checkbox" ${S.profileNotifications!==false?'checked':''}> Уведомлять об активации профиля</label><label class="setting-check"><input id="auto-record-profile" type="checkbox" ${S.autoRecordProfile!==false?'checked':''}> Автоматически выбирать профиль при записи</label><div class="settings-section"><p class="hint">Версия: <strong>${esc(S.version||'—')}</strong></p><label class="setting-check"><input id="auto-update" type="checkbox" ${S.autoUpdate===true?'checked':''}> Устанавливать обновления автоматически</label><p class="hint">При запуске программа может перезапуститься для установки новой версии.</p><button id="settings-update">Проверить обновления</button></div>`,()=>call('setAppSettings',...values()));
+ const keyDraft=serviceRoles.map(role=>canonicalKey(serviceKeys()[role]));
+ const initial=[S.startMinimized?'1':'0',S.profileNotifications!==false?'1':'0',S.autoRecordProfile!==false?'1':'0',interfaceLanguage,S.autoUpdate===true?'1':'0',...keyDraft];
+ const values=()=>[$('#start-minimized').checked?'1':'0',$('#profile-notifications').checked?'1':'0',$('#auto-record-profile').checked?'1':'0',$('#interface-language').value,$('#auto-update').checked?'1':'0',...keyDraft];
+ openModal(tr('Настройки программы'),loc`<div class="form-row"><label for="interface-language">Язык</label><select id="interface-language"><option value="ru" ${interfaceLanguage==='ru'?'selected':''}>Русский</option><option value="en" ${interfaceLanguage==='en'?'selected':''}>English</option></select></div><label class="setting-check"><input id="start-minimized" type="checkbox" ${S.startMinimized?'checked':''}> Запускать в трее</label><label class="setting-check"><input id="profile-notifications" type="checkbox" ${S.profileNotifications!==false?'checked':''}> Уведомлять об активации профиля</label><label class="setting-check"><input id="auto-record-profile" type="checkbox" ${S.autoRecordProfile!==false?'checked':''}> Автоматически выбирать профиль при записи</label><div class="settings-section"><strong>Горячие клавиши управления</strong><div class="control-key-row"><label for="control-record">Запись / сохранение</label><button type="button" id="control-record"></button></div><div class="control-key-row"><label for="control-cancel">Отмена записи</label><button type="button" id="control-cancel"></button></div><div class="control-key-row"><label for="control-stop">Остановка макроса</label><button type="button" id="control-stop"></button></div><p id="control-conflicts" class="hint" hidden></p><button id="control-defaults" type="button">По умолчанию</button></div><div class="settings-section"><p class="hint">Версия: <strong>${esc(S.version||'—')}</strong></p><label class="setting-check"><input id="auto-update" type="checkbox" ${S.autoUpdate===true?'checked':''}> Устанавливать обновления автоматически</label><p class="hint">При запуске программа может перезапуститься для установки новой версии.</p><button id="settings-update">Проверить обновления</button></div>`,()=>{if(new Set(keyDraft).size!==keyDraft.length)return toast(tr('Служебные сочетания должны различаться.'));call('setAppSettings',...values())});
+ let capturing=-1;
+ const buttons=serviceRoles.map(role=>$('#control-'+role));
+ const refreshKeys=()=>{
+  buttons.forEach((button,i)=>{button.textContent=i===capturing?tr('Нажми сочетание…'):serviceKeyLabel(keyDraft[i]);});
+  const conflicts=S.macros.filter(m=>m.key&&keyDraft.includes(canonicalKey(m.key)));
+  const hint=$('#control-conflicts');hint.hidden=!conflicts.length;
+  hint.textContent=conflicts.length?tr('Совпадение с макросами: ')+conflicts.length+'. '+tr('Служебные сочетания имеют приоритет. Назначения макросов сохраняются.'):'';
+ };
+ buttons.forEach((button,i)=>{
+  button.onclick=()=>{capturing=i;button.focus();refreshKeys()};
+  button.onblur=()=>{if(capturing===i){capturing=-1;refreshKeys()}};
+  button.onkeydown=e=>{
+   if(capturing!==i)return;
+   if(e.key==='Tab'){capturing=-1;refreshKeys();return;}
+   e.preventDefault();e.stopPropagation();
+   if(e.repeat||e.isComposing)return;
+   if(e.key==='Escape'&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey){capturing=-1;refreshKeys();return;}
+   const combo=keyName(e);
+   if(!combo)return;
+   if(!validServiceKey(combo))return toast(tr('Используй Ctrl или Alt с буквой, цифрой или F1–F24.'));
+   keyDraft[i]=canonicalKey(combo);capturing=-1;refreshKeys();
+  };
+ });
+ $('#control-defaults').onclick=()=>{capturing=-1;serviceRoles.forEach((role,i)=>{keyDraft[i]=defaultServiceKeys[role]});refreshKeys()};
+ refreshKeys();
  $('#settings-update').onclick=()=>{
   if(values().some((v,i)=>v!==initial[i]))return toast(tr('Сохрани или отмени изменения.'));
   action('checkUpdate');
@@ -1326,11 +1383,11 @@ function action(action,trigger=null){closeMenus();const busy=S.recording||S.play
  }
  if(action==='deleteMacro')return confirmMacroDeletion(chosenMacros());
  if(action==='about'){
-  openModal(tr('Справка'),loc`<p><strong>Ctrl+Alt+R</strong> — запись и сохранение</p><p><strong>Ctrl+Alt+Esc</strong> — отмена записи</p><p><strong>F9</strong> — остановка макроса</p><p>Запуск — назначенной клавишей.</p><p>Записываются клики, прокрутка и клавиатура. Не вводи пароли во время записи.</p><p class="hint">Версия: <strong>${esc(S.version||'—')}</strong></p>`,null,{noOK:true,cancelText:tr('Закрыть')});
+  openModal(tr('Справка'),loc`<p><strong>${esc(serviceKeyText('record'))}</strong> — запись и сохранение</p><p><strong>${esc(serviceKeyText('cancel'))}</strong> — отмена записи</p><p><strong>${esc(serviceKeyText('stop'))}</strong> — остановка макроса</p><p>Запуск — назначенной клавишей.</p><p>Записываются клики, прокрутка и клавиатура. Не вводи пароли во время записи.</p><p class="hint">Версия: <strong>${esc(S.version||'—')}</strong></p>`,null,{noOK:true,cancelText:tr('Закрыть')});
   return;
  }
  if(action==='checkUpdate'){if(busy)return toast(tr('Сначала заверши запись или воспроизведение.'));openModal(tr('Проверка обновлений'),tr('<p>Проверка обновлений…</p>'),null,{noOK:true});return call('checkUpdate');}
- if(action==='exit')return modalConfirm(tr('Выход'),tr('Завершить программу? Во время записи лучше сначала сохранить её сочетанием Ctrl+Alt+R.'),()=>call('exit'));
+ if(action==='exit')return modalConfirm(tr('Выход'),tr('Завершить программу? Во время записи лучше сначала сохранить её сочетанием ')+serviceKeyText('record')+'.',()=>call('exit'));
  if(action==='undoStep'){if(busy)return toast(tr('Сначала заверши запись или воспроизведение.'));return call('undoStep');}
  if(!m)return toast(tr('Выбери макрос'));if(busy)return toast(tr('Сначала заверши запись или воспроизведение.'));
  if(action==='rename')return openModal(tr('Переименовать макрос'),macroIdentityHeader(m)+fld(tr('Название:'),'name',m.name),()=>{let v=$('#name').value.trim();if(!v)return toast(tr('Название не может быть пустым'));call('rename',v)});

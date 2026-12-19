@@ -25,7 +25,28 @@ KeyboardLabel(vk, sc) {
 }
 
 IsRecordingControlModifier(vk) {
-    return vk = 0x11 || vk = 0x12 || (vk >= 0xA2 && vk <= 0xA5)
+    global ServiceKeys
+    key := ServiceKeys.record
+    return (InStr(key, "^") && (vk = 0x11 || vk = 0xA2 || vk = 0xA3))
+        || (InStr(key, "!") && (vk = 0x12 || vk = 0xA4 || vk = 0xA5))
+        || (InStr(key, "+") && (vk = 0x10 || vk = 0xA0 || vk = 0xA1))
+}
+
+IsRecordingControlKey(vk, ctrl, alt, shift, win := false) {
+    global ServiceKeys
+    if win
+        return false
+    for key in [ServiceKeys.record, ServiceKeys.cancel] {
+        if (ctrl = (InStr(key, "^") != 0) && alt = (InStr(key, "!") != 0)
+            && shift = (InStr(key, "+") != 0) && vk = GetKeyVK(RegExReplace(key, "^[\^!+]+")))
+            return true
+    }
+    return false
+}
+
+RecordingControlHint(targetId := 0) {
+    return (targetId ? UiText("Добавление шагов: ", "Adding steps: ") : UiText("Запись: ", "Recording: "))
+        . ServiceKeyText("record") UiText(" — сохранить | ", " — save | ") ServiceKeyText("cancel") UiText(" — отменить", " — cancel")
 }
 
 ; Match physical down/up pairs. Repeated down events preserve auto-repeat.
@@ -158,12 +179,14 @@ RecordKeyboard(down, hook, vk, sc) {
     Critical()
     if !IsRecording || !IsObject(RecordingInput) || hook != RecordingInput || !IsObject(Draft)
         return
-    if !KeyboardCodesValid(vk, sc) || vk = 0x78
-        return ; F9 remains the emergency control.
+    if !KeyboardCodesValid(vk, sc)
+        return
     id := KeyboardIdentity(vk, sc)
-    ; Exclude the record/save/cancel shortcut key itself. The unpaired
-    ; terminal modifier presses are stripped when the save shortcut fires.
-    if down && (vk = 0x52 || vk = 0x1B) && GetKeyState("Ctrl", "P") && GetKeyState("Alt", "P")
+    ; The stop shortcut is inactive while recording, so F9 (and any other
+    ; ordinary application key) can be recorded. Exclude only the active
+    ; record/save and cancel chords; their final modifiers are handled below.
+    if down && IsRecordingControlKey(vk, GetKeyState("Ctrl", "P"), GetKeyState("Alt", "P"),
+        GetKeyState("Shift", "P"), GetKeyState("LWin", "P") || GetKeyState("RWin", "P"))
         return
     hwnd := DllCall("User32\GetForegroundWindow", "Ptr")
     if down && !RecordingAcceptWindow(hwnd)
@@ -185,7 +208,7 @@ RecordKeyboard(down, hook, vk, sc) {
     }
 }
 
-; Remove only the final unpaired presses belonging to Ctrl+Alt+R. Keep any
+; Remove only the final unpaired presses belonging to the configured save shortcut. Keep any
 ; earlier modifier use (e.g. Ctrl+C), and close keys still held at the end.
 FinalizeKeyboardEvents(events, limit, tailDelay, fromShortcut := false) {
     if fromShortcut {
@@ -250,7 +273,7 @@ BeginNewRecording(key, profileId := 0) {
     IsRecording := true
     DiagnosticEvent("record_start", "mode=new")
 
-    ShowRecordingHint(UiText("Запись: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Recording: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel"))
+    ShowRecordingHint(RecordingControlHint())
     keepEditor := RecordingKeepsEditor(profileId, RecordingSourceHwnd)
     RecordingSourceHwnd := 0
     if !keepEditor
@@ -288,7 +311,7 @@ AddStepsToSelected(*) {
     IsRecording := true
     DiagnosticEvent("record_start", "mode=append")
 
-    ShowRecordingHint(UiText("Добавление шагов: Ctrl+Alt+R — сохранить | Ctrl+Alt+Esc — отменить", "Adding steps: Ctrl+Alt+R — save | Ctrl+Alt+Esc — cancel"))
+    ShowRecordingHint(RecordingControlHint(RecordingTargetId))
     if !RecordingKeepsEditor(macro.profileId)
         HideToTray()
     StartKeyboardRecording()

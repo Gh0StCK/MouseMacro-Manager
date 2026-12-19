@@ -61,7 +61,7 @@ PlayById(id, target := "") {
 
     try {
         ; Block physical mouse input during playback, while allowing injected
-        ; macro events and keyboard shortcuts (including emergency F9).
+        ; macro events and keyboard shortcuts (including the emergency stop shortcut).
         StartMouseGuard()
         if hasKeyboard
             SetKeyDelay(-1, -1)
@@ -382,7 +382,7 @@ ReleaseMouseGuard(*) {
 
 StopPlayback(*) {
     global IsPlaying, StopRequested, PlaybackStopCause
-    ; F9 also cancels playback waiting for the physical mouse-button release.
+    ; The stop control also cancels playback waiting for the physical mouse-button release.
     CancelPendingPlayback()
     if IsPlaying && !StopRequested {
         PlaybackStopCause := "manual_stop"

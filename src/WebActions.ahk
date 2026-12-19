@@ -51,7 +51,7 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
             case "setLanguage":
                 SetInterfaceLanguage(String(a))
             case "setAppSettings":
-                SetAppSettings(String(a), String(b), String(c), String(d), String(e))
+                SetAppSettings(String(a), String(b), String(c), String(d), String(e), String(f), String(g), String(h))
             case "checkUpdate":
                 CheckAppUpdates()
             case "applyUpdate":
@@ -196,7 +196,11 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
             case "exit":
                 ExitManager()
             case "help":
-                MsgBox(UiText("Запись: Ctrl+Alt+R. Отмена записи: Ctrl+Alt+Esc. Аварийная остановка воспроизведения: F9.`n`nЗаписываются клики, прокрутка колеса и нажатия/отпускания клавиш (VK и SC) с паузами. Не вводи пароли во время записи. «Редактировать» меняет действие и паузу одного шага или паузы нескольких выбранных шагов. Запуск макросов — назначенными горячими клавишами.", "Recording: Ctrl+Alt+R. Cancel recording: Ctrl+Alt+Esc. Emergency playback stop: F9.`n`nClicks, wheel scrolling and keyboard down/up events (VK and SC) are recorded with delays. Do not enter passwords during recording. Edit changes a single step or the delays of multiple selected steps. Run macros using their assigned hotkeys."), "MouseMacro")
+                MsgBox(UiText("Запись: ", "Record: ") ServiceKeyText("record")
+                    . UiText(". Отмена записи: ", ". Cancel recording: ") ServiceKeyText("cancel")
+                    . UiText(". Аварийная остановка: ", ". Emergency stop: ") ServiceKeyText("stop")
+                    . UiText(".`n`nЗаписываются клики, прокрутка и клавиатура. Запуск — назначенными горячими клавишами.",
+                        ".`n`nRecords clicks, scrolling and keyboard input. Playback uses assigned hotkeys."), "MouseMacro")
         }
     } catch as err {
         WebReport(UiText("Ошибка: ", "Error: ") err.Message, "error", err)

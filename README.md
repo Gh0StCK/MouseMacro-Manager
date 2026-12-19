@@ -25,7 +25,7 @@ Current public preview: `0.1.0-preview.30` · [Changelog](CHANGELOG.md) · [User
 
 - **Record mouse and keyboard actions.** Left, right and middle mouse clicks, vertical scrolling, screen coordinates, key presses and releases, and the intervals between actions.
 - **Edit macros step by step.** Repeated actions fold into expandable groups with a count. Change actions and delays, reorder, duplicate or delete steps, edit several delays together and undo step edits.
-- **Run macros with hotkeys.** Assign a keyboard shortcut or a supported mouse button, set repeat counts and stop playback at any time with F9.
+- **Run macros with hotkeys.** Assign a keyboard shortcut or a supported mouse button, set repeat counts and stop playback with the configurable stop shortcut (Ctrl+F9 by default).
 - **Application profiles.** Automatically activate the profile of the focused application, assign different hotkeys to different apps, use shared macros and copy or move macros across profiles.
 - **Keyboard layout support.** Optionally reproduce keyboard events using their recorded, available Windows input layouts.
 - **Work in the background.** Minimize to the system tray, temporarily pause all macros, and optionally receive notifications when an application profile activates.
@@ -41,11 +41,13 @@ Current public preview: `0.1.0-preview.30` · [Changelog](CHANGELOG.md) · [User
 4. Perform the actions you want to record, then press **Ctrl+Alt+R** again to save.
 5. Press your assigned hotkey to replay the macro.
 
-| Shortcut | Action |
+| Default shortcut | Action |
 | --- | --- |
 | Ctrl+Alt+R | Start or save recording |
 | Ctrl+Alt+Esc | Cancel recording |
-| F9 | Stop playback |
+| Ctrl+F9 | Stop playback |
+
+Change all three shortcuts in **Settings → Control hotkeys**. Control hotkeys take priority over macro hotkeys. A conflicting macro keeps its binding and can run from the editor, but its hotkey remains inactive until the conflict is resolved. Plain F9 is available for macros and recording.
 
 Physical keyboard events are recorded only during explicit recording. Do not enter passwords while recording. Assigned hotkeys replace their usual actions in the applicable windows.
 
