@@ -30,8 +30,18 @@ function checkLayout() {
         const buttons=[...toolbar.querySelectorAll('button')];
         const positions=buttons.map(b=>b.getBoundingClientRect());
         assert(buttons.length===4,tag+' all macro actions remain available');
-        assert(positions.every(b=>b.width>=31*scale&&b.height>=31*scale&&b.height<=34*scale),tag+' action buttons keep their compact size');
-        assert(Math.max(...positions.map(b=>b.top))-Math.min(...positions.map(b=>b.top))<=2,tag+' macro toolbar must not wrap');
+        const [composite,transfer,toggle,remove]=buttons;
+        const expected=doc.documentElement.lang==='en'?['Composite macro','Copy / move']:['Составной макрос','Копировать / переместить'];
+        assert(composite.textContent.trim()===expected[0]&&!composite.querySelector('svg'),tag+' original composite button');
+        assert(transfer.textContent.trim()===expected[1]&&transfer.querySelectorAll('svg').length===1,tag+' original transfer button');
+        for(const button of [composite,transfer]){
+          const range=doc.createRange();
+          range.selectNodeContents(button.querySelector('span')||button);
+          assert([...range.getClientRects()].some(r=>r.width>0&&r.height>0),tag+' text label stays visible');
+        }
+        assert(positions.every(b=>b.width>=31*scale&&b.height>=31*scale),tag+' action buttons keep their usable size');
+        const power=toggle.getBoundingClientRect(), trash=remove.getBoundingClientRect();
+        assert(Math.abs(power.top-trash.top)<=2&&Math.abs(trash.left-power.right-6*scale)<=2,tag+' power and trash buttons stay adjacent when wrapping');
         assert(positions.every(b=>b.left>=rect.left-1&&b.right<=rect.right+1),tag+' macro toolbar stays in bounds');
       }
       const settingsIcon=doc.querySelector('button.icon-button[data-action="settings"] svg');
@@ -64,7 +74,11 @@ function checkLayout() {
           frame.style.width=width+'px';frame.style.height=height+'px';
           win.eval("applyInterfaceLanguage("+JSON.stringify(lang)+");render();");
           const tag=lang+' '+width+'x'+height;
-          assertMacroToolbar(tag);
+          for(const scale of [1,1.25,1.5,2]){
+            doc.documentElement.style.zoom=String(scale);
+            assertMacroToolbar(tag+' zoom '+scale,scale);
+          }
+          doc.documentElement.style.zoom='';
           assert(doc.documentElement.lang===lang,tag+' language');
           // Exercise the real toolbar button, not just the modal helper.
           doc.querySelector('.app-tools [data-action="help"]').click();
