@@ -213,6 +213,11 @@ const EN = {
   "Управление профилями": "Manage profiles",
   "Новый профиль": "New profile",
   "Редактировать профиль": "Edit profile",
+  "Изменить название и настройки": "Change name and settings",
+  "Приложение: ": "Application: ",
+  "Включён": "Enabled",
+  "Включить": "Enable",
+  "Отключить": "Disable",
   "Дублировать профиль": "Duplicate profile",
   "Удалить профиль": "Delete profile",
   "Включить профиль": "Enable profile",
@@ -824,14 +829,17 @@ function deleteProfileModal(id){
  }
 }
 function manageProfilesModal(){
- openModal(tr('Управление профилями'),'<div class="form-row"><label for="manage-profile">'+tr('Профиль:')+'</label><select id="manage-profile">'+profileOptions()+'</select></div><p id="managed-profile-info" class="hint"></p><div class="profile-actions"><button id="profile-new">'+tr('Новый профиль')+'</button><button id="profile-edit">'+tr('Редактировать профиль')+'</button><button id="profile-duplicate">'+tr('Дублировать профиль')+'</button><button id="profile-toggle"></button><button id="profile-delete" class="danger">'+tr('Удалить профиль')+'</button></div>',null,{wide:true,noOK:true,cancelText:tr('Закрыть')});
+ openModal(tr('Управление профилями'),'<div class="form-row"><label for="manage-profile">'+tr('Профиль:')+'</label><select id="manage-profile">'+profileOptions()+'</select></div><p id="managed-profile-info" class="hint"><span id="managed-profile-app"></span><span id="managed-profile-summary"></span></p><div class="profile-actions"><button id="profile-edit" class="default">'+tr('Изменить название и настройки')+'</button><button id="profile-new">'+tr('Новый профиль')+'</button><button id="profile-duplicate">'+tr('Дублировать')+'</button><button id="profile-toggle"></button><button id="profile-delete" class="danger">'+tr('Удалить')+'</button></div>',null,{wide:true,noOK:true,cancelText:tr('Закрыть')});
  const select=$('#manage-profile'),id=()=>Number(select.value);
  const update=()=>{
   const profile=profileById(id());
-  $('#managed-profile-info').textContent=(id()===1?tr('Все приложения'):profile?.exePath||'')+' · '+tr('Макросов: ')+S.macros.filter(m=>macroProfile(m)===id()).length;
+  const path=profile?.exePath||'',enabled=profile?.enabled!==false,app=$('#managed-profile-app');
+  app.textContent=id()===1?tr('Все приложения'):tr('Приложение: ')+(path.split(/[\\/]/).pop()||path);
+  app.title=path;
+  $('#managed-profile-summary').textContent=tr('Макросов: ')+S.macros.filter(m=>macroProfile(m)===id()).length+' · '+tr(enabled?'Включён':'Отключён');
   $('#profile-edit').disabled=id()===1;
   $('#profile-delete').disabled=id()===1;
-  $('#profile-toggle').textContent=tr(profile?.enabled===false?'Включить профиль':'Отключить профиль');
+  $('#profile-toggle').textContent=tr(enabled?'Отключить':'Включить');
  };
  select.value=String(currentProfile());select.onchange=update;update();
  $('#profile-new').onclick=()=>profileForm();
