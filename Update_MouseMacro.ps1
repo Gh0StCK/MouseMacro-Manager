@@ -122,7 +122,7 @@ try {
         }
         Start-Sleep -Seconds 3
         if (@(Test-MouseMacroRunning).Count -gt 0) {
-            throw (Select-UiText 'Please stop playback with F9 and close MouseMacro before retrying. Nothing was changed.' 'Остановите воспроизведение клавишей F9 и закройте MouseMacro перед повторной попыткой. Ничего не изменено.')
+            throw (Select-UiText 'Please stop playback using your configured stop shortcut and close MouseMacro before retrying. Nothing was changed.' 'Остановите воспроизведение назначенным сочетанием и закройте MouseMacro перед повторной попыткой. Ничего не изменено.')
         }
     }
 

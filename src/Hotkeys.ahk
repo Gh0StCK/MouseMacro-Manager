@@ -1,5 +1,5 @@
 ; Centralized validation, context resolution and OS registration.
-ValidateMacroKey(key) {
+ValidateMacroKey(key, allowService := false) {
     key := Trim(String(key))
     if (key = "" || InStr(key, "#")) {
         return {key: "", problem: UiText("Выбери клавишу или сочетание без Win. Системные клавиши Windows не переназначаются.", "Choose a key or combination without Win. Windows system keys cannot be reassigned.")}
@@ -23,8 +23,7 @@ ValidateMacroKey(key) {
     }
     ; Reserve emergency controls, Windows shortcuts, application editing keys,
     ; and bare essential keys needed for normal mouse/keyboard use.
-    protected := (b = "f9")
-        || (ctrl && alt && (b = "r" || b = "esc" || b = "delete"))
+    protected := (ctrl && alt && b = "delete")
         || (ctrl && shift && b = "esc")
         || (alt && (b = "tab" || b = "f4" || b = "esc" || b = "space"))
         || (ctrl && !alt && !shift && (b = "d" || b = "z"))
@@ -35,11 +34,140 @@ ValidateMacroKey(key) {
         return {key: "", problem: UiText("Комбинация зарезервирована или помешает обычному управлению Windows. Выбери другую.", "This hotkey is reserved or would interfere with normal Windows controls. Choose another.")}
     }
     canonical := (ctrl ? "^" : "") (alt ? "!" : "") (shift ? "+" : "") b
+    if !allowService && IsServiceHotkey(canonical)
+        return {key: "", problem: UiText("Эта комбинация назначена служебному действию.", "This hotkey is assigned to an application control.")}
     return {key: canonical, problem: ""}
 }
 
 CanonicalMacroKey(key) {
-    return ValidateMacroKey(key).key
+    ; Stored macros retain their keys even when a service shortcut shadows them.
+    return ValidateMacroKey(key, true).key
+}
+
+
+; Service shortcuts have a separate, persistent configuration. Validation of
+; stored macro data must not depend on these runtime reservations.
+DefaultServiceKeys() {
+    return {record: "^!r", cancel: "^!esc", stop: "^f9"}
+}
+
+CanonicalServiceKey(key) {
+    key := StrLower(Trim(String(key)))
+    ; Keep the existing cancel shortcut available despite Alt+Esc generally
+    ; being a Windows shortcut. Other service keys require Ctrl and/or Alt.
+    if (key = "^!esc" || key = "!^esc")
+        return "^!esc"
+    result := ValidateMacroKey(key, true).key
+    if !RegExMatch(result, "^[\^!+]+(?:[a-z0-9]|f(?:[1-9]|1[0-9]|2[0-4]))$")
+        return ""
+    return InStr(result, "^") || InStr(result, "!") ? result : ""
+}
+
+ValidateServiceKeys(record, cancel, stop) {
+    record := CanonicalServiceKey(record), cancel := CanonicalServiceKey(cancel), stop := CanonicalServiceKey(stop)
+    if (!record || !cancel || !stop)
+        throw ValueError(UiText("Для служебных действий выбери сочетания с Ctrl или Alt (буква, цифра или F1–F24).", "Choose control hotkeys with Ctrl or Alt (letter, digit or F1–F24)."))
+    if (record = cancel || record = stop || cancel = stop)
+        throw ValueError(UiText("Служебные сочетания должны различаться.", "Control hotkeys must be different."))
+    return {record: record, cancel: cancel, stop: stop}
+}
+
+ServiceKeysEqual(a, b) {
+    return a.record = b.record && a.cancel = b.cancel && a.stop = b.stop
+}
+
+IsServiceHotkey(key) {
+    global ServiceKeys
+    return key != "" && (key = ServiceKeys.record || key = ServiceKeys.cancel || key = ServiceKeys.stop)
+}
+
+ServiceKeyText(role) {
+    global ServiceKeys
+    key := role = "record" ? ServiceKeys.record : role = "cancel" ? ServiceKeys.cancel : ServiceKeys.stop
+    base := RegExReplace(key, "^[\^!+]+")
+    return (InStr(key, "^") ? "Ctrl+" : "") (InStr(key, "!") ? "Alt+" : "") (InStr(key, "+") ? "Shift+" : "")
+        . (base = "esc" ? "Esc" : StrUpper(base))
+}
+
+ServiceHotkeyRole(hotkey) {
+    global ServiceKeys
+    ; The emergency stop uses a wildcard so it works even when a macro
+    ; has injected an additional held modifier. Its context is playback only.
+    return hotkey = "*" ServiceKeys.stop ? "stop" : hotkey = ServiceKeys.record ? "record"
+        : hotkey = ServiceKeys.cancel ? "cancel" : ""
+}
+
+ServiceHotkeyAllowed(hotkey) {
+    global IsRecording, IsPlaying, PendingPlaybackId, PickerOpen, EditorModalOpen, AppUpdatePending, ProfileMutationInProgress, ProfileRuntimeReady
+    role := ServiceHotkeyRole(hotkey)
+    if role = "stop"
+        return IsPlaying || PendingPlaybackId
+    if role = "cancel"
+        return IsRecording
+    return role = "record" && (IsRecording || ProfileRuntimeReady) && !IsPlaying && !PendingPlaybackId
+        && !PickerOpen && !EditorModalOpen && !AppUpdatePending && !ProfileMutationInProgress
+}
+
+RunServiceHotkey(hotkey) {
+    if !ServiceHotkeyAllowed(hotkey)
+        return
+    switch ServiceHotkeyRole(hotkey) {
+        case "record": ToggleRecording()
+        case "cancel": CancelRecording()
+        case "stop": StopPlayback()
+    }
+}
+
+ServiceRegistrationKeys(keys) {
+    return Map(keys.record, true, keys.cancel, true, "*" keys.stop, true)
+}
+
+PrepareServiceHotkeys(keys) {
+    global RegisteredServiceKeys
+    HotIf(ServiceHotkeyAllowed)
+    try {
+        for key in ServiceRegistrationKeys(keys) {
+            if !RegisteredServiceKeys.Has(key) {
+                ; Input level 1 ignores default-level injected macro input.
+                Hotkey(key, RunServiceHotkey, "On I1")
+                RegisteredServiceKeys[key] := true
+            }
+        }
+    } finally {
+        HotIf()
+    }
+}
+
+PruneServiceHotkeys(keys) {
+    global RegisteredServiceKeys
+    wanted := ServiceRegistrationKeys(keys)
+    HotIf(ServiceHotkeyAllowed)
+    try {
+        for key in RegisteredServiceKeys.Clone() {
+            if !wanted.Has(key) {
+                try {
+                    Hotkey(key, "Off")
+                    RegisteredServiceKeys.Delete(key)
+                }
+                ; The context predicate also rejects stale variants.
+            }
+        }
+    } finally {
+        HotIf()
+    }
+}
+
+InitServiceHotkeys() {
+    global ServiceKeys, InterfaceSettingsPath
+    candidate := ReadServiceKeys(InterfaceSettingsPath)
+    try PrepareServiceHotkeys(candidate)
+    catch as err {
+        LogAppError("controls.register", "Could not register saved control hotkeys; using defaults", err)
+        candidate := DefaultServiceKeys()
+        PrepareServiceHotkeys(candidate)
+    }
+    ServiceKeys := candidate
+    PruneServiceHotkeys(ServiceKeys)
 }
 
 
@@ -77,7 +205,7 @@ ResolveProfileHotkey(index, key, exePath, blocked := false) {
 }
 
 ResolveIndexedHotkey(index, key, path) {
-    if (index.paused || key = "" || path = "")
+    if (index.paused || key = "" || path = "" || IsServiceHotkey(key))
         return 0
     ; Resolve by the foreground executable, never by the editor selection.
     profileId := index.paths.Get(path, 0)
@@ -105,7 +233,7 @@ ProfileDispatchBlocked() {
 
 ProfileHotkeyAllowed(hotkey) {
     global ProfileHotkeyIndex
-    if ProfileDispatchBlocked() || !IsObject(ProfileHotkeyIndex)
+    if ProfileDispatchBlocked() || !IsObject(ProfileHotkeyIndex) || IsServiceHotkey(hotkey)
         return false
     context := ActiveWindowContext()
     if !IsObject(context)
@@ -115,7 +243,7 @@ ProfileHotkeyAllowed(hotkey) {
 
 RunProfileHotkey(hotkey) {
     global ProfileHotkeyIndex
-    if ProfileDispatchBlocked() || !IsObject(ProfileHotkeyIndex)
+    if ProfileDispatchBlocked() || !IsObject(ProfileHotkeyIndex) || IsServiceHotkey(hotkey)
         return
     context := ActiveWindowContext()
     if !IsObject(context)

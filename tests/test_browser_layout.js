@@ -254,11 +254,26 @@ function checkLayout() {
           doc.querySelector('#auto-record-profile').checked=false;
           doc.querySelector('#auto-update').checked=true;
           doc.querySelector('#modal-ok').click();
-          assert(win.testSettingsCall[0]==='setAppSettings'&&win.testSettingsCall[1]==='0'&&win.testSettingsCall[2]==='0'&&win.testSettingsCall[3]==='0'&&win.testSettingsCall[4]===lang&&win.testSettingsCall[5]==='1',tag+' settings save bridge');
+          assert(win.testSettingsCall[0]==='setAppSettings'&&win.testSettingsCall[1]==='0'&&win.testSettingsCall[2]==='0'&&win.testSettingsCall[3]==='0'&&win.testSettingsCall[4]===lang&&win.testSettingsCall[5]==='1'&&win.testSettingsCall.slice(6).join('|')==='^!r|^!esc|^f9',tag+' settings save bridge');
           assert(doc.querySelector('#overlay').classList.contains('visible'),tag+' wait for save acknowledgement');
           win.eval('call=window.savedCall;closeModal();S.startMinimized=false;S.profileNotifications=false;S.autoRecordProfile=false;S.autoUpdate=true;settingsModal();');
           assert(!doc.querySelector('#start-minimized').checked&&!doc.querySelector('#profile-notifications').checked&&!doc.querySelector('#auto-record-profile').checked&&doc.querySelector('#auto-update').checked,tag+' saved preferences');
-          win.eval('closeModal();');
+          // Capture a new stop combination, reject duplicate controls, reset just the shortcuts.
+          const stopButton=doc.querySelector('#control-stop');
+          assert(stopButton.textContent==='Ctrl+F9',tag+' default stop');
+          const capture=(button,key,mods)=>{button.click();button.dispatchEvent(new win.KeyboardEvent('keydown',{key,...mods,bubbles:true,cancelable:true}));};
+          capture(stopButton,'F8',{ctrlKey:true});
+          assert(stopButton.textContent==='Ctrl+F8',tag+' capture custom stop');
+          capture(doc.querySelector('#control-record'),'F8',{ctrlKey:true});
+          win.eval("window.testSettingsCall=null;window.savedCall=call;call=(...args)=>{window.testSettingsCall=args;}");
+          doc.querySelector('#modal-ok').click();
+          assert(win.testSettingsCall===null,tag+' duplicate shortcut rejected');
+          doc.querySelector('#control-defaults').click();
+          assert(stopButton.textContent==='Ctrl+F9'&&doc.querySelector('#control-record').textContent==='Ctrl+Alt+R',tag+' reset controls');
+          capture(stopButton,'F8',{ctrlKey:true});
+          doc.querySelector('#modal-ok').click();
+          assert(win.testSettingsCall.slice(6).join('|')==='^!r|^!esc|^f8',tag+' custom control bridge');
+          win.eval('call=window.savedCall;closeModal();');
           win.eval("keyboardStepModal({n:1,type:'key_down',vk:13,sc:284,delay:125,detail:'NumpadEnter'});");
           assert(doc.querySelector('#edit-vk').value==='0D'&&doc.querySelector('#edit-sc').value==='11C',tag+' physical key codes');
           assert(doc.querySelector('#edit-key-kind').value==='key_down',tag+' key direction');
