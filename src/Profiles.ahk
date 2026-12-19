@@ -91,19 +91,106 @@ ValidateProfileState(state) {
             || !ProfileIntegerValid(macro.events.Length, 1, 10000))
             throw ValueError("Invalid macro or profile ownership")
         canonical := CanonicalMacroKey(macro.key)
-        if (canonical = "")
-            throw ValueError("Invalid or reserved macro hotkey: " macro.key)
-        compound := macro.profileId ":" canonical
-        if keys.Has(compound)
-            throw ValueError("Duplicate hotkey within profile: " compound)
-        keys[compound] := true
+        if (macro.key != "") {
+            if (canonical = "")
+                throw ValueError("Invalid or reserved macro hotkey: " macro.key)
+            compound := macro.profileId ":" canonical
+            if keys.Has(compound)
+                throw ValueError("Duplicate hotkey within profile: " compound)
+            keys[compound] := true
+        }
         macroIds[macro.id] := true
         maxMacroId := Max(maxMacroId, macro.id)
     }
     if (!ProfileIntegerValid(state.nextProfileId, maxProfileId + 1, 2147483647)
         || !ProfileIntegerValid(state.nextMacroId, maxMacroId + 1, 2147483647))
         throw ValueError("Invalid next identifier")
+    MacroCallGraph(state)
     return true
+}
+
+; Build one memoized graph per validation/snapshot. No expanded action arrays.
+; Structural errors reject writes; runtime problems are reported before playback.
+MacroCallGraph(state, rootId := 0) {
+    macros := Map(), profiles := Map(), summaries := Map(), visiting := Map()
+    for profile in state.profiles
+        profiles[profile.id] := profile
+    for macro in state.macros
+        macros[macro.id] := macro
+    if rootId
+        MacroCallSummary(macros[rootId], macros, profiles, summaries, visiting)
+    else {
+        for macro in state.macros
+            MacroCallSummary(macro, macros, profiles, summaries, visiting)
+    }
+    return summaries
+}
+
+MacroCallSummary(macro, macros, profiles, summaries, visiting) {
+    if summaries.Has(macro.id)
+        return summaries[macro.id]
+    if visiting.Has(macro.id)
+        throw ValueError(UiText("Циклическая зависимость: ", "Circular macro dependency: ") macro.name)
+    if visiting.Count >= 16
+        throw ValueError(UiText("Слишком глубокая вложенность (максимум 16).", "Macro nesting is too deep (maximum 16)."))
+    visiting[macro.id] := true
+    info := {count: 0, duration: 0, depth: 1, hasKeyboard: false, calls: [], problem: ""}
+    if !macro.enabled || !profiles[macro.profileId].enabled
+        info.problem := UiText("Макрос или профиль отключён: ", "Macro or profile disabled: ") macro.name
+    targetTick := 0, elapsed := 0, held := Map(), edges := Map()
+    for event in macro.events {
+        kind := StepKind(event)
+        targetTick := Min(1000000000000, targetTick + event.delay)
+        elapsed := Max(elapsed, targetTick)
+        if kind = "macro_call" {
+            if !ProfileIntegerValid(event.targetId, 1, 2147483646)
+                || !ProfileIntegerValid(event.callRepeat, 1, 1000)
+                || !ProfileIntegerValid(event.delay, 0, 2147483647)
+                throw ValueError("Invalid macro call")
+            if !macros.Has(event.targetId)
+                throw ValueError(UiText("На удаляемый или отсутствующий макрос ссылается: ", "Missing or deleted macro is used by: ") macro.name)
+            child := macros[event.targetId]
+            if child.profileId != 1 && child.profileId != macro.profileId
+                throw ValueError(UiText("Недопустимая связь между профилями: ", "Invalid link between profiles: ") macro.name " → " child.name)
+            if !edges.Has(child.id) {
+                edges[child.id] := true
+                info.calls.Push(child.id)
+            }
+            nested := MacroCallSummary(child, macros, profiles, summaries, visiting)
+            info.depth := Max(info.depth, nested.depth + 1)
+            if info.depth > 16
+                throw ValueError(UiText("Слишком глубокая вложенность (максимум 16).", "Macro nesting is too deep (maximum 16)."))
+            info.count := Min(1000000000, info.count + nested.count * event.callRepeat)
+            elapsed := Min(1000000000000, elapsed + nested.duration * event.callRepeat)
+            targetTick := elapsed
+            info.hasKeyboard := info.hasKeyboard || nested.hasKeyboard
+            if info.problem = ""
+                info.problem := held.Count ? UiText("Вызов макроса между нажатием и отпусканием клавиши: ", "Macro call while a key is held: ") macro.name : nested.problem
+            continue
+        }
+        info.count := Min(1000000000, info.count + 1)
+        if KeyboardStepKind(kind) {
+            info.hasKeyboard := true
+            if !KeyboardCodesValid(event.vk, event.sc) {
+                if info.problem = ""
+                    info.problem := UiText("Недопустимый код клавиши: ", "Invalid keyboard code: ") macro.name
+                continue
+            }
+            id := KeyboardIdentity(event.vk, event.sc)
+            if kind = "key_down"
+                held[id] := true
+            else if held.Has(id)
+                held.Delete(id)
+        } else if kind = "click" {
+            elapsed += 50
+        } else if kind != "wheel" && info.problem = "" {
+            info.problem := UiText("Макрос содержит устаревшие шаги: ", "Macro contains obsolete steps: ") macro.name
+        }
+    }
+    info.duration := elapsed
+    visiting.Delete(macro.id)
+    summaries[macro.id] := info
+    return info
 }
 
 ProfileStateClone(state) {
@@ -140,7 +227,7 @@ ProfileTransferBatch(state, requests, targetId, move := false) {
         original := state.macros[index]
         if (move && original.profileId = targetId)
             throw ValueError(UiText("Макрос уже находится в целевом профиле.", "A macro already belongs to the destination profile."))
-        if (CanonicalMacroKey(request.key) = "")
+        if (request.key != "" && CanonicalMacroKey(request.key) = "")
             throw ValueError(UiText("Недопустимая горячая клавиша: ", "Invalid hotkey: ") request.key)
         macro := original.Clone()
         macro.profileId := targetId
@@ -158,6 +245,19 @@ ProfileTransferBatch(state, requests, targetId, move := false) {
             candidate.macros.Push(macro)
         }
         resultIds.Push(macro.id)
+    }
+    ; Copying a batch creates independent internal links; other links stay shared.
+    if !move {
+        replacements := Map()
+        for index, request in requests
+            replacements[request.id] := resultIds[index]
+        for id in resultIds {
+            copy := ProfileFindMacro(candidate, id)
+            for event in copy.events {
+                if StepKind(event) = "macro_call" && replacements.Has(event.targetId)
+                    event.targetId := replacements[event.targetId]
+            }
+        }
     }
     ValidateProfileState(candidate)
     return {state: candidate, ids: resultIds}
@@ -482,7 +582,7 @@ DeleteApplicationProfile(id, mode) {
             candidate.profiles.Push(profile)
     }
     for macro in state.macros {
-        if (macro.profileId = 1)
+        if (macro.profileId = 1 && macro.key != "")
             commonKeys[CanonicalMacroKey(macro.key)] := true
     }
     for macro in state.macros {
@@ -493,7 +593,7 @@ DeleteApplicationProfile(id, mode) {
         if (mode = "delete") {
             removed[macro.id] := true
         } else {
-            if commonKeys.Has(CanonicalMacroKey(macro.key))
+            if macro.key != "" && commonKeys.Has(CanonicalMacroKey(macro.key))
                 throw ValueError(UiText("Конфликт клавиш при переносе в общий профиль: ", "Hotkey conflict when moving to Common: ") macro.key)
             moved := macro.Clone()
             moved.profileId := 1

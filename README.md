@@ -15,11 +15,13 @@ MouseMacro is a local mouse and keyboard macro recorder and manager for Windows.
   <a href="https://github.com/sponsors/Gh0StCK"><img src="docs/assets/sponsor-button.svg" alt="Sponsor on GitHub" width="182" height="42"></a>
 </p>
 
-Current public preview: `0.1.0-preview.25` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
+Current public preview: `0.1.0-preview.26` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
 
 **Interface languages:** English and Russian (Русский). Switch languages in application settings (gear icon).
 
 ## Features
+
+- **Nested macros.** Insert linked calls, configure their own repeats and create composites from existing macros. Reusable macros may have no hotkey.
 
 - **Record mouse and keyboard actions.** Left, right and middle mouse clicks, vertical scrolling, screen coordinates, key presses and releases, and the intervals between actions.
 - **Edit macros step by step.** Repeated actions fold into expandable groups with a count. Change actions and delays, reorder, duplicate or delete steps, edit several delays together and undo step edits.

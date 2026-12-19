@@ -59,7 +59,7 @@ BuildProfileHotkeyIndex(state) {
         }
     }
     for macro in state.macros {
-        if (macro.enabled && byProfile.Has(macro.profileId))
+        if (macro.enabled && macro.key != "" && byProfile.Has(macro.profileId))
             byProfile[macro.profileId][CanonicalMacroKey(macro.key)] := macro.id
     }
     return {paths: paths, byProfile: byProfile, paused: state.paused, includeCommon: includeCommon}
