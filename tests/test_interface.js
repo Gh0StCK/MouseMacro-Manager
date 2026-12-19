@@ -322,3 +322,5 @@ assert.equal(run("nestedCandidates(0,1,'').map(m=>m.id).join(',')"),'4');
 assert.equal(run("buildTransferPlan([S.macros[1],S.macros[3]],1).entries.some(m=>m.conflict)"),false);
 assert.equal(run("estimateTiming([{type:'macro_call',delay:10,callDuration:120,callRepeat:3},{type:'click',delay:20}],2).ms"),930);
 console.log('Nested macro candidates, optional keys and duration passed.');
+// A collapsed run is one visible block and can be the insertion anchor.
+assert.equal(run("pendingPrimary=0;unavailableReason('insertMacro',S.macros[0],{busy:false,count:2,n:2,rawN:2,number:1,shown:[],canCopy:true,moveTargets:[],chosen:[S.macros[0]],selectedGroups:[{},{}],selectedBlocks:[{}]})"),'');

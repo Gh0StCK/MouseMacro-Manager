@@ -22,7 +22,7 @@ Application profiles were introduced in `0.1.0-preview.19`. This document descri
 
 ## Storage, migration and updates
 
-- `MouseMacro.profiles.ini` (schema 2) is the authoritative store for profiles, macros, counters, pause and editor selection. The per-profile Include Common preference is also stored there.
+- `MouseMacro.profiles.ini` (schema 2 for ordinary macros; schema 3 when nested calls or unassigned hotkeys are used) is the authoritative store for profiles, macros, counters, pause and editor selection. The per-profile Include Common preference is also stored there.
 - The first migration preserves the original `MouseMacro.ini`. Invalid or duplicate data prevents partial migration; stable IDs and counters are preserved. Legacy image actions are retained but must be removed before the affected macro can run.
 - Storage verifies a temporary serialized file before atomic replacement and maintains a last-good backup. A settings marker prevents silently reloading the old store if a migrated one is missing. Invalid or unknown schemas fail closed.
 - The settings file and macro data are excluded from Git and the updater's replaceable file list. Back up the profile and settings files before upgrading. Preview.19 cannot read new keyboard records from preview.20 or later, and pre-profile releases do not see changes to the profile store.

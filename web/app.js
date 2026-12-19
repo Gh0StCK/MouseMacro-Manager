@@ -569,7 +569,7 @@ function unavailableReason(action,macro=selectedMacro(),context=commandContext()
  if(!macro)return 'Выбери макрос.';
  if(action==='selectAll'&&!count)return 'Нет шагов.';
  if(action==='addClicks'||action==='insertMacro'){
-  if(n>1)return 'Выбери один шаг или сними выделение.';
+  if((action==='insertMacro'?selectedBlocks.length:n)>1)return 'Выбери один шаг или сними выделение.';
   if(count>=10000)return 'Достигнут предел 10 000 шагов.';
  }
  if(action==='openNested'&&(n!==1||selectedGroups[0]?.first.type!=='macro_call'))return 'Выбери один вложенный макрос.';

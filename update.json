@@ -18,7 +18,7 @@
     "src/WebViewHost.ahk": "3591963eee8b65014da25e30a64cb0313e6f4742577653727b1ceb4f260cab87",
     "src/WebActions.ahk": "818da6b807689a82dac5316dabe711cd6e5e654ee2095f4cb985ce84f1bac4c7",
     "web/styles.css": "4a892d3db8ac2e2e9bde2139dfd209216fb7f8660c70fb35624ab95cfcbea685",
-    "web/app.js": "26a9128d0e98a8a6f8a8323a5359134afebcff1c8a25b0506b8a2c6aad291756",
+    "web/app.js": "70aa95ce45825f5fc998915f7d0734b3427210fa5df96f9c7b11c2169d29424e",
     "src/Profiles.ahk": "640d375e041928f3c6c5b3f4a70af7dd1b5e69db4f96bf12ae3faf704648c1de",
     "src/Hotkeys.ahk": "96296c3608466d29036915b60882e796851b5b3e01a40dc52844a8a45eb99887"
   }
