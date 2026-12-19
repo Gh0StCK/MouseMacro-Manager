@@ -107,7 +107,7 @@ button[data-icon="power"][data-state="disabled"] { color:var(--accent); backgrou
 }
 .leftpanel {
   flex: 0 0 36%;
-  min-width: 260px;
+  min-width: 300px;
   max-width: 440px;
   border-right: 1px solid var(--border);
   background: #f6f7f9;
@@ -339,9 +339,12 @@ tbody tr.macro-section:hover td{background:#edf1f6}
 #transfer-mode{width:100%}
 
 /* Direct actions, no secondary toolbar menus. */
-.macro-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex-shrink:0}
-.macro-actions .tool-button{flex:0 1 auto;min-height:32px;padding:5px 8px}
-.macro-action-pair{display:flex;flex:0 0 auto;align-items:center;gap:6px;margin-left:auto}
+.macro-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;flex-shrink:0;min-width:0;container-type:inline-size}
+.macro-actions>button{--macro-control-size:clamp(28px,calc(16px + 5cqi),32px);min-height:var(--macro-control-size)}
+.macro-actions .tool-button{flex:0 1 auto;min-width:0;padding:3px clamp(4px,calc(2.5cqi - 2px),8px);gap:clamp(4px,2cqi,6px);font-size:clamp(12px,calc(8px + 1.5cqi),13px)}
+.macro-actions .tool-button span{min-width:0;overflow-wrap:normal}
+.macro-actions .icon-button{flex:0 0 var(--macro-control-size);width:var(--macro-control-size);min-width:var(--macro-control-size);padding:3px}
+.macro-actions [data-action="toggleMacro"]{margin-left:auto}
 .step-tools [data-action="deleteStep"]{margin-left:auto}
 .macro-actions,.step-tools{padding-top:2px}
 button.icon-button[data-icon="select"][aria-pressed="true"],#step-detail-toggle[aria-pressed="true"]{color:var(--accent);border-color:#83b3e3;background:#e4f0ff}
