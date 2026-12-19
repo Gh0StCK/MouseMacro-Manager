@@ -2,6 +2,10 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.28 — 2026-12-19
+
+- Restore the original macro toolbar buttons and text labels. Keep the enable/disable and delete buttons adjacent when the toolbar wraps, without imposing a new window size restriction. Verify resizing and zoom up to 200% in both interface languages.
+
 ## 0.1.0-preview.27 — 2026-12-19
 
 - Fix macro toolbar wrapping during window resize and zoom. Keep all four actions on a single row with adaptive labels and accessible icon buttons; add regression coverage through 200% zoom.
