@@ -10,6 +10,8 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                 EditorModalOpen := String(a) = "on"
                 if EditorModalOpen
                     CancelPendingPlayback()
+                else
+                    ResetPickerCapture()
             case "stepView":
                 CompactStepView := String(a) != "detailed"
             case "selectProfile":
@@ -60,13 +62,14 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                 WebLastState := ""
                 PublishWebState(true)
             case "picker":
-                PickerOpen := (String(a) = "on")
-                if PickerOpen {
-                    CancelPendingPlayback()
-                    StartPickerDiagnostics()
+                if (String(a) = "on" && EditorModalOpen && !IsPlaying && !IsRecording) {
+                    if !PickerOpen {
+                        PickerOpen := true
+                        CancelPendingPlayback()
+                        StartPickerDiagnostics()
+                    }
                 } else {
-                    DiagnosticEvent("picker_close", PickerFocusDetails())
-                    StopPickerDiagnostics()
+                    ResetPickerCapture()
                 }
             case "pickerTrace":
                 PickerTrace(String(a), String(b))
