@@ -1050,7 +1050,7 @@ function openStepContext(n,x,y){
  if(n&&!selectedStepBlocks().some(g=>g.first.n===n))chooseStep(n);
  showContext($('#step-context'),x,y);
 }
-function openModal(title,html,onOK,opt={}){clearTimeout(modalFocusTimer);if(!$('#overlay').classList.contains('visible'))modalReturnFocus=document.activeElement;modalAction=onOK;$('#modal-title').textContent=title;$('#modal-content').innerHTML=html;$('#modal').classList.toggle('wide',!!opt.wide);$('#modal-ok').textContent=opt.okText||tr('Сохранить');$('#modal-ok').style.display=opt.noOK?'none':'';$('#modal-cancel').textContent=opt.cancelText||tr('Отмена');$('#overlay').classList.add('visible');if(host)call('modalState','on');modalFocusTimer=setTimeout(()=>{if($('#overlay').classList.contains('visible')&&!$('#modal-content').contains(document.activeElement))($('#modal-content').querySelector('input:not([type=hidden])')||$('#modal')).focus()},50)}
+function openModal(title,html,onOK,opt={}){if(keyPickerActive)closeModal();clearTimeout(modalFocusTimer);if(!$('#overlay').classList.contains('visible'))modalReturnFocus=document.activeElement;modalAction=onOK;$('#modal-title').textContent=title;$('#modal-content').innerHTML=html;$('#modal').classList.toggle('wide',!!opt.wide);$('#modal-ok').textContent=opt.okText||tr('Сохранить');$('#modal-ok').style.display=opt.noOK?'none':'';$('#modal-cancel').textContent=opt.cancelText||tr('Отмена');$('#overlay').classList.add('visible');if(host)call('modalState','on');modalFocusTimer=setTimeout(()=>{if($('#overlay').classList.contains('visible')&&!$('#modal-content').contains(document.activeElement))($('#modal-content').querySelector('input:not([type=hidden])')||$('#modal')).focus()},50)}
 function closeModal(){clearTimeout(modalFocusTimer);modalFocusTimer=null;const wasOpen=$('#overlay').classList.contains('visible');if(keyCaptureListener){window.removeEventListener('keydown',keyCaptureListener,true);keyCaptureListener=null;}if(keyMouseCaptureListener){window.removeEventListener('mousedown',keyMouseCaptureListener,true);keyMouseCaptureListener=null;}if(keyMouseReleaseListener){window.removeEventListener('mouseup',keyMouseReleaseListener,true);window.removeEventListener('auxclick',keyMouseReleaseListener,true);keyMouseReleaseListener=null;}if(keyWheelCaptureListener){window.removeEventListener('wheel',keyWheelCaptureListener,true);keyWheelCaptureListener=null;}if(keyPickerActive){keyPickerActive=false;call('picker','off');}window.__applyCapturedMouseKey=null;modalAction=null;$('#overlay').classList.remove('visible');if(wasOpen&&host)call('modalState','off');if(wasOpen&&modalReturnFocus?.isConnected&&!modalReturnFocus.disabled)modalReturnFocus.focus();modalReturnFocus=null}
 $('#close-modal').onclick=closeModal;$('#modal-cancel').onclick=closeModal;$('#modal-ok').onclick=e=>{if(e.detail<=1&&modalAction)modalAction()};
 // Editor dialogs require explicit confirmation or cancellation. A drag from an input can produce a click on the overlay; never dismiss on the backdrop.
@@ -1165,8 +1165,15 @@ function keyName(e){
 }
 // Public release does not transmit temporary picker traces.
 function pickerTrace(stage,detail=''){}
+// Suspend native capture on Alt+Tab, preserving the unconfirmed selection.
+window.addEventListener('blur',()=>{if(keyPickerActive)call('picker','off')});
+window.addEventListener('focus',()=>{
+ if(keyPickerActive&&!document.hidden&&document.hasFocus()&&$('#overlay').classList.contains('visible')&&$('#key-preview'))call('picker','on');
+});
+function dismissHiddenPicker(){if(keyPickerActive)closeModal()}
+window.addEventListener('pagehide',dismissHiddenPicker);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)dismissHiddenPicker()});
 function keyModal(mode,transfer=null,recordProfileId=0){
- keyPickerActive=true;call('picker','on');
  const cap=transfer?tr(transfer.move?'Переместить в профиль…':'Копировать в профиль…'):mode==='new'?tr('Горячая клавиша нового макроса'):tr('Сменить горячую клавишу');
  const profileId=transfer?transfer.profileId:mode==='new'?(recordProfileId||currentProfile()):macroProfile(selectedMacro());
  const skip=transfer?(transfer.move?transfer.macroId:0):mode==='rekey'?selectedMacro().id:0;
@@ -1209,7 +1216,7 @@ function keyModal(mode,transfer=null,recordProfileId=0){
   }
   setKey(combo);
  }
- function captureMouse(e){if(!$('#overlay').classList.contains('visible')||!$('#key-preview'))return;
+ function captureMouse(e){if(!document.hasFocus()||!$('#overlay').classList.contains('visible')||!$('#key-preview'))return;
   // Standard left/right buttons are needed to operate the dialog.
   if(e.button===1||e.button===3||e.button===4){e.preventDefault();e.stopPropagation();setKey(hotkeyModifiers(e)+({1:'MButton',3:'XButton1',4:'XButton2'}[e.button]));}
  }
@@ -1230,6 +1237,8 @@ function keyModal(mode,transfer=null,recordProfileId=0){
  // AHK consumes XButton events before Chromium; it supplies capturedHotkey.
  window.__applyCapturedMouseKey=setKey;
  $('#key-preview').focus();
+ keyPickerActive=true;
+ if(!document.hidden)call('picker','on');
  pickerTrace('opened','focus='+Number(document.hasFocus())+' target='+Number(document.activeElement===$('#key-preview')));
 }
 
@@ -1479,7 +1488,7 @@ if(host){
    }
    keyModal(mode,null,Number(d.profileId)||0);
   }
-  else if(d.type==='capturedHotkey'){if(keyPickerActive&&window.__applyCapturedMouseKey)window.__applyCapturedMouseKey(d.key)}
+  else if(d.type==='capturedHotkey'){if(keyPickerActive&&document.hasFocus()&&window.__applyCapturedMouseKey)window.__applyCapturedMouseKey(d.key)}
  });
  call('ready');
 }

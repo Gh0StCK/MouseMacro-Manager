@@ -228,9 +228,15 @@ check("OpenRecordingPicker()" in ahk,
 check("function keyModal(mode,transfer=null,recordProfileId=0)" in js,
       "Shared HTML key picker no longer exists")
 
-# Mouse side-button capture must survive focus loss while selecting a hotkey.
-picker_hotkeys = re.search(r"#HotIf PickerOpen\s*(.*?)#HotIf", ahk, re.S)
-check(bool(picker_hotkeys), "Missing global mouse hotkeys during key selection")
+# A handler-level return is too late: only suppress input inside the active picker.
+picker_hotkeys = re.search(r"#HotIf PickerMouseCaptureActive\(\)\s*(.*?)#HotIf", entry, re.S)
+check(bool(picker_hotkeys) and "#HotIf PickerOpen" not in entry,
+      "Mouse picker must not intercept another foreground window")
+gate = re.search(r"PickerMouseCaptureActive\(\) \{(.*?)\n\}", ahk, re.S)
+check(bool(gate) and all(term in gate.group(1) for term in
+      ("PickerOpen", "EditorModalOpen", "WebWindowIsActive()", "WebWindowVisible()", "MouseGetPos", "IsManagerWindow")),
+      "Mouse capture requires the live picker and pointer over the active manager")
+check('~*MButton::RecordClick("MButton")' in entry, "Recording must pass middle clicks through")
 if picker_hotkeys:
     for button in ("XButton1", "XButton2", "MButton"):
         check(f"*{button}::OnWebSideButton(\"{button}\")" in picker_hotkeys.group(1),
@@ -255,7 +261,8 @@ check("StartMouseGuard()" in playback,
       "Playback must install the hook that blocks physical mouse input")
 check(playback.find("StartMouseGuard()") < playback.find("Loop repeatCount"),
       "Mouse guard must start before the playback loop")
-check("ReleaseMouseGuard()" in playback, "Playback cleanup must release old hooks")
+check(bool(re.search(r"ReleasePlaybackKeys\(\).*?\} finally \{\s*ReleaseMouseGuard\(\)", playback, re.S)),
+      "Guard release must survive earlier cleanup failures")
 check("target := PlaybackScopeTarget(macro.profileId, target)" in playback
       and playback.find("target := PlaybackScopeTarget") < playback.find("QueuePlaybackAfterRelease")
       and 'return profileId = 1 ? "" : target' in ahk,

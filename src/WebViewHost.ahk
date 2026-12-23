@@ -342,12 +342,24 @@ DiagnosticEvent(event, details := "") {
 
 ; Temporary diagnostic probe for the explicit hotkey picker only.
 PickerFocusDetails() {
+    global Diagnostics
+    if !IsObject(Diagnostics)
+        return ""
     global WebGui
     context := KeyboardLayoutContext()
     active := WebWindowIsActive()
     childFocused := IsObject(context) && IsObject(WebGui) && (context.hwnd = WebGui.Hwnd || DllCall("User32\IsChild", "Ptr", WebGui.Hwnd, "Ptr", context.hwnd, "Int"))
     layout := active && IsObject(context) ? KeyboardLayoutId(context.hkl) : "n/a"
     return "active=" active " | visible=" WebWindowVisible() " | focus_child=" (childFocused ? 1 : 0) " | hkl=" layout
+}
+
+ResetPickerCapture() {
+    global PickerOpen
+    if !PickerOpen
+        return
+    PickerOpen := false
+    StopPickerDiagnostics()
+    DiagnosticEvent("picker_close", PickerFocusDetails())
 }
 
 StartPickerDiagnostics() {
