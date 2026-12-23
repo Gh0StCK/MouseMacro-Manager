@@ -2,6 +2,12 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.32 — 2026-12-23
+
+- Limit middle and side button capture to the active editor under the pointer while assigning a hotkey. Suspend capture on focus loss and clear stale capture on dismissal, replacement or hiding.
+- Ensure mouse guard release even if keyboard cleanup fails. Skip diagnostic focus and layout lookups when diagnostics are disabled.
+- Test focus changes, cancellation, tray restore and repeated guard teardown. Intermittent physical clicks in Edge have not been independently reproduced.
+
 ## 0.1.0-preview.31 — 2026-12-19
 
 - Make record/save, cancel and emergency stop shortcuts configurable in application settings. Default stop is now Ctrl+F9; plain F9 can be recorded or assigned to a macro. Control shortcuts take priority without erasing conflicting macro bindings; changing the control shortcut restores the binding.

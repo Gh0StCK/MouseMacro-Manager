@@ -15,7 +15,7 @@ MouseMacro is a local mouse and keyboard macro recorder and manager for Windows.
   <a href="https://github.com/sponsors/Gh0StCK"><img src="docs/assets/sponsor-button.svg" alt="Sponsor on GitHub" width="182" height="42"></a>
 </p>
 
-Current public preview: `0.1.0-preview.31` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
+Current public preview: `0.1.0-preview.32` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
 
 **Interface languages:** English and Russian (Русский). Switch languages in application settings (gear icon).
 
@@ -48,6 +48,8 @@ Current public preview: `0.1.0-preview.31` · [Changelog](CHANGELOG.md) · [User
 | Ctrl+F9 | Stop playback |
 
 Change all three shortcuts in **Settings → Control hotkeys**. Control hotkeys take priority over macro hotkeys. A conflicting macro keeps its binding and can run from the editor, but its hotkey remains inactive until the conflict is resolved. Plain F9 is available for macros and recording.
+
+To assign a middle or side button, keep the pointer over the active editor while the hotkey dialog is open. Switching windows suspends capture.
 
 Physical keyboard events are recorded only during explicit recording. Do not enter passwords while recording. Assigned hotkeys replace their usual actions in the applicable windows.
 

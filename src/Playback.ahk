@@ -78,12 +78,19 @@ PlayById(id, target := "") {
         LogAppError("playback", "Playback failed", err)
         errorText := err.Message
     } finally {
-        if (session.heldButton != "")
-            try SendEvent((hasKeyboard ? "{Blind}" : "") "{" session.heldButton " up}")
-        ReleasePlaybackKeys()
-        try MouseMove(startX, startY, 0)
-        ReleaseMouseGuard()
-        RestorePlaybackLayouts(layoutChanges)
+        try {
+            if (session.heldButton != "")
+                try SendEvent((hasKeyboard ? "{Blind}" : "") "{" session.heldButton " up}")
+            try ReleasePlaybackKeys()
+            catch as err
+                LogAppError("playback.keyboard", "Keyboard cleanup failed", err)
+            try MouseMove(startX, startY, 0)
+        } finally {
+            ReleaseMouseGuard()
+        }
+        try RestorePlaybackLayouts(layoutChanges)
+        catch as err
+            LogAppError("playback.layout", "Layout cleanup failed", err)
         wasStopped := wasStopped || StopRequested
         DiagnosticEvent("play_end", "id=" id " | outcome=" (errorText != "" ? "error" : wasStopped ? "stopped" : "completed")
             " | reason=" (errorText != "" ? "exception" : PlaybackStopCause != "" ? PlaybackStopCause : wasStopped ? "unspecified_stop" : "none")

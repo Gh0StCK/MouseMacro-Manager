@@ -18,13 +18,21 @@ MouseHotkeyModifiers() {
         . (GetKeyState("Shift", "P") ? "+" : "")
 }
 
+PickerMouseCaptureActive() {
+    global PickerOpen, EditorModalOpen
+    if !PickerOpen || !EditorModalOpen || !WebWindowIsActive() || !WebWindowVisible()
+        return false
+    ; A middle click on another window need not activate that window.
+    MouseGetPos(,, &under)
+    return IsManagerWindow(under)
+}
+
 OnWebSideButton(button) {
-    global PickerOpen, WebGui
-    if PickerOpen {
+    global WebGui
+    if PickerMouseCaptureActive() {
         combo := MouseHotkeyModifiers() button
         try WebGui.PostWebMessageAsJson('{"type":"capturedHotkey","key":' WebJsonQuote(combo) '}')
     }
-    ; The picker owns these buttons only while capturing a hotkey.
 }
 
 SetupTray() {
@@ -374,7 +382,12 @@ OnWindowSystemCommand(wParam, lParam, msg, hwnd) {
 }
 
 HideToTray() {
-    global WebGui
+    global WebGui, PickerOpen, EditorModalOpen
+    if PickerOpen {
+        ResetPickerCapture()
+        EditorModalOpen := false
+        try WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
+    }
     if IsObject(WebGui)
         WebGui.Hide()
 }

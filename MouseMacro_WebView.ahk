@@ -655,6 +655,8 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-tray") {
         ShowWindow()
         if DllCall("User32\IsIconic", "Ptr", hwnd)
             throw Error("Tray restore left the window minimized")
+        if EnvGet("GITHUB_ACTIONS") = "true"
+            TestPickerMouseScope()
         AppLanguage := "en"
         SetupTray()
         if (A_TrayMenu.Default != "Open MouseMacro" || A_IconTip != "MouseMacro")
@@ -729,9 +731,8 @@ if (A_Args.Length && A_Args[1] = "--auto-update-failed") {
 ~*WheelDown::RecordClick("WheelDown")
 #HotIf
 
-; Mouse-key capture must stay active while the hotkey picker is open,
-; even if a mouse driver briefly shifts focus away from WebView2.
-#HotIf PickerOpen
+; Decide before dispatch: returning from a non-tilde hotkey cannot restore the click.
+#HotIf PickerMouseCaptureActive()
 *XButton1::OnWebSideButton("XButton1")
 *XButton2::OnWebSideButton("XButton2")
 *MButton::OnWebSideButton("MButton")
@@ -758,6 +759,62 @@ if (A_Args.Length && A_Args[1] = "--auto-update-failed") {
 #Include src\Profiles.ahk
 #Include src\Hotkeys.ahk
 
+
+; Only on the disposable Windows runner. No clicks or profile edits.
+TestPickerMouseScope() {
+    global WebGui, EditorModalOpen, PickerOpen, MacrosPaused
+    global MouseGuardHook, MouseGuardCallback, MouseGuardActive
+    other := Gui("+ToolWindow", "MouseMacro focus test")
+    MouseGetPos(&originalX, &originalY)
+    oldPause := MacrosPaused
+    try {
+        ShowWindow()
+        WinGetPos(&x, &y, &w, &h, "ahk_id " WebGui.Hwnd)
+        MouseMove(x + w // 2, y + h // 2, 0)
+        Sleep(50)
+        for paused in [false, true] {
+            MacrosPaused := paused
+            EditorModalOpen := true
+            PickerOpen := true
+            if !PickerMouseCaptureActive()
+                throw Error("Active picker did not capture inside the editor")
+            other.Show("x0 y0 w120 h80")
+            if !WinWaitActive("ahk_id " other.Hwnd, , 2) || PickerMouseCaptureActive()
+                throw Error("Picker captured after focus moved to another window")
+            other.Hide()
+            ShowWindow()
+            ResetPickerCapture()
+            if PickerMouseCaptureActive()
+                throw Error("Canceled picker still captures")
+            PickerOpen := true
+            HideToTray()
+            ShowWindow()
+            if PickerOpen || EditorModalOpen || PickerMouseCaptureActive()
+                throw Error("Hidden picker rearmed after tray restore")
+        }
+        Loop 3 {
+            try {
+                StartMouseGuard()
+                firstHook := MouseGuardHook
+                StartMouseGuard()
+                if !MouseGuardActive || !firstHook || firstHook != MouseGuardHook
+                    throw Error("Duplicate mouse guard")
+            } finally {
+                ReleaseMouseGuard()
+            }
+            ReleaseMouseGuard()
+            if MouseGuardActive || MouseGuardCallback || MouseGuardHook
+                throw Error("Mouse guard failed to detach")
+        }
+    } finally {
+        ReleaseMouseGuard()
+        ResetPickerCapture()
+        EditorModalOpen := false
+        MacrosPaused := oldPause
+        other.Destroy()
+        MouseMove(originalX, originalY, 0)
+    }
+}
 
 ; Phase-one profile regression suite, isolated from the real user INI and input hooks.
 RunServiceHotkeyTests() {

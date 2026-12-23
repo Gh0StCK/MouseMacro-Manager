@@ -23,7 +23,12 @@ const document = {
     getElementById(id) {return element('#'+id);},
     querySelector: element, querySelectorAll() {return [];}, addEventListener() {}
 };
-const context = vm.createContext({document, window: {addEventListener() {}},
+// Node's EventTarget needs an options object for capture-phase removal.
+const {getEventListeners}=require('node:events');
+const pickerEvents = new class extends EventTarget {
+    removeEventListener(type,fn,opts){super.removeEventListener(type,fn,opts===true?{capture:true}:opts);}
+}();
+const context = vm.createContext({document, window: pickerEvents,
     NodeFilter: {SHOW_TEXT: 4}, setTimeout() {}, clearTimeout() {}, console});
 vm.runInContext(source, context);
 const run = code => vm.runInContext(code, context);
@@ -346,3 +351,51 @@ console.log('Configurable control shortcut reservations and live status passed.'
 
 // An earlier fragment in the translation dictionary must not truncate help text.
 for(const phrase of [' — запись и сохранение',' — отмена записи',' — остановка макроса'])assert.doesNotMatch(run('tr('+JSON.stringify(phrase)+')'),/[А-Яа-яЁё]/);
+
+// Simulated WebView lifecycle, no system buttons or user profiles involved.
+const overlayClasses=new Set();
+element('#overlay').classList={add:k=>overlayClasses.add(k),remove:k=>overlayClasses.delete(k),contains:k=>overlayClasses.has(k)};
+element('#key-preview').focus=()=>{};
+document.hasFocus=()=>true;
+run("window.messages=[];call=(...args)=>window.messages.push(args.join('|'))");
+const listenerCounts=()=>['keydown','mousedown','mouseup','auxclick','wheel'].map(t=>getEventListeners(pickerEvents,t).length);
+const idleListeners=listenerCounts();
+for(let cycle=0;cycle<100;cycle++)for(const paused of [false,true]){
+ run("S.paused="+paused+";keyModal('new',null,1)");
+ assert.equal(pickerEvents.messages.at(-1),'picker|on');
+ for(const [button,key] of [[1,'MButton'],[3,'XButton1'],[4,'XButton2']]){
+  const down=new Event('mousedown',{cancelable:true});
+  down.button=button;
+  pickerEvents.dispatchEvent(down);
+  assert.equal(element('#key-preview').textContent,key);
+  assert.equal(down.defaultPrevented,true);
+ }
+ document.hasFocus=()=>false;
+ pickerEvents.dispatchEvent(new Event('blur'));
+ assert.equal(pickerEvents.messages.at(-1),'picker|off','Alt+Tab must disarm native capture');
+ for(const button of [1,3,4]){
+  const down=new Event('mousedown',{cancelable:true});down.button=button;
+  pickerEvents.dispatchEvent(down);assert.equal(down.defaultPrevented,false);
+ }
+ document.hasFocus=()=>true;
+ pickerEvents.dispatchEvent(new Event('focus'));
+ assert.equal(pickerEvents.messages.at(-1),'picker|on');
+ run("closeModal()");
+ assert.equal(pickerEvents.messages.at(-1),'picker|off');
+ const count=pickerEvents.messages.length;
+ pickerEvents.dispatchEvent(new Event('focus'));
+ assert.equal(pickerEvents.messages.length,count);
+ for(const button of [1,3,4]){
+  const down=new Event('mousedown',{cancelable:true});down.button=button;
+  pickerEvents.dispatchEvent(down);assert.equal(down.defaultPrevented,false);
+ }
+ run("keyModal('new',null,1);settingsModal()");
+ assert.equal(pickerEvents.messages.at(-1),'picker|off','replacement must end capture');
+ assert.equal(run('keyPickerActive'),false);
+ run("closeModal();keyModal('new',null,1)");
+ pickerEvents.dispatchEvent(new Event('pagehide'));
+ assert.equal(run('keyPickerActive'),false);
+ assert.equal(pickerEvents.messages.at(-1),'picker|off');
+ assert.deepEqual(listenerCounts(),idleListeners);
+}
+console.log('Picker mouse capture, blur/refocus, cancellation, replacement and reopening passed.');
