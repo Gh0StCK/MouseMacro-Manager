@@ -598,6 +598,8 @@ StopDiagnostics(*) {
     if !IsObject(Diagnostics)
         return
     SetTimer(DiagnosticSample, 0)
+    if FileExist(A_ScriptDir "\CHAT-TEST.txt")
+        GuardExitSummary()
     DiagnosticEvent("session_end", "uptime_ms=" (DiagnosticClock() - Diagnostics.start))
     FlushDiagnostics()
     Diagnostics := ""

@@ -354,7 +354,7 @@ const EN = {
   "Добавить клавишу":"Add key",
   "Клавиши защиты имеют приоритет над совпадающими макросами.":"Protection shortcuts override matching macros.",
   "Наблюдение за вводом (тест)":"Observe typing (test)",
-  "Только счётчики за сеанс, без текста и автопереключения. Отчёт и сброс защиты доступны в трее.":"Session counters only. No text saved or automatic switching. Report and reset in the tray.",
+  "Признаки печати и игры попадут в локальный журнал без текста. Автопереключения нет. Отчёт и сброс в трее.":"Local signals only, without text or automatic switching. Report and reset in the tray.",
   "Выбери другую клавишу. Максимум 10 назначений.":"Choose another key. Maximum 10 shortcuts.",
   "Укажи клавиши для обеих строк без служебных сочетаний.":"Set both rows without using control shortcuts.",
   "Макросов к удалению: ": "Macros to delete: "
@@ -831,7 +831,7 @@ function guardForm(profile,id){
  <p id="guard-conflict" class="hint" hidden>Клавиши защиты имеют приоритет над совпадающими макросами.</p>
  <button type="button" id="guard-defaults">По умолчанию</button>
  <label class="setting-check"><input type="checkbox" id="guard-observe"> Наблюдение за вводом (тест)</label>
- <p class="hint">Только счётчики за сеанс, без текста и автопереключения. Отчёт и сброс защиты доступны в трее.</p></div></div>`;
+ <p class="hint">Признаки печати и игры попадут в локальный журнал без текста. Автопереключения нет. Отчёт и сброс в трее.</p></div></div>`;
  function draw(){
   $('#guard-body').hidden=!$('#guard-on').checked;
   $('#guard-conflict').hidden=!S.macros.some(m=>[1,id].includes(macroProfile(m))&&keys.some(list=>list.includes(canonicalKey(m.key))));

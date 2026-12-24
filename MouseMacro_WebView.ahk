@@ -40,7 +40,7 @@ global RecordingInput := ""
 global RecordingHeldKeys := Map()
 global PlaybackHeldKeys := Map()
 global MacrosPaused := false
-global Guard := {hook: "", sessions: Map(), held: Map(), total: 0, textCount: 0, gameCount: 0, delay: 0, mixed: 0, resets: 0}
+global Guard := {hook: "", sessions: Map(), held: Map(), total: 0, textCount: 0, gameCount: 0, delay: 0, mixed: 0, resets: 0, rejected: 0, marks: 0, sequence: 0}
 global ProfileHotkeyIndex := ""
 global RegisteredProfileKeys := Map()
 global ServiceKeys := DefaultServiceKeys()
@@ -715,6 +715,11 @@ catch as err {
 }
 RefreshList()
 SetupTray()
+if FileExist(A_ScriptDir "\CHAT-TEST.txt") {
+    testLog := A_ScriptDir "\MouseMacro.ChatTest.log"
+    StartDiagnostics(testLog)
+    DiagnosticEvent("chat_test", "observer_only=1 | configured=" ProfileHotkeyIndex.guards.Count)
+}
 InitWebInterface()
 ; An updater-initiated restart is part of the same startup. Never retry
 ; automatically after a failed installation, or check twice on success.
@@ -794,6 +799,7 @@ TestPickerMouseScope() {
             if PickerOpen || EditorModalOpen || PickerMouseCaptureActive()
                 throw Error("Hidden picker rearmed after tray restore")
         }
+        TestGuardEvents()
         Loop 3 {
             try {
                 StartMouseGuard()

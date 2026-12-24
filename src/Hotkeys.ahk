@@ -246,8 +246,10 @@ ProfileHotkeyAllowed(hotkey) {
     context := ActiveWindowContext()
     if !IsObject(context)
         return false
-    if GuardBlocks(context, hotkey)
+    if GuardBlocks(context, hotkey) {
+        Guard.rejected += 1
         return false
+    }
     return ResolveIndexedHotkey(ProfileHotkeyIndex, CanonicalMacroKey(hotkey), context.path) != 0
 }
 
@@ -361,7 +363,7 @@ SyncGuard(index) {
     }
     for hwnd, session in Guard.sessions.Clone()
         if !index.guards.Has(session.path) || index.guards[session.path].spec != session.spec
-            Guard.sessions.Delete(hwnd)
+            GuardLogEnd(Guard.sessions.Delete(hwnd), "settings_changed")
     GuardCleanup()
 }
 
@@ -424,12 +426,17 @@ GuardEvent(down, listener, vk, sc) {
 GuardTransition(ctx, cfg, combo, now) {
     mode := cfg.keys.Get(combo,0)
     active := ProfileTargetMatches(Guard.sessions.Get(ctx.hwnd,""), ctx)
-    if active && (mode & 2)
-        Guard.sessions.Delete(ctx.hwnd)
+    if active && (mode & 2) {
+        GuardLogEnd(Guard.sessions.Delete(ctx.hwnd), mode = 3 ? "toggle" : "finish")
+    }
     else if !active && (mode & 1) {
         s := {hwnd: ctx.hwnd, pid: ctx.pid, path: ctx.path, spec: cfg.spec, started: now,
             last: now, letters: 0, longPresses: 0, textSeen: false, gameSeen: false}
+        Guard.sequence += 1
+        s.number := Guard.sequence
+        s.rejected := Guard.rejected
         Guard.sessions[ctx.hwnd] := s
+        DiagnosticEvent("guard_begin", "episode=" s.number " | observed=" cfg.observe " | toggle=" (mode = 3))
         if cfg.observe
             Guard.total += 1
     }
@@ -447,12 +454,14 @@ GuardObserve(s, kind, now, duration := 0) {
     if !s.textSeen && ((kind = "edit" && s.letters >= 2) || s.letters >= 7) {
         s.textSeen := true
         Guard.textCount += 1
+        DiagnosticEvent("typing_signal", "episode=" s.number " | ms=" (now-s.started) " | after_game=" s.gameSeen)
         if s.gameSeen
             Guard.mixed += 1
     }
     if !s.gameSeen && s.longPresses >= 2 {
         s.gameSeen := true
         Guard.gameCount += 1
+        DiagnosticEvent("would_resume", "episode=" s.number " | ms=" (now-s.started) " | after_text=" s.textSeen)
         Guard.delay += now - s.started
         if s.textSeen
             Guard.mixed += 1
@@ -464,23 +473,46 @@ GuardCleanup() {
         return
     for hwnd, session in Guard.sessions.Clone()
         if !ProfileTargetMatches(session, WindowContext(hwnd))
-            Guard.sessions.Delete(hwnd)
+            GuardLogEnd(Guard.sessions.Delete(hwnd), "window_closed")
 }
 
 GuardReset(*) {
-    for _, s in Guard.sessions
+    for _, s in Guard.sessions {
+        GuardLogEnd(s, "manual_reset")
         if ParseGuard(s.spec).observe
             Guard.resets += 1
+    }
     Guard.sessions.Clear()
 }
 
+GuardLogEnd(s, reason) {
+    DiagnosticEvent("guard_end", "episode=" s.number " | reason=" reason " | ms=" (A_TickCount-s.started)
+        " | text=" s.textSeen " | game=" s.gameSeen " | rejected_checks_all_windows=" (Guard.rejected-s.rejected))
+}
+
+GuardMark(*) {
+    Guard.marks += 1
+    DiagnosticEvent("user_mark", "last_episode=" Guard.sequence " | protected_windows=" Guard.sessions.Count)
+    FlushDiagnostics()
+    TrayTip(UiText("Событие отмечено в журнале", "Event marked in log"), "MouseMacro")
+}
+
+GuardExitSummary(*) {
+    DiagnosticEvent("guard_totals", "observed=" Guard.total " | text=" Guard.textCount " | game=" Guard.gameCount
+        " | mixed=" Guard.mixed " | manual=" Guard.resets " | marks=" Guard.marks " | rejected_checks=" Guard.rejected)
+    FlushDiagnostics()
+}
+
 GuardReport(*) {
+    GuardExitSummary()
     file := A_Temp "\MouseMacro-Guard-" A_Now "-" A_TickCount ".txt"
     report := "MouseMacro Chat Test v1 (session totals, observation only)"
         . "`r`nObserved entries: " Guard.total "`r`nTyping candidates: " Guard.textCount
         . "`r`nPossible returns to game: " Guard.gameCount "`r`nBoth signals: " Guard.mixed
         . "`r`nMean ms to game signal: " (Guard.gameCount ? Round(Guard.delay / Guard.gameCount) : "n/a")
         . "`r`nManual resets: " Guard.resets "`r`nNo automatic resumption. Signals are not verified outcomes."
+    if IsObject(Diagnostics) && FileExist(Diagnostics.path)
+        report .= "`r`n`r`nLocal test log (may include earlier sessions)`r`n" FileRead(Diagnostics.path,"UTF-8")
     try {
         FileAppend(report, file, "UTF-8")
         Run('notepad.exe "' file '"')
@@ -519,4 +551,31 @@ TestChatGuard() {
     SyncGuard({guards: Map()})
     if IsObject(Guard.hook)
         throw Error("Guard hook retained")
+}
+
+TestGuardEvents() {
+    global ProfileHotkeyIndex, WebGui
+    oldIndex := ProfileHotkeyIndex
+    try {
+        ctx := WindowContext(WebGui.Hwnd)
+        cfg := ParseGuard("1|1|enter|enter,esc")
+        ProfileHotkeyIndex := {guards: Map(ctx.path,cfg), guardBases: Map("enter",1,"esc",1)}
+        PrepareGuard(ProfileHotkeyIndex)
+        GuardEvent(true,Guard.hook,13,28)
+        GuardEvent(true,Guard.hook,13,28)
+        GuardEvent(false,Guard.hook,13,28)
+        if !GuardBlocks(ctx, "+a") || ServiceHotkeyAllowed(ServiceKeys.record)
+            throw Error("Guard repeat or record block failed")
+        GuardEvent(true,Guard.hook,65,30)
+        GuardEvent(false,Guard.hook,65,30)
+        if Guard.sessions[ctx.hwnd].letters != 1
+            throw Error("Observation count incorrect")
+        GuardEvent(true,Guard.hook,27,1)
+        GuardEvent(false,Guard.hook,27,1)
+        if GuardBlocks(ctx, "+a") || Guard.held.Count
+            throw Error("Release check failed")
+    } finally {
+        SyncGuard({guards:Map()})
+        ProfileHotkeyIndex := oldIndex
+    }
 }
