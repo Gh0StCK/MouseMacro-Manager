@@ -20,7 +20,7 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                 SetProfileCommon(String(a) = "1")
             case "profileSave":
                 if ProfileOperationsAllowed() {
-                    SaveApplicationProfile(Integer(a), String(b), String(c), Integer(d), String(e))
+                    SaveApplicationProfile(Integer(a), String(b), String(c), Integer(d), String(e), String(f))
                     WebGui.PostWebMessageAsJson('{"type":"closeModal"}')
                 }
             case "profileToggle":

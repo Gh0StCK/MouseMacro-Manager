@@ -109,6 +109,12 @@ SetAppSettings(startValue, noticeValue, autoValue, language := "", updateValue :
         throw ValueError("Unsupported interface language")
     keys := recordKey = "" && cancelKey = "" && stopKey = "" ? ServiceKeys : ValidateServiceKeys(recordKey, cancelKey, stopKey)
     keysChanged := !ServiceKeysEqual(keys, ServiceKeys)
+    if keysChanged && IsObject(ProfileHotkeyIndex) {
+        for _, cfg in ProfileHotkeyIndex.guards
+            for control in [keys.record, keys.cancel, keys.stop]
+                if cfg.keys.Has(control)
+                    throw ValueError(UiText("Совпадение с защитой ввода.", "Typing protection shortcut conflict."))
+    }
     if (minimized != StartMinimized || notifications != ProfileNotifications || autoRecord != AutoRecordProfile || autoUpdate != AutoUpdate || language != AppLanguage || keysChanged) {
         ; Stage new variants first. The context predicate keeps them dormant
         ; until the settings are saved; failures leave the prior controls active.
@@ -228,6 +234,7 @@ WebDataSnapshot() {
                 result .= ","
             result .= '{"id":' profile.id ',"name":' WebJsonQuote(profile.id = 1 ? UiText("Общий", "Common") : profile.name)
                 . ',"exePath":' WebJsonQuote(profile.exePath) ',"enabled":' (profile.enabled ? 'true' : 'false')
+                . ',"guardSpec":' WebJsonQuote(GuardSpec(profile))
                 . ',"includeCommon":' (profile.includeCommon ? 'true' : 'false') '}'
         }
         result .= '],"macros":['
@@ -591,6 +598,8 @@ StopDiagnostics(*) {
     if !IsObject(Diagnostics)
         return
     SetTimer(DiagnosticSample, 0)
+    if FileExist(A_ScriptDir "\CHAT-TEST.txt")
+        GuardExitSummary()
     DiagnosticEvent("session_end", "uptime_ms=" (DiagnosticClock() - Diagnostics.start))
     FlushDiagnostics()
     Diagnostics := ""
@@ -612,6 +621,7 @@ PublishWebState(force := false, *) {
     ; Reuse one foreground lookup; normally skip it when hidden and notifications are off.
     ; The temporary diagnostic build also measures context while hidden.
     activeProfile := (visible || ProfileNotifications || IsObject(Diagnostics)) ? ProfileForegroundId(-1) : 0
+    GuardCleanup()
     DiagnosticProfile(activeProfile)
     if ProfileNotifications
         UpdateProfileNotice(activeProfile)
@@ -635,6 +645,7 @@ PublishWebState(force := false, *) {
         . ',"playing":' (IsPlaying ? 'true' : 'false')
         . ',"canUndo":' (canUndo ? 'true' : 'false')
         . ',"pendingPlayback":' (PendingPlaybackId ? 'true' : 'false')
+        . ',"guardCount":' Guard.sessions.Count
         . ',"runtimeReady":' (ProfileRuntimeReady ? 'true' : 'false')
         . ',"updating":' (AppUpdatePending ? 'true' : 'false')
         . ',"checkingUpdate":' (IsObject(UpdateCheckRequest) && UpdateCheckInteractive ? 'true' : 'false')

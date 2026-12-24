@@ -346,6 +346,17 @@ const EN = {
   "Записываются клики, прокрутка и клавиатура. Не вводи пароли во время записи.": "Records clicks, scrolling and keyboard input. Do not enter passwords while recording.",
   "Паузы сохраняются перед следующими шагами.": "Delays are carried over to the next steps.",
   "Шагов к удалению: ": "Steps to delete: ",
+  "Защита при вводе текста":"Typing protection",
+  "Защита ввода активна":"Typing protection active",
+  "Пока ввод активен, макросы и запуск записи с клавиатуры отключены. Одинаковая клавиша переключает режим.":"Typing blocks macro triggers and the recording shortcut. A shared key toggles protection.",
+  "Начало ввода":"Start typing",
+  "Завершение ввода":"Finish typing",
+  "Добавить клавишу":"Add key",
+  "Клавиши защиты имеют приоритет над совпадающими макросами.":"Protection shortcuts override matching macros.",
+  "Наблюдение за вводом (тест)":"Observe typing (test)",
+  "Признаки печати и игры попадут в локальный журнал без текста. Автопереключения нет. Отчёт и сброс в трее.":"Local signals only, without text or automatic switching. Report and reset in the tray.",
+  "Выбери другую клавишу. Максимум 10 назначений.":"Choose another key. Maximum 10 shortcuts.",
+  "Укажи клавиши для обеих строк без служебных сочетаний.":"Set both rows without using control shortcuts.",
   "Макросов к удалению: ": "Macros to delete: "
 };
 const patternSpecials = String.fromCharCode(92)+'^$.*+?()[]{}|';
@@ -622,6 +633,7 @@ function renderRuntimeStatus(){
   S.updating?['updating','Установка обновления']:
   S.runtimeReady===false?['error','Ошибка регистрации клавиш']:
   S.paused?['paused','Приостановлено']:
+  S.guardCount?['paused','Защита ввода активна']:
   S.pendingPlayback?['waiting','Отпусти клавишу или кнопку']:
   S.checkingUpdate?['checking','Проверка обновлений']:['ready','Готово'];
  $('#lamp').className='state-lamp '+state[0];
@@ -808,6 +820,53 @@ function setProfilePath(path,name=''){
  const nameField=$('#profile-name');
  if(nameField&&!nameField.value.trim())nameField.value=(name||path.split(/[\\/]/).pop()||'').replace(/\.exe$/i,'');
 }
+function guardForm(profile,id){
+ const [on,observe,begin,end]=(profile?.guardSpec||'0|0|enter|enter,esc').split('|');
+ const keys=[begin,end].map(s=>s.split(',').filter(Boolean));
+ const html=loc`<div class="settings-section"><label class="setting-check"><input type="checkbox" id="guard-on"> Защита при вводе текста</label>
+ <div id="guard-body" hidden>
+ <p class="hint">Пока ввод активен, макросы и запуск записи с клавиатуры отключены. Одинаковая клавиша переключает режим.</p>
+ <div class="guard-row"><span>Начало ввода</span><div id="guard-0"></div></div>
+ <div class="guard-row"><span>Завершение ввода</span><div id="guard-1"></div></div>
+ <p id="guard-conflict" class="hint" hidden>Клавиши защиты имеют приоритет над совпадающими макросами.</p>
+ <button type="button" id="guard-defaults">По умолчанию</button>
+ <label class="setting-check"><input type="checkbox" id="guard-observe"> Наблюдение за вводом (тест)</label>
+ <p class="hint">Признаки печати и игры попадут в локальный журнал без текста. Автопереключения нет. Отчёт и сброс в трее.</p></div></div>`;
+ function draw(){
+  $('#guard-body').hidden=!$('#guard-on').checked;
+  $('#guard-conflict').hidden=!S.macros.some(m=>[1,id].includes(macroProfile(m))&&keys.some(list=>list.includes(canonicalKey(m.key))));
+  keys.forEach((list,i)=>{
+   const row=$('#guard-'+i);
+   row.innerHTML=list.map(k=>'<button type="button">'+esc(displayKey(k))+' ×</button>').join('')+'<button type="button" aria-label="'+tr('Добавить клавишу')+'">＋</button>';
+   list.forEach((k,j)=>row.children[j].onclick=()=>{list.splice(j,1);draw()});
+   const add=row.lastElementChild;
+   add.onclick=()=>{
+    add.focus();add.textContent=tr('Нажми сочетание…');
+    add.onblur=()=>{add.onkeydown=null;add.textContent='＋'};
+    add.onkeydown=e=>{
+     e.stopPropagation();e.preventDefault();
+     if(e.repeat||e.isComposing)return;
+     const raw=keyName(e);if(!raw)return;
+     const key=canonicalKey(raw);
+     if(!/^\^?!?\+?(enter|numpadenter|esc|space|tab|backspace|[a-z0-9]|f([1-9]|1[0-9]|2[0-4]))$/.test(key)||isServiceHotkey(key)||list.length>=10)
+      return toast(tr('Выбери другую клавишу. Максимум 10 назначений.'));
+     if(!list.includes(key))list.push(key);
+     draw();
+    };
+   };
+  });
+ }
+ return {html,init(){
+  $('#guard-on').checked=on==='1';$('#guard-observe').checked=observe==='1';
+  $('#guard-on').onchange=draw;
+  $('#guard-defaults').onclick=()=>{keys[0]=['enter'];keys[1]=['enter','esc'];draw()};
+  draw();
+ },value(){
+  const enabled=$('#guard-on').checked;
+  if(enabled&&keys.some(list=>!list.length||list.some(isServiceHotkey)))return '';
+  return [enabled?1:0,$('#guard-observe').checked?1:0,...keys.map(k=>k.join(','))].join('|');
+ }};
+}
 function profileForm(id=0,duplicate=0){
  const original=profileById(id),copy=profileById(duplicate);
  const label=id?'Редактировать профиль':duplicate?'Дублировать профиль':'Новый профиль';
@@ -816,12 +875,16 @@ function profileForm(id=0,duplicate=0){
   '<div class="form-row"><label for="profile-path">'+tr('Путь к программе:')+'</label><div class="fileline"><input id="profile-path" type="text" value="'+esc(original?.exePath||'')+'"><button id="profile-browse">'+tr('Выбрать файл…')+'</button></div></div>'+
   '<div class="form-row"><label for="profile-running">'+tr('Открытые программы:')+'</label><select id="profile-running"><option value="">'+tr('Выбери приложение')+'</option></select></div><p class="hint">'+tr('Для игр выбирай саму игру, а не лаунчер.')+'</p>';
  const commonSetting='<label class="setting-check"><input id="profile-include-common" type="checkbox" '+((original||copy)?.includeCommon!==false?'checked':'')+'> '+tr('Использовать общие макросы')+'</label><p class="hint">'+tr('При конфликте клавиш общий макрос имеет приоритет.')+'</p>';
- openModal(tr(label),body+commonSetting,()=>{
+ const guard=guardForm(original||copy,id);
+ openModal(tr(label),body+commonSetting+guard.html,()=>{
   const n=$('#profile-name').value.trim(),path=$('#profile-path').value.trim();
   if(!n)return toast(tr('Название не может быть пустым'));
   if(!path)return toast(tr('Укажи путь к программе.'));
-  call('profileSave',id,n,path,duplicate,$('#profile-include-common').checked?'1':'0');
+  const spec=guard.value();
+  if(!spec)return toast(tr('Укажи клавиши для обеих строк без служебных сочетаний.'));
+  call('profileSave',id,n,path,duplicate,$('#profile-include-common').checked?'1':'0',spec);
  },{wide:true});
+ guard.init();
  $('#profile-browse').onclick=()=>call('browseProfileExe');
  $('#profile-running').onchange=()=>{
   const selected=$('#profile-running'),option=selected.options[selected.selectedIndex];

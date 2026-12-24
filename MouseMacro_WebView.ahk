@@ -40,6 +40,7 @@ global RecordingInput := ""
 global RecordingHeldKeys := Map()
 global PlaybackHeldKeys := Map()
 global MacrosPaused := false
+global Guard := {hook: "", sessions: Map(), held: Map(), total: 0, textCount: 0, gameCount: 0, delay: 0, mixed: 0, resets: 0, rejected: 0, marks: 0, sequence: 0}
 global ProfileHotkeyIndex := ""
 global RegisteredProfileKeys := Map()
 global ServiceKeys := DefaultServiceKeys()
@@ -512,6 +513,7 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             throw Error("Empty macro list retained an invalid selection.")
 
         RunProfileFoundationTests()
+        TestChatGuard()
         RunNestedMacroTests()
         RunServiceHotkeyTests()
 
@@ -713,13 +715,18 @@ catch as err {
 }
 RefreshList()
 SetupTray()
+if FileExist(A_ScriptDir "\CHAT-TEST.txt") {
+    testLog := A_ScriptDir "\MouseMacro.ChatTest.log"
+    StartDiagnostics(testLog)
+    DiagnosticEvent("chat_test", "observer_only=1 | configured=" ProfileHotkeyIndex.guards.Count)
+}
 InitWebInterface()
 ; An updater-initiated restart is part of the same startup. Never retry
 ; automatically after a failed installation, or check twice on success.
 if (A_Args.Length && A_Args[1] = "--auto-update-failed") {
     LogAppError("update", "Automatic installation did not complete; see updater log.")
     try TrayTip(UiText("Автообновление не установлено. Можно повторить вручную.", "Automatic update failed. You can retry manually."), "MouseMacro", 0x34)
-} else if !(A_Args.Length && A_Args[1] = "--after-auto-update")
+} else if !FileExist(A_ScriptDir "\CHAT-TEST.txt") && !(A_Args.Length && A_Args[1] = "--after-auto-update")
     ScheduleBackgroundUpdate(5000)
  ; Public release: temporary runtime measurements remain disabled.
 
@@ -792,6 +799,7 @@ TestPickerMouseScope() {
             if PickerOpen || EditorModalOpen || PickerMouseCaptureActive()
                 throw Error("Hidden picker rearmed after tray restore")
         }
+        TestGuardEvents()
         Loop 3 {
             try {
                 StartMouseGuard()
@@ -1153,11 +1161,14 @@ RunProfileFoundationTests() {
             || FileRead(legacy) != original)
             throw Error("Legacy migration changed or lost data")
         state.macros[1].name := ' Macro "quoted" '
+        state.profiles[2].guardSpec := "1|1|enter,t|enter,esc"
         state.macros[1].useLayout := 1
         state.macros[1].events.Push(ParseStep("K|10|13|28|D|04090409"), ParseStep("K|20|13|28|U"),
             ParseStep("K|30|13|284|D"), ParseStep("K|40|13|284|U"))
         WriteProfileStore(state, path)
         saved := OpenProfileStore(path, legacy, settings)
+        if GuardSpec(saved.profiles[2]) != "1|1|enter,t|enter,esc"
+            throw Error("Guard settings lost")
         if (saved.macros[1].name != state.macros[1].name || saved.profiles.Length != 3
             || saved.macros.Length != 3 || !FileExist(path ".bak") || FileRead(legacy) != original)
             throw Error("Profile round-trip or backup failed")
