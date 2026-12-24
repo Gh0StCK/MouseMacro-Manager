@@ -104,6 +104,8 @@ ServiceHotkeyAllowed(hotkey) {
         return IsPlaying || PendingPlaybackId
     if role = "cancel"
         return IsRecording
+    if role = "record" && !IsRecording && Guard.sessions.Count && GuardBlocks(ActiveWindowContext(), "")
+        return false
     return role = "record" && (IsRecording || ProfileRuntimeReady) && !IsPlaying && !PendingPlaybackId
         && !PickerOpen && !EditorModalOpen && !AppUpdatePending && !ProfileMutationInProgress
 }
@@ -176,13 +178,19 @@ BuildProfileHotkeyIndex(state) {
     ValidateProfileState(state)
     paths := Map()
     byProfile := Map()
-    includeCommon := Map()
+    includeCommon := Map(), guards := Map(), guardBases := Map()
     for profile in state.profiles {
         if profile.enabled {
             byProfile[profile.id] := Map()
             if (profile.id != 1) {
                 paths[NormalizeProfileExe(profile.exePath)] := profile.id
                 includeCommon[profile.id] := profile.includeCommon
+                cfg := ParseGuard(GuardSpec(profile))
+                if cfg.enabled {
+                    guards[NormalizeProfileExe(profile.exePath)] := cfg
+                    for combo in cfg.keys
+                        guardBases[LTrim(combo,"^!+")] := true
+                }
             }
         }
     }
@@ -190,7 +198,7 @@ BuildProfileHotkeyIndex(state) {
         if (macro.enabled && macro.key != "" && byProfile.Has(macro.profileId))
             byProfile[macro.profileId][CanonicalMacroKey(macro.key)] := macro.id
     }
-    return {paths: paths, byProfile: byProfile, paused: state.paused, includeCommon: includeCommon}
+    return {guardBases: guardBases, guards: guards, paths: paths, byProfile: byProfile, paused: state.paused, includeCommon: includeCommon}
 }
 
 ResolveProfileHotkey(index, key, exePath, blocked := false) {
@@ -238,6 +246,8 @@ ProfileHotkeyAllowed(hotkey) {
     context := ActiveWindowContext()
     if !IsObject(context)
         return false
+    if GuardBlocks(context, hotkey)
+        return false
     return ResolveIndexedHotkey(ProfileHotkeyIndex, CanonicalMacroKey(hotkey), context.path) != 0
 }
 
@@ -249,6 +259,8 @@ RunProfileHotkey(hotkey) {
     if !IsObject(context)
         return
     key := CanonicalMacroKey(hotkey)
+    if GuardBlocks(context, hotkey)
+        return
     id := ResolveIndexedHotkey(ProfileHotkeyIndex, key, context.path)
     if id {
         macro := FindById(id)
@@ -271,6 +283,7 @@ ProfileIndexKeys(index) {
 PrepareProfileHotkeys(index) {
     global RegisteredProfileKeys
     wanted := ProfileIndexKeys(index)
+    PrepareGuard(index)
     HotIf(ProfileHotkeyAllowed)
     try {
         for key in wanted {
@@ -302,4 +315,208 @@ PruneProfileHotkeys(index) {
     } finally {
         HotIf()
     }
+}
+
+; Test build. Only explicit shortcuts change protection. Observations never drive it.
+GuardSpec(profile) {
+    return profile.HasOwnProp("guardSpec") ? profile.guardSpec : "0|0|enter|enter,esc"
+}
+
+ParseGuard(spec) {
+    parts := StrSplit(spec, "|")
+    if parts.Length != 4 || !RegExMatch(spec, "^[01]\|[01]\|[a-z0-9^!+,]*\|[a-z0-9^!+,]*$")
+        throw ValueError("Invalid typing protection")
+    cfg := {enabled: Integer(parts[1]), observe: Integer(parts[2]), spec: spec, keys: Map()}
+    for bit in [1,2] {
+        list := parts[bit+2]
+        if !cfg.enabled && list = ""
+            continue
+        if list = "" || StrLen(list) > 160
+            throw ValueError("Invalid typing shortcuts")
+        for combo in StrSplit(list, ",") {
+            if !RegExMatch(combo, "^\^?!?\+?(enter|numpadenter|esc|space|tab|backspace|[a-z0-9]|f([1-9]|1[0-9]|2[0-4]))$")
+                throw ValueError("Unsupported typing shortcut")
+            cfg.keys[combo] := cfg.keys.Get(combo,0) | bit
+        }
+    }
+    return cfg
+}
+
+PrepareGuard(index) {
+    if !index.guards.Count || IsObject(Guard.hook)
+        return
+    listener := InputHook("V L0 I101")
+    listener.KeyOpt("{All}", "NI")
+    listener.OnKeyDown := GuardEvent.Bind(true)
+    listener.OnKeyUp := GuardEvent.Bind(false)
+    listener.Start()
+    Guard.hook := listener
+}
+
+SyncGuard(index) {
+    if !index.guards.Count && IsObject(Guard.hook) {
+        Guard.hook.Stop()
+        Guard.hook := ""
+        Guard.held.Clear()
+    }
+    for hwnd, session in Guard.sessions.Clone()
+        if !index.guards.Has(session.path) || index.guards[session.path].spec != session.spec
+            Guard.sessions.Delete(hwnd)
+    GuardCleanup()
+}
+
+GuardBlocks(ctx, key) {
+    if !IsObject(ctx) || !IsObject(ProfileHotkeyIndex) || !ProfileHotkeyIndex.guards.Has(ctx.path)
+        return false
+    return ProfileTargetMatches(Guard.sessions.Get(ctx.hwnd, ""), ctx)
+        || ProfileHotkeyIndex.guards[ctx.path].keys.Has(StrLower(key))
+}
+
+GuardEvent(down, listener, vk, sc) {
+    global ProfileMutationInProgress, IsPlaying, IsRecording, EditorModalOpen, PickerOpen
+    token := vk * 1024 + sc
+    now := A_TickCount
+    if !down {
+        if Guard.held.Has(token) {
+            press := Guard.held.Delete(token)
+            if IsObject(press) && Guard.sessions.Get(press.session.hwnd, "") = press.session
+                && DllCall("GetForegroundWindow","Ptr") = press.session.hwnd
+                GuardObserve(press.session, "release", now, now - press.time)
+        }
+        return
+    }
+    if Guard.held.Has(token) || IsPlaying || IsRecording || PickerOpen || EditorModalOpen || ProfileMutationInProgress
+        return
+    if !IsObject(ProfileHotkeyIndex) || !ProfileHotkeyIndex.guards.Count
+        return
+    base := vk = 13 ? (sc = 284 ? "numpadenter" : "enter") : vk = 27 ? "esc"
+        : vk = 32 ? "space" : vk = 9 ? "tab" : vk = 8 ? "backspace"
+        : vk >= 112 && vk <= 135 ? "f" (vk-111)
+        : ((vk >= 65 && vk <= 90) || (vk >= 48 && vk <= 57)) ? StrLower(Chr(vk)) : ""
+    if base = ""
+        return
+    hwnd := DllCall("GetForegroundWindow","Ptr")
+    if !Guard.sessions.Has(hwnd) && !ProfileHotkeyIndex.guardBases.Has(base)
+        return
+    ctx := WindowContext(hwnd)
+    if !IsObject(ctx) || !ProfileHotkeyIndex.guards.Has(ctx.path)
+        return
+    cfg := ProfileHotkeyIndex.guards[ctx.path]
+    combo := (GetKeyState("Ctrl","P") ? "^" : "") (GetKeyState("Alt","P") ? "!" : "")
+        . (GetKeyState("Shift","P") ? "+" : "") base
+    if GetKeyState("LWin","P") || GetKeyState("RWin","P") || IsServiceHotkey(combo)
+        return
+    if cfg.keys.Has(combo) {
+        Guard.held[token] := true
+        GuardTransition(ctx, cfg, combo, now)
+        return
+    }
+    session := Guard.sessions.Get(hwnd, "")
+    if !cfg.observe || !ProfileTargetMatches(session, ctx)
+        return
+    if vk >= 65 && vk <= 90 {
+        Guard.held[token] := {session: session, time: now}
+        GuardObserve(session, "letter", now)
+    } else if vk = 32 || vk = 8
+        GuardObserve(session, "edit", now)
+}
+
+GuardTransition(ctx, cfg, combo, now) {
+    mode := cfg.keys.Get(combo,0)
+    active := ProfileTargetMatches(Guard.sessions.Get(ctx.hwnd,""), ctx)
+    if active && (mode & 2)
+        Guard.sessions.Delete(ctx.hwnd)
+    else if !active && (mode & 1) {
+        s := {hwnd: ctx.hwnd, pid: ctx.pid, path: ctx.path, spec: cfg.spec, started: now,
+            last: now, letters: 0, longPresses: 0, textSeen: false, gameSeen: false}
+        Guard.sessions[ctx.hwnd] := s
+        if cfg.observe
+            Guard.total += 1
+    }
+}
+
+GuardObserve(s, kind, now, duration := 0) {
+    ; A gap resets evidence, never the guard. No characters or event log retained.
+    if now - s.last > 2500
+        s.letters := 0, s.longPresses := 0
+    s.last := now
+    if kind = "letter"
+        s.letters += 1
+    if kind = "release" && duration >= 450
+        s.longPresses += 1
+    if !s.textSeen && ((kind = "edit" && s.letters >= 2) || s.letters >= 7) {
+        s.textSeen := true
+        Guard.textCount += 1
+        if s.gameSeen
+            Guard.mixed += 1
+    }
+    if !s.gameSeen && s.longPresses >= 2 {
+        s.gameSeen := true
+        Guard.gameCount += 1
+        Guard.delay += now - s.started
+        if s.textSeen
+            Guard.mixed += 1
+    }
+}
+
+GuardCleanup() {
+    if !Guard.sessions.Count
+        return
+    for hwnd, session in Guard.sessions.Clone()
+        if !ProfileTargetMatches(session, WindowContext(hwnd))
+            Guard.sessions.Delete(hwnd)
+}
+
+GuardReset(*) {
+    for _, s in Guard.sessions
+        if ParseGuard(s.spec).observe
+            Guard.resets += 1
+    Guard.sessions.Clear()
+}
+
+GuardReport(*) {
+    file := A_Temp "\MouseMacro-Guard-" A_Now "-" A_TickCount ".txt"
+    report := "MouseMacro Chat Test v1 (session totals, observation only)"
+        . "`r`nObserved entries: " Guard.total "`r`nTyping candidates: " Guard.textCount
+        . "`r`nPossible returns to game: " Guard.gameCount "`r`nBoth signals: " Guard.mixed
+        . "`r`nMean ms to game signal: " (Guard.gameCount ? Round(Guard.delay / Guard.gameCount) : "n/a")
+        . "`r`nManual resets: " Guard.resets "`r`nNo automatic resumption. Signals are not verified outcomes."
+    try {
+        FileAppend(report, file, "UTF-8")
+        Run('notepad.exe "' file '"')
+    } catch {
+        MsgBox(report)
+    }
+}
+
+TestChatGuard() {
+    ctx := {hwnd: 1234, pid: 12, path: "c:\game.exe"}
+    cfg := ParseGuard("1|1|enter,t|enter,esc")
+    Loop 1000 {
+        GuardTransition(ctx,cfg,"enter",0)
+        GuardTransition(ctx,cfg,"t",1)
+        if !Guard.sessions.Has(ctx.hwnd)
+            throw Error("Guard missed entry")
+        GuardTransition(ctx,cfg,"enter",2)
+        if Guard.sessions.Count
+            throw Error("Guard missed exit")
+    }
+    GuardTransition(ctx,cfg,"t",0)
+    s := Guard.sessions[ctx.hwnd]
+    GuardObserve(s,"letter",1)
+    GuardObserve(s,"letter",2)
+    GuardObserve(s,"edit",3)
+    GuardObserve(s,"release",600,500)
+    GuardObserve(s,"release",1200,500)
+    if !s.gameSeen || !s.textSeen || !Guard.sessions.Has(ctx.hwnd)
+        throw Error("Observation changed protection")
+    GuardTransition(ctx,cfg,"esc",1210)
+    if Guard.sessions.Count
+        throw Error("Guard missed Esc")
+    idx := {guards: Map(ctx.path,cfg)}
+    PrepareGuard(idx)
+    PrepareGuard(idx)
+    SyncGuard({guards: Map()})
+    if IsObject(Guard.hook)
+        throw Error("Guard hook retained")
 }
