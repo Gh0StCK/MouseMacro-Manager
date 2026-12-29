@@ -129,3 +129,18 @@ jobs:
           if (!$p.WaitForExit(20000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; throw 'Native tray test timed out' }
           Get-Content -LiteralPath $out,$err | ForEach-Object { Write-Host $_ }
           if ($p.ExitCode -ne 0) { throw "Native tray test failed: $($p.ExitCode)" }
+
+      - name: Build and verify portable ChatTest v2 on Windows
+        if: github.event_name == 'pull_request' && github.head_ref == 'test/chat-guard-v1'
+        id: chat_test
+        shell: pwsh
+        run: python tests/chat-test/build_portable.py
+
+      - name: Store the tested EXE for this test run
+        if: steps.chat_test.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: MouseMacro-ChatTest-v2
+          path: ${{ steps.chat_test.outputs.exe }}
+          if-no-files-found: error
+          retention-days: 7
