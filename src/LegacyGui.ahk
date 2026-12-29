@@ -44,6 +44,9 @@ SetupTray() {
     updateLabel := AvailableUpdateVersion != ""
         ? UiText("Доступно обновление: ", "Update available: ") AvailableUpdateVersion
         : UiText("Проверить обновления", "Check for updates")
+    A_TrayMenu.Add(UiText("Сбросить защиту ввода", "Reset typing protection"), GuardReset)
+    A_TrayMenu.Add(UiText("Отметить сбой ввода", "Mark typing issue"), GuardMark)
+    A_TrayMenu.Add(UiText("Отчёт о вводе и журнал", "Typing report and log"), GuardReport)
     A_TrayMenu.Add(updateLabel, CheckUpdatesFromTray)
     A_TrayMenu.Add()
     A_TrayMenu.Add(UiText("Выход", "Exit"), ExitManager)

@@ -382,3 +382,9 @@ tbody tr.repeat-open{cursor:default}
 #nested-search,#nested-target{width:100%;margin:4px 0 8px;box-sizing:border-box}
 #nested-target{height:170px;padding:4px}
 #nested-target option{padding:4px 6px}
+.guard-row,.guard-row>div {display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.guard-row {margin:8px 0}
+.guard-row>span {flex:0 1 152px}
+.guard-row>div {flex:1 1 160px}
+.guard-row button {min-width:32px;padding:4px 8px;white-space:normal}
+#guard-defaults {margin:2px 0 12px}

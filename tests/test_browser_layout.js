@@ -339,9 +339,17 @@ function checkLayout() {
         editProfile.click();
         assert(doc.querySelector('#profile-name').value==='App A'&&doc.querySelector('#profile-path').value===originalExe,tag+' edit preserves name and exact executable path');
         win.eval("window.profileOriginalCall=call;window.profileCalls=[];call=(...args)=>window.profileCalls.push(args)");
+        doc.querySelector('#guard-on').click();
+        doc.querySelector('#guard-observe').click();
+        const addKey=doc.querySelector('#guard-0').lastElementChild;
+        addKey.click();
+        addKey.dispatchEvent(new win.KeyboardEvent('keydown',{key:'t',code:'KeyT',bubbles:true,cancelable:true}));
+        assert(doc.querySelector('#guard-0').children.length===3,tag+' protection add');
+        doc.querySelector('#guard-defaults').click();
+        assert(doc.querySelector('#guard-0').children.length===2,tag+' protection defaults');
         doc.querySelector('#profile-name').value='The Crust';
         doc.querySelector('#modal-ok').click();
-        assert(win.profileCalls.some(args=>args[0]==='profileSave'&&args[1]===2&&args[2]==='The Crust'&&args[3]===originalExe),tag+' rename preserves profile ID and executable binding');
+        assert(win.profileCalls.some(args=>args[0]==='profileSave'&&args[1]===2&&args[2]==='The Crust'&&args[3]===originalExe&&args[6]==='1|1|enter|enter,esc'),tag+' rename preserves profile ID and executable binding');
         win.eval('call=window.profileOriginalCall;closeModal();');
       }
       win.eval("S.showCommon=true;S.selectedProfile=2;S.selected=2;render();chooseMacro(1);chooseMacro(2,true);");

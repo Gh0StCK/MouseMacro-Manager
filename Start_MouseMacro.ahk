@@ -6,6 +6,32 @@
 ; no installer or third-party executable is launched.
 
 SetWorkingDir(A_ScriptDir)
+if FileExist(A_ScriptDir "\CHAT-TEST.txt") {
+    DetectHiddenWindows(true)
+    for window in WinGetList("ahk_class AutoHotkey") {
+        try {
+            if InStr(WinGetTitle(window), "\MouseMacro_WebView.ahk - AutoHotkey") {
+                MsgBox("Сначала выйди из MouseMacro через трей. / Exit MouseMacro from the tray first.")
+                ExitApp()
+            }
+        }
+    }
+    DetectHiddenWindows(false)
+    SplitPath(A_ScriptDir,, &parentDir)
+    if !FileExist(A_ScriptDir "\Lib\WebViewToo.ahk") {
+        if !FileExist(parentDir "\MouseMacro_WebView.ahk") || !FileExist(parentDir "\Lib\WebViewToo.ahk") {
+            MsgBox("Помести папку ChatTest внутрь папки установленного MouseMacro. / Put ChatTest inside your existing MouseMacro folder.")
+            ExitApp()
+        }
+        DirCopy(parentDir "\Lib", A_ScriptDir "\Lib", 1)
+    }
+    if !FileExist(A_ScriptDir "\MouseMacro.profiles.ini") && FileExist(parentDir "\MouseMacro_WebView.ahk") {
+        for entry in ["MouseMacro.settings.ini","MouseMacro.profiles.ini"] {
+            if FileExist(parentDir "\" entry) && !FileExist(A_ScriptDir "\" entry)
+                FileCopy(parentDir "\" entry, A_ScriptDir "\" entry)
+        }
+    }
+}
 global LauncherLanguage := "ru"
 try LauncherLanguage := StrLower(Trim(IniRead(A_ScriptDir "\MouseMacro.settings.ini", "Interface", "Language", "ru")))
 engine := A_ScriptDir "\MouseMacro_WebView.ahk"

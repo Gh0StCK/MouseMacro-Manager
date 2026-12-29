@@ -171,11 +171,12 @@ check("context := AutoRecordProfile ? WindowContext(RecordingSourceHwnd)" in ahk
       and 'id="auto-record-profile"' in js,
       "Automatic recording destination and opt-out missing")
 
-check("StartPickerDiagnostics()" in ahk and "StopPickerDiagnostics()" in ahk
-      and "WebGui.Control.MoveFocus(0)" in ahk and "PickerProbeKey(" in ahk
-      and 'case "pickerTrace":' in ahk and "pickerTrace('dom_key'" in js
-      and "'#key-preview').focus()" in js,
-      "Picker focus and temporary scoped diagnostics missing")
+check('StartPickerDiagnostics(String(b) = "initial")' in ahk
+      and "if initialOpen\n        SetTimer(FocusHotkeyPicker, -1)" in ahk
+      and "WebGui.Control.MoveFocus(0)" in ahk and "PickerProbeKey(" not in ahk
+      and 'case "pickerTrace":' not in ahk and "pickerTrace(" not in js
+      and "'#key-preview').focus()" in js and js.count("call('picker','on','initial')")==1,
+      "Native focus must be one-shot and picker key logging must stay disabled")
 
 # Every HTML-to-AHK bridge call must be handled by the command dispatcher.
 calls = set(re.findall(r"\bcall\(\s*['\"]([A-Za-z]\w*)['\"]", js))

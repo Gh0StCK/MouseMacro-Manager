@@ -66,6 +66,7 @@ ValidateProfileState(state) {
             || ids.Has(profile.id) || !ProfileIntegerValid(profile.enabled, 0, 1)
             || !ProfileIntegerValid(profile.includeCommon, 0, 1))
             throw ValueError("Invalid or duplicate profile ID")
+        ParseGuard(GuardSpec(profile))
         ids[profile.id] := true
         maxProfileId := Max(maxProfileId, profile.id)
         if (profile.id = 1) {
@@ -499,7 +500,7 @@ CommitProfileEdit(candidate, profileId, macroId := 0) {
     RefreshList(macroId)
 }
 
-SaveApplicationProfile(id, name, exePath, duplicateId := 0, includeCommon := "") {
+SaveApplicationProfile(id, name, exePath, duplicateId := 0, includeCommon := "", guardSpecValue := "") {
     current := CurrentProfileState()
     name := Trim(name), exePath := Trim(exePath)
     normalized := NormalizeProfileExe(exePath)
@@ -521,7 +522,7 @@ SaveApplicationProfile(id, name, exePath, duplicateId := 0, includeCommon := "")
         candidate := ProfileStateClone(current)
         for index, profile in candidate.profiles {
             if (profile.id = id) {
-                candidate.profiles[index] := {id: id, name: name, exePath: exePath, enabled: profile.enabled, includeCommon: profile.includeCommon}
+                candidate.profiles[index] := {id: id, name: name, exePath: exePath, enabled: profile.enabled, includeCommon: profile.includeCommon, guardSpec: GuardSpec(profile)}
                 break
             }
         }
@@ -533,6 +534,7 @@ SaveApplicationProfile(id, name, exePath, duplicateId := 0, includeCommon := "")
             if !IsObject(source)
                 throw ValueError("Unknown source profile")
             candidate.profiles[candidate.profiles.Length].includeCommon := source.includeCommon
+            candidate.profiles[candidate.profiles.Length].guardSpec := GuardSpec(source)
             requests := []
             for macro in current.macros {
                 if (macro.profileId = duplicateId)
@@ -548,6 +550,14 @@ SaveApplicationProfile(id, name, exePath, duplicateId := 0, includeCommon := "")
         for profile in candidate.profiles {
             if profile.id = id {
                 profile.includeCommon := Integer(includeCommon)
+                if guardSpecValue != "" {
+                    settings := ParseGuard(guardSpecValue)
+                    if settings.enabled
+                        for combo in settings.keys
+                            if IsServiceHotkey(combo)
+                                throw ValueError(UiText("Совпадение со служебной клавишей", "Control shortcut conflict"))
+                    profile.guardSpec := guardSpecValue
+                }
                 break
             }
         }
