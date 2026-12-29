@@ -63,8 +63,6 @@ global PlaybackStopCause := ""
 global PendingPlaybackId := 0
 global PendingPlaybackDeadline := 0
 global PickerOpen := false
-global PickerProbe := ""
-global PickerTraceCount := 0
 global LastRecordedAt := 0
 global MouseGuardHook := 0
 global MouseGuardCallback := 0
@@ -716,9 +714,9 @@ catch as err {
 RefreshList()
 SetupTray()
 if FileExist(A_ScriptDir "\CHAT-TEST.txt") {
-    testLog := A_ScriptDir "\MouseMacro.ChatTest.log"
+    testLog := A_ScriptDir "\MouseMacro.ChatTest-v2.log"
     StartDiagnostics(testLog)
-    DiagnosticEvent("chat_test", "observer_only=1 | configured=" ProfileHotkeyIndex.guards.Count)
+    DiagnosticEvent("chat_test", "build=2 | observer_only=1 | configured=" ProfileHotkeyIndex.guards.Count)
 }
 InitWebInterface()
 ; An updater-initiated restart is part of the same startup. Never retry

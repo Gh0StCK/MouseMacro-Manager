@@ -66,14 +66,11 @@ WebAction(view, command, a := "", b := "", c := "", d := "", e := "", f := "", g
                     if !PickerOpen {
                         PickerOpen := true
                         CancelPendingPlayback()
-                        StartPickerDiagnostics()
+                        StartPickerDiagnostics(String(b) = "initial")
                     }
                 } else {
                     ResetPickerCapture()
                 }
-            case "pickerTrace":
-                PickerTrace(String(a), String(b))
-                return
             case "selectMacro":
                 id := Integer(a)
                 if !ProfileMacroVisible(FindById(id))

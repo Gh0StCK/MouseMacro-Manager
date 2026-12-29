@@ -2,7 +2,7 @@
   "version": "0.1.0-preview.32",
   "channel": "updates",
   "files": {
-    "MouseMacro_WebView.ahk": "89f0f92e19c2444edd9964bd4947192736644fd959d08c27a28847d94d8cde2e",
+    "MouseMacro_WebView.ahk": "629a722b82cb0a659adba1ce1a9f8309fe6a2be6985a3c85b04808cbf3126efe",
     "Start_MouseMacro.ahk": "e32164d6f18a501287f6a433e14f2a45bed045da6847ce644ebba0d0ae00df84",
     "web/index.html": "d8ac33bb8e53525e5aa973519bce65540c7588c9d33cb1e5825c2b9caf4f8512",
     "README.txt": "51bd7efb700d2829567f9f84d8836107248b11d32d564ad85eaa183752691707",
@@ -13,13 +13,13 @@
     "src/LegacyGui.ahk": "543f3cde567f31b6a6ce2ab8f5e0f3dc9910a7dd1dd4b7691cc52335801936b4",
     "src/Recording.ahk": "2c0a151600789e8cfb7161b315649b2a2834da7f12e830d2c52dab046f3c2e33",
     "src/MacroEditor.ahk": "57aad72696ac40f7e91611e427fdc46c52b7e4c393df3f1b4984c4db0aa71754",
-    "src/Playback.ahk": "5a7daf432d1a58977e243b9ee45c3f2b6ffbd41a703c31fe001f61e2798c4a73",
+    "src/Playback.ahk": "0a21182a4ef033845cae6f9c538d67b1909f488a4a9c88a9304552d32dc5bfef",
     "src/Storage.ahk": "af4b8326cba52bd42ebb2397e7d0afb2c42604199572e745e1e82e3df678aec4",
-    "src/WebViewHost.ahk": "7bdcc9d88ee4ddaf1e7a41a7d5aac7a9eeefbfec18dd8503c7df56ac1f3501ac",
-    "src/WebActions.ahk": "9c1328c1298d736634fa8ec1a03de83c8531f69c49b05e153fdad567bdc42672",
+    "src/WebViewHost.ahk": "60c7cf0bed37fe89d821d23981a45b31803fe6b8ebcae84057600c84205ace0f",
+    "src/WebActions.ahk": "a1409c98886ffacfbc5871200e1ab2e496e4007b53e0b73d06c3ffeff6fed631",
     "web/styles.css": "81c11f005e417bb1c72d2c9355e57888cdebba4bbfa3e6b98d180e4380535d7b",
-    "web/app.js": "1a0fb0e490c3457c3108800e28edb06497a27989bdbc1f0bc9e6df7fa757b48f",
+    "web/app.js": "2bb821e89ac04dcf86b9847cb6ab38ff16f4155aff4ea504162508c0f275b2a9",
     "src/Profiles.ahk": "e20c075c1f3312a4019fa08ad63a98705aa90bf90c7f1f5e1ad9d84c59817d4f",
-    "src/Hotkeys.ahk": "147f3c8b0176ad33552698b6b3482c6a5e29e3d0f1ce18879dac724668a563bf"
+    "src/Hotkeys.ahk": "4af811bf0a45c31d741fbcbaf7e42eceb75a2ec81f5d1384f453632b189e23f6"
   }
 }

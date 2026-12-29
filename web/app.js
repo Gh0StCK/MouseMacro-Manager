@@ -1091,7 +1091,7 @@ function render(){
   if(b.dataset.icon)b.setAttribute('aria-label',tr(label));
   b.title=tr(reason||label||'');
  });
- $('#side-status').textContent='v'+(S.version||'—')+' • '+(S.playing?serviceCaption('stop',' — остановить воспроизведение'):S.recording?serviceCaption('record',' — сохранить')+' • '+serviceCaption('cancel',' — отменить'):S.pendingPlayback?serviceCaption('stop',' — отмена запуска'):serviceCaption('record',' — запись'));
+ $('#side-status').textContent='ChatTest v2 • '+(S.playing?serviceCaption('stop',' — остановить воспроизведение'):S.recording?serviceCaption('record',' — сохранить')+' • '+serviceCaption('cancel',' — отменить'):S.pendingPlayback?serviceCaption('stop',' — отмена запуска'):serviceCaption('record',' — запись'));
  refreshActivity();
 }
 function closeMenus(){$('#macro-context').hidden=true;$('#step-context').hidden=true}
@@ -1226,8 +1226,6 @@ function keyName(e){
  if(!/^(?:F(?:[1-9]|1[0-9]|2[0-4])|[a-z0-9]|sc(?:0(?:0[CD]|1[AB]|27|28|29|2B|33|34|35|56))|Numpad(?:[0-9]|Add|Sub|Mult|Div|Dot|Enter)|Space|Esc|Up|Down|Left|Right|Delete|Insert|Backspace|PgUp|PgDn|Home|End|Enter|Tab|CapsLock|ScrollLock|Pause|PrintScreen|AppsKey|Volume_(?:Up|Down|Mute)|Media_(?:Play_Pause|Stop|Prev|Next)|Browser_(?:Back|Forward|Refresh|Stop|Search|Favorites|Home))$/.test(k))return '';
  return hotkeyModifiers(e)+k;
 }
-// Public release does not transmit temporary picker traces.
-function pickerTrace(stage,detail=''){}
 // Suspend native capture on Alt+Tab, preserving the unconfirmed selection.
 window.addEventListener('blur',()=>{if(keyPickerActive)call('picker','off')});
 window.addEventListener('focus',()=>{
@@ -1246,18 +1244,16 @@ function keyModal(mode,transfer=null,recordProfileId=0){
  const keyHint=v=>transfer?.taken?.has(canonicalKey(v))?tr('Конфликт с другим выбранным макросом.'):profileKeyHint(v,profileId,skip);
  const conflictText=transfer?.name?'<p><strong>'+esc(transfer.name)+'</strong> · '+tr('Конфликт клавиши: ')+esc(transfer.progress||'')+'</p><p>'+tr('Назначь другую клавишу для этого макроса.')+'</p>':'';
  openModal(cap,(mode==='rekey'?macroIdentityHeader(selectedMacro()):'')+conflictText+loc`<p>Профиль: <strong>${esc(profileName(profileId))}</strong></p><label>Нажми клавишу, сочетание или дополнительную кнопку мыши.</label><div class="key-preview" id="key-preview" tabindex="0">${esc(current?displayKey(current):noKey?tr('Без горячей клавиши'):tr('Выбери клавишу'))}</div><p class="hint">Enter — подтвердить · Esc — отменить</p><p class="hint">Одиночная буква заменяет обычный ввод в активном профиле. ${esc(extra)}</p><p id="profile-key-hint" class="hint">${esc(keyHint(current))}</p><button id="no-hotkey" type="button">Без горячей клавиши</button>`,()=>{
-  pickerTrace('confirm','has_key='+Number(!!current));
-  if(!current&&!noKey){pickerTrace('rejected','reason=empty');return toast(tr('Сначала нажми допустимую клавишу или кнопку.'));}
+  if(!current&&!noKey){return toast(tr('Сначала нажми допустимую клавишу или кнопку.'));}
   if(current&&isProtectedKey(current))return toast(tr('Эта клавиша зарезервирована. Выбери другую.'));
-  if(current&&(profileConflict(current,profileId,skip)||transfer?.taken?.has(canonicalKey(current)))){pickerTrace('rejected','reason=duplicate');return toast(keyHint(current)||tr('Клавиша уже занята в этом профиле.'));}
+  if(current&&(profileConflict(current,profileId,skip)||transfer?.taken?.has(canonicalKey(current)))){return toast(keyHint(current)||tr('Клавиша уже занята в этом профиле.'));}
   closeModal();
   if(transfer?.onConfirm)transfer.onConfirm(current);
   else if(mode==='new')call('startRecording',current,profileId);
   else call(mode,current);
  },{okText:tr(!transfer&&mode==='new'?'Начать запись':'Подтвердить')});
  const setKey=v=>{if(!v||!$('#key-preview'))return;
-  if(isProtectedKey(v)){pickerTrace('rejected','reason=protected combo='+v);return toast(tr('Эта клавиша зарезервирована. Выбери другую.'));}
-  pickerTrace('accepted','combo='+v);
+  if(isProtectedKey(v)){return toast(tr('Эта клавиша зарезервирована. Выбери другую.'));}
   noKey=false;current=v;$('#key-preview').textContent=displayKey(v);$('#profile-key-hint').textContent=keyHint(v);
  };
  $('#no-hotkey').onclick=()=>{noKey=true;current='';$('#key-preview').textContent=tr('Без горячей клавиши');$('#profile-key-hint').textContent='';$('#key-preview').focus();};
@@ -1272,11 +1268,7 @@ function keyModal(mode,transfer=null,recordProfileId=0){
    return;
   }
   const combo=keyName(e);
-  if(!combo){
-   if(!['Control','Alt','Shift','Meta','AltGraph'].includes(e.key))
-    pickerTrace('dom_key','code='+String(e.code||'unknown')+' recognized=0 focus='+Number(document.hasFocus()));
-   return;
-  }
+  if(!combo)return;
   setKey(combo);
  }
  function captureMouse(e){if(!document.hasFocus()||!$('#overlay').classList.contains('visible')||!$('#key-preview'))return;
@@ -1301,8 +1293,7 @@ function keyModal(mode,transfer=null,recordProfileId=0){
  window.__applyCapturedMouseKey=setKey;
  $('#key-preview').focus();
  keyPickerActive=true;
- if(!document.hidden)call('picker','on');
- pickerTrace('opened','focus='+Number(document.hasFocus())+' target='+Number(document.activeElement===$('#key-preview')));
+ if(!document.hidden)call('picker','on','initial');
 }
 
 function delayModal(){const selected=selectedStepGroups().map(g=>g.first);if(!selected.length){toast(tr('Выбери шаги.'));return;}const same=selected.every(s=>s.delay===selected[0].delay);openModal(selected.length===1?tr('Изменить паузу'):tr('Изменить паузы'),macroIdentityHeader(selectedMacro())+loc`<label for="delay-input">Пауза перед ${selected.length===1?tr('шагом №')+displayStepNumber(selected[0].n):selected.length+tr(' выбранными шагами')}</label><div class="inlineform"><input type="number" id="delay-input" min="0" max="600000" value="${same?selected[0].delay:''}" placeholder="${esc(same?tr('мс'):tr('Разные паузы'))}"> мс</div><div class="hint">1000 мс = 1 с.</div>${selected.length>1?'<p class="hint">'+tr('Новая пауза для всех выбранных шагов')+'</p>':''}`,()=>{const raw=$('#delay-input').value.trim();if(!/^\d+$/.test(raw))return toast(tr('Пауза: 0–600 000 мс.'));const val=Number(raw);if(!Number.isInteger(val)||val>600000)return toast(tr('Пауза: 0–600 000 мс.'));call('delay',val,selected.map(s=>s.n).join(','))},{okText:tr('Применить')})}

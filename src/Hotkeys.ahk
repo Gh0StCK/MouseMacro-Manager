@@ -247,6 +247,8 @@ ProfileHotkeyAllowed(hotkey) {
     if !IsObject(context)
         return false
     if GuardBlocks(context, hotkey) {
+        if Guard.sessions.Has(context.hwnd)
+            Guard.sessions[context.hwnd].blocked += 1
         Guard.rejected += 1
         return false
     }
@@ -374,6 +376,18 @@ GuardBlocks(ctx, key) {
         || ProfileHotkeyIndex.guards[ctx.path].keys.Has(StrLower(key))
 }
 
+; Only resolve the process if there is an armed session for this HWND.
+GuardAtForeground() {
+    if !Guard.sessions.Count
+        return false
+    hwnd := DllCall("User32\GetForegroundWindow", "Ptr")
+    session := Guard.sessions.Get(hwnd, "")
+    if !IsObject(session)
+        return false
+    try return WinGetPID("ahk_id " hwnd) = session.pid
+    return false
+}
+
 GuardEvent(down, listener, vk, sc) {
     global ProfileMutationInProgress, IsPlaying, IsRecording, EditorModalOpen, PickerOpen
     token := vk * 1024 + sc
@@ -387,7 +401,9 @@ GuardEvent(down, listener, vk, sc) {
         }
         return
     }
-    if Guard.held.Has(token) || IsPlaying || IsRecording || PickerOpen || EditorModalOpen || ProfileMutationInProgress
+    ; I101 filters our own SendEvent events. Physical chat controls still
+    ; matter during playback. Do not lose the event that opens chat.
+    if Guard.held.Has(token) || IsRecording || PickerOpen || EditorModalOpen || ProfileMutationInProgress
         return
     if !IsObject(ProfileHotkeyIndex) || !ProfileHotkeyIndex.guards.Count
         return
@@ -414,7 +430,7 @@ GuardEvent(down, listener, vk, sc) {
         return
     }
     session := Guard.sessions.Get(hwnd, "")
-    if !cfg.observe || !ProfileTargetMatches(session, ctx)
+    if IsPlaying || !cfg.observe || !ProfileTargetMatches(session, ctx)
         return
     if vk >= 65 && vk <= 90 {
         Guard.held[token] := {session: session, time: now}
@@ -424,6 +440,7 @@ GuardEvent(down, listener, vk, sc) {
 }
 
 GuardTransition(ctx, cfg, combo, now) {
+    global PendingPlaybackId, IsPlaying, StopRequested, PlaybackStopCause
     mode := cfg.keys.Get(combo,0)
     active := ProfileTargetMatches(Guard.sessions.Get(ctx.hwnd,""), ctx)
     if active && (mode & 2) {
@@ -434,9 +451,19 @@ GuardTransition(ctx, cfg, combo, now) {
             last: now, letters: 0, longPresses: 0, textSeen: false, gameSeen: false}
         Guard.sequence += 1
         s.number := Guard.sequence
-        s.rejected := Guard.rejected
+        s.blocked := 0
         Guard.sessions[ctx.hwnd] := s
-        DiagnosticEvent("guard_begin", "episode=" s.number " | observed=" cfg.observe " | toggle=" (mode = 3))
+        queued := PendingPlaybackId != 0
+        playing := IsPlaying
+        if queued
+            CancelPendingPlayback()
+        if playing && !StopRequested {
+            ; Let normal playback cleanup release synthetic keys and mouse guard.
+            PlaybackStopCause := "typing_guard"
+            StopRequested := true
+        }
+        DiagnosticEvent("guard_begin", "episode=" s.number " | observed=" cfg.observe " | toggle=" (mode = 3)
+            " | canceled_pending=" queued " | during_playback=" playing)
         if cfg.observe
             Guard.total += 1
     }
@@ -487,12 +514,16 @@ GuardReset(*) {
 
 GuardLogEnd(s, reason) {
     DiagnosticEvent("guard_end", "episode=" s.number " | reason=" reason " | ms=" (A_TickCount-s.started)
-        " | text=" s.textSeen " | game=" s.gameSeen " | rejected_checks_all_windows=" (Guard.rejected-s.rejected))
+        " | text=" s.textSeen " | game=" s.gameSeen " | rejected_checks_window=" s.blocked)
 }
 
 GuardMark(*) {
     Guard.marks += 1
-    DiagnosticEvent("user_mark", "last_episode=" Guard.sequence " | protected_windows=" Guard.sessions.Count)
+    DiagnosticEvent("user_mark", "last_episode=" Guard.sequence " | protected_windows=" Guard.sessions.Count
+        " | pending=" (PendingPlaybackId != 0) " | playing=" IsPlaying " | checks=" Guard.rejected)
+    for _, session in Guard.sessions
+        DiagnosticEvent("guard_at_mark", "episode=" session.number " | ms=" (A_TickCount-session.started)
+            " | text=" session.textSeen " | game=" session.gameSeen " | checks=" session.blocked)
     FlushDiagnostics()
     TrayTip(UiText("Событие отмечено в журнале", "Event marked in log"), "MouseMacro")
 }
@@ -505,8 +536,8 @@ GuardExitSummary(*) {
 
 GuardReport(*) {
     GuardExitSummary()
-    file := A_Temp "\MouseMacro-Guard-" A_Now "-" A_TickCount ".txt"
-    report := "MouseMacro Chat Test v1 (session totals, observation only)"
+    file := A_Temp "\MouseMacro-Guard-v2-" A_Now "-" A_TickCount ".txt"
+    report := "MouseMacro Chat Test v2 (session totals, observation only)"
         . "`r`nObserved entries: " Guard.total "`r`nTyping candidates: " Guard.textCount
         . "`r`nPossible returns to game: " Guard.gameCount "`r`nBoth signals: " Guard.mixed
         . "`r`nMean ms to game signal: " (Guard.gameCount ? Round(Guard.delay / Guard.gameCount) : "n/a")
@@ -553,29 +584,83 @@ TestChatGuard() {
         throw Error("Guard hook retained")
 }
 
+; Called from --test-tray only on the disposable Windows runner. The GUI is a
+; real native window but contains no user data. No macro actions are executed.
 TestGuardEvents() {
-    global ProfileHotkeyIndex, WebGui
-    oldIndex := ProfileHotkeyIndex
+    global ProfileHotkeyIndex, WebGui, ProfileRuntimeReady, MacrosPaused
+    global IsPlaying, StopRequested, PlaybackStopCause, PendingPlaybackId
+    oldIndex := ProfileHotkeyIndex, oldReady := ProfileRuntimeReady, oldPause := MacrosPaused
     try {
         ctx := WindowContext(WebGui.Hwnd)
         cfg := ParseGuard("1|1|enter|enter,esc")
-        ProfileHotkeyIndex := {guards: Map(ctx.path,cfg), guardBases: Map("enter",1,"esc",1)}
-        PrepareGuard(ProfileHotkeyIndex)
+        ProfileHotkeyIndex := {guards: Map(ctx.path,cfg), guardBases: Map("enter",1,"esc",1),
+            paths: Map(ctx.path,2), paused: false, includeCommon: Map(2,true),
+            byProfile: Map(1,Map("+1",11,"+sc035",12),2,Map("+h",20,"+o",21,"+p",22,"+t",23))}
+        ProfileRuntimeReady := true
+        MacrosPaused := false
+        PrepareProfileHotkeys(ProfileHotkeyIndex)
+        combos := ["+1","+sc035","+h","+o","+p","+t"]
+        for combo in combos
+            if !ProfileHotkeyAllowed(combo)
+                throw Error("Test shortcut not registered outside chat: " combo)
+        ; A queued Common macro no longer has a window target.
+        QueuePlaybackAfterRelease(11, "", "+1")
         GuardEvent(true,Guard.hook,13,28)
         GuardEvent(true,Guard.hook,13,28)
         GuardEvent(false,Guard.hook,13,28)
-        if !GuardBlocks(ctx, "+a") || ServiceHotkeyAllowed(ServiceKeys.record)
-            throw Error("Guard repeat or record block failed")
+        if PendingPlaybackId || !GuardAtForeground() || ServiceHotkeyAllowed(ServiceKeys.record)
+            throw Error("Guard missed queue, repeat or recording shortcut")
+        for combo in combos
+            if ProfileHotkeyAllowed(combo)
+                throw Error("A Common or app shortcut escaped protection: " combo)
+        testEdit := WebGui.AddEdit("x8 y8 w240")
+        testEdit.Focus()
+        Sleep(50)
+        if !WebWindowIsActive() || !testEdit.Focused
+            throw Error("Test edit was not active")
+        ; Let the dynamic hook see these artificial shortcuts, but keep the
+        ; production guard input level. Test both pass-through and text content.
+        SendLevel(2)
+        SendEvent("+1+h+o+p+t+1")
+        SendLevel(0)
+        Sleep(100)
+        if !(testEdit.Value == "!HOPT!") || !GuardAtForeground()
+            throw Error("Protected edit did not receive Shift shortcuts")
         GuardEvent(true,Guard.hook,65,30)
         GuardEvent(false,Guard.hook,65,30)
         if Guard.sessions[ctx.hwnd].letters != 1
-            throw Error("Observation count incorrect")
+            throw Error("Synthetic input counted by observation")
         GuardEvent(true,Guard.hook,27,1)
         GuardEvent(false,Guard.hook,27,1)
-        if GuardBlocks(ctx, "+a") || Guard.held.Count
+        if GuardAtForeground() || Guard.held.Count || !ProfileHotkeyAllowed("+1")
             throw Error("Release check failed")
+        ; A physical opening shortcut during playback must stop the current
+        ; chain, even if the user then immediately closes the chat.
+        IsPlaying := true
+        GuardEvent(true,Guard.hook,13,28)
+        GuardEvent(false,Guard.hook,13,28)
+        if !GuardAtForeground() || !StopRequested || PlaybackStopCause != "typing_guard"
+            throw Error("Opening chat during playback lost")
+        IsPlaying := false
+        StopRequested := false, PlaybackStopCause := ""
+        QueuePlaybackAfterRelease(20, ctx, "+h")
+        PlayPendingAfterRelease()
+        if PendingPlaybackId || !GuardAtForeground()
+            throw Error("Delayed app macro survived the release check")
+        if !PlaybackShouldStop("") || PlaybackStopCause != "typing_guard"
+            throw Error("Common macro continued inside protected window")
+        GuardEvent(true,Guard.hook,13,28)
+        GuardEvent(false,Guard.hook,13,28)
+        if GuardAtForeground()
+            throw Error("Enter did not release chat")
     } finally {
+        SendLevel(0)
+        CancelPendingPlayback()
+        IsPlaying := false
+        StopRequested := false, PlaybackStopCause := ""
         SyncGuard({guards:Map()})
         ProfileHotkeyIndex := oldIndex
+        PruneProfileHotkeys(oldIndex)
+        ProfileRuntimeReady := oldReady, MacrosPaused := oldPause
     }
 }

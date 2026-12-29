@@ -347,89 +347,38 @@ DiagnosticEvent(event, details := "") {
 }
 
 
-; Temporary diagnostic probe for the explicit hotkey picker only.
-PickerFocusDetails() {
-    global Diagnostics
-    if !IsObject(Diagnostics)
-        return ""
-    global WebGui
-    context := KeyboardLayoutContext()
-    active := WebWindowIsActive()
-    childFocused := IsObject(context) && IsObject(WebGui) && (context.hwnd = WebGui.Hwnd || DllCall("User32\IsChild", "Ptr", WebGui.Hwnd, "Ptr", context.hwnd, "Int"))
-    layout := active && IsObject(context) ? KeyboardLayoutId(context.hkl) : "n/a"
-    return "active=" active " | visible=" WebWindowVisible() " | focus_child=" (childFocused ? 1 : 0) " | hkl=" layout
-}
-
+; A WebView MoveFocus can itself produce blur/focus. Only the initial open
+; may request native focus, never a DOM focus notification.
 ResetPickerCapture() {
     global PickerOpen
     if !PickerOpen
         return
     PickerOpen := false
     StopPickerDiagnostics()
-    DiagnosticEvent("picker_close", PickerFocusDetails())
+    DiagnosticEvent("picker_close")
 }
 
-StartPickerDiagnostics() {
-    global PickerProbe, PickerTraceCount, Diagnostics
+StartPickerDiagnostics(initialOpen) {
     StopPickerDiagnostics()
-    PickerTraceCount := 0
-    DiagnosticEvent("picker_open", PickerFocusDetails())
-    if IsObject(Diagnostics) {
-        try {
-            hook := InputHook("V L0 I101")
-            hook.KeyOpt("{All}", "NI")
-            hook.OnKeyDown := PickerProbeKey
-            PickerProbe := hook
-            hook.Start()
-        } catch as err {
-            DiagnosticEvent("picker_probe_error", err.What)
-        }
-    }
-    ; Do not reenter WebView COM during a synchronous bridge callback.
-    SetTimer(FocusHotkeyPicker, -1)
+    DiagnosticEvent("picker_open", "initial=" initialOpen)
+    if initialOpen
+        SetTimer(FocusHotkeyPicker, -1)
 }
 
 FocusHotkeyPicker() {
-    global PickerOpen, WebGui
-    if !PickerOpen || !IsObject(WebGui)
+    global PickerOpen, WebGui, EditorModalOpen
+    if !PickerOpen || !EditorModalOpen || !WebWindowIsActive() || !WebWindowVisible()
         return
-    DiagnosticEvent("picker_focus_before", PickerFocusDetails())
-    if WebWindowIsActive() {
-        try {
-            WebGui.Control.MoveFocus(0)
-            DiagnosticEvent("picker_focus_after", PickerFocusDetails())
-        } catch as err {
-            DiagnosticEvent("picker_focus_error", err.What ":" err.Line)
-        }
+    try {
+        WebGui.Control.MoveFocus(0)
+        DiagnosticEvent("picker_focus")
+    } catch as err {
+        DiagnosticEvent("picker_focus_error", err.What ":" err.Line)
     }
 }
 
-PickerProbeKey(hook, vk, sc) {
-    global PickerOpen, PickerProbe
-    if !PickerOpen || !IsObject(PickerProbe) || hook != PickerProbe || !WebWindowIsActive()
-        return
-    detail := Format("vk={:02X} sc={:03X}", vk, sc)
-    detail .= " ctrl=" GetKeyState("Ctrl", "P") " alt=" GetKeyState("Alt", "P") " shift=" GetKeyState("Shift", "P")
-    PickerTrace("native_down", detail)
-}
-
-PickerTrace(stage, detail := "") {
-    global PickerOpen, PickerTraceCount, Diagnostics
-    if !IsObject(Diagnostics) || !PickerOpen || PickerTraceCount >= 96
-        return
-    if !(stage ~= "^(native_down|opened|dom_key|accepted|rejected|confirm|focus|mouse)$")
-        return
-    PickerTraceCount += 1
-    DiagnosticEvent("picker_" stage, SubStr(RegExReplace(detail, "[^a-zA-Z0-9 _=+^!.-]", "?"), 1, 180))
-}
-
 StopPickerDiagnostics(*) {
-    global PickerProbe
     SetTimer(FocusHotkeyPicker, 0)
-    hook := PickerProbe
-    PickerProbe := ""
-    if IsObject(hook)
-        try hook.Stop()
 }
 
 DiagnosticProfile(id) {
