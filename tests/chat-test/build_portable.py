@@ -74,7 +74,14 @@ for check in range(2):
 
 ahk = app / "Runtime/AutoHotkey64.exe"
 for mode in ("--test-core", "--test-tray"):
-    subprocess.run([ahk, "/ErrorStdOut=UTF-8", app / "MouseMacro_WebView.ahk", mode], cwd=app, timeout=45, check=True)
+    result = subprocess.run([ahk, "/ErrorStdOut=UTF-8", app / "MouseMacro_WebView.ahk", mode],
+                            cwd=app, capture_output=True, timeout=45)
+    if result.returncode:
+        print((result.stdout + result.stderr).decode("utf-8", errors="replace"))
+        log = Path(tempfile.gettempdir()) / "MouseMacro_core_test_error.log"
+        if log.exists():
+            print(log.read_text(encoding="utf-8-sig"))
+        result.check_returncode()
 (app / "web/app.js").write_bytes(b"changed")
 assert subprocess.run([target, "--test-package"], timeout=40).returncode == 1
 assert (app / "web/app.js").read_bytes() == b"changed"
