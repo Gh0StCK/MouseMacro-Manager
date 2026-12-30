@@ -362,7 +362,7 @@ const listenerCounts=()=>['keydown','mousedown','mouseup','auxclick','wheel'].ma
 const idleListeners=listenerCounts();
 for(let cycle=0;cycle<100;cycle++)for(const paused of [false,true]){
  run("S.paused="+paused+";keyModal('new',null,1)");
- assert.equal(pickerEvents.messages.at(-1),'picker|on');
+ assert.equal(pickerEvents.messages.at(-1),'picker|on|initial');
  for(const [button,key] of [[1,'MButton'],[3,'XButton1'],[4,'XButton2']]){
   const down=new Event('mousedown',{cancelable:true});
   down.button=button;
@@ -379,7 +379,7 @@ for(let cycle=0;cycle<100;cycle++)for(const paused of [false,true]){
  }
  document.hasFocus=()=>true;
  pickerEvents.dispatchEvent(new Event('focus'));
- assert.equal(pickerEvents.messages.at(-1),'picker|on');
+ assert.equal(pickerEvents.messages.at(-1),'picker|on','resume must not request native focus again');
  run("closeModal()");
  assert.equal(pickerEvents.messages.at(-1),'picker|off');
  const count=pickerEvents.messages.length;
@@ -399,3 +399,13 @@ for(let cycle=0;cycle<100;cycle++)for(const paused of [false,true]){
  assert.deepEqual(listenerCounts(),idleListeners);
 }
 console.log('Picker mouse capture, blur/refocus, cancellation, replacement and reopening passed.');
+
+// A protected window must not look like a globally paused manager.
+run("S={language:'en',guardCount:1};applyInterfaceLanguage('en');renderRuntimeStatus()");
+assert.equal(element('#status').textContent,'Typing protection active');
+run("S.guardCount=0;renderRuntimeStatus()");
+assert.equal(element('#status').textContent,'Ready');
+assert.equal(run("guardKeyLabel('^+numpadenter')"),'Ctrl + Shift + Numpad Enter');
+assert.equal(run("guardKeyLabel('esc')"),'Esc');
+assert.equal(run("guardKeyLabel('+1')"),'Shift + 1');
+assert.equal(run("guardKeyLabel('t')"),'T');

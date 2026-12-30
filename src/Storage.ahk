@@ -40,11 +40,16 @@ CommitProfileState(state) {
         MacrosPaused := state.paused
         SelectedProfileId := state.selectedProfileId
         ProfileHotkeyIndex := nextIndex
+        if ProfileRuntimeReady
+            SyncGuard(nextIndex)
         InvalidateWebData()
         committed := true
     } finally {
-        if ProfileRuntimeReady
+        if ProfileRuntimeReady {
+            if !committed
+                DiscardPreparedGuard(nextIndex)
             PruneProfileHotkeys(ProfileHotkeyIndex)
+        }
         ProfileMutationInProgress := previous
         DiagnosticEvent("store_commit", "ok=" committed " | elapsed_ms=" (DiagnosticClock() - diagnosticStart)
             " | profiles=" state.profiles.Length " | macros=" state.macros.Length)
@@ -65,6 +70,7 @@ LoadAll() {
     MacrosPaused := state.paused
     SelectedProfileId := state.selectedProfileId
     ProfileHotkeyIndex := index
+    SyncGuard(index)
     ProfileRuntimeReady := true
 }
 
@@ -208,6 +214,7 @@ ReadProfileStore(path) {
         state.profiles.Push({id: ProfileReadInt(path, section, "Id", 1, 2147483646),
             name: ProfileReadText(path, section, "Name"), exePath: ProfileReadText(path, section, "ExePath"),
             enabled: ProfileReadInt(path, section, "Enabled", 0, 1),
+            guardSpec: NormalizeGuardSpec(IniRead(path, section, "ChatGuard", DefaultGuardSpec())),
             includeCommon: ProfileReadInt(path, section, "IncludeCommon", 0, 1, "1")})
     }
     count := ProfileReadInt(path, "Settings", "MacroCount", 0, 1000)
@@ -296,6 +303,7 @@ WriteProfileStore(state, path) {
             for index, profile in state.profiles {
                 section := "Profile" index
                 text := "`r`n[" section "]`r`nId=" profile.id "`r`nEnabled=" (profile.enabled ? 1 : 0)
+                    . "`r`nChatGuard=" GuardSpec(profile)
                     . "`r`nIncludeCommon=" (profile.includeCommon ? 1 : 0)
                     . "`r`nName=" ProfileIniText(profile.name, section, "Name")
                     . "`r`nExePath=" ProfileIniText(profile.exePath, section, "ExePath") "`r`n"
@@ -325,7 +333,7 @@ WriteProfileStore(state, path) {
             throw Error("Profile store verification failed")
         for index, profile in state.profiles {
             read := saved.profiles[index]
-            if (read.id != profile.id || read.enabled != profile.enabled || read.includeCommon != profile.includeCommon
+            if (GuardSpec(read) != GuardSpec(profile) || read.id != profile.id || read.enabled != profile.enabled || read.includeCommon != profile.includeCommon
                 || !(read.name == profile.name) || !(read.exePath == profile.exePath))
                 throw Error("Profile round-trip mismatch")
         }
