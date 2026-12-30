@@ -79,7 +79,9 @@ def migration_test(target,profile,base,deps):
                 settings=("[Interface]\nLanguage=en\nAutoUpdate="+str(int(mode=="auto"))+"\n[Storage]\nProfilesMigrated=1\n").encode("utf-16")
                 (folder/"MouseMacro.settings.ini").write_bytes(settings)
                 (folder/"untouched.txt").write_text("keep")
-                env=dict(os.environ,LAB_MODE=mode,LAB_PID=str(root/(mode+".pid")),LAB_AHK=str(base),
+                # Match the stock Windows PowerShell module search path used by .33.
+                env=dict({k:v for k,v in os.environ.items() if k.lower()!="psmodulepath"},
+                         LAB_MODE=mode,LAB_PID=str(root/(mode+".pid")),LAB_AHK=str(base),
                          LAB_VERSION=files["VERSION.txt"].decode().strip(),LAB_MANIFEST=str(root/"manifest.json"),LAB_ZIP=str(root/"channel.zip"))
                 subprocess.run(["powershell.exe","-NoProfile","-NonInteractive","-Command",DRIVER],
                                cwd=folder,env=env,check=True,timeout=60)

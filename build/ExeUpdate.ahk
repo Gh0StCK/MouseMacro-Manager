@@ -206,7 +206,12 @@ PortableReplace(target, source, backup := "") {
 PortableRestart(target, parent, flag) {
     ready := PortableEvent(ProcessExist(), true)
     try {
-        Run('"' target '" ' flag ' ' ProcessExist() ' ' parent, A_ScriptDir,, &child)
+        try Run('"' target '" ' flag ' ' ProcessExist() ' ' parent, A_ScriptDir,, &child)
+        catch as err {
+            if flag = "--after-auto-update"
+                return false
+            throw err
+        }
         Loop 450 {
             if !DllCall("WaitForSingleObject", "Ptr", ready, "UInt", 100)
                 return true

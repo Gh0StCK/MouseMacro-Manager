@@ -205,3 +205,37 @@ jobs:
           cd verify
           sha256sum --check SHA256SUMS.txt
           echo "$EXPECTED  MouseMacro.exe" | sha256sum --check -
+
+  tidy-merged:
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/updates' && contains(github.event.head_commit.message, '[prune-merged]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Remove only merged branch tips that have not moved
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&base=main&per_page=100" | jq -r --arg repo "$GITHUB_REPOSITORY" '.[] | select(.merged_at and .head.repo.full_name == $repo) | [.head.ref,.head.sha,.merge_commit_sha] | @tsv' > "$RUNNER_TEMP/merged.tsv"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '.[].head.ref' > "$RUNNER_TEMP/open.txt"
+          if git merge-base --is-ancestor 5c70da35a24c7ec7a439df2501c743bf9dd54577 origin/main; then
+            printf 'test/standalone-x64-33\t%s\t%s\n' 5c70da35a24c7ec7a439df2501c743bf9dd54577 5c70da35a24c7ec7a439df2501c743bf9dd54577 >> "$RUNNER_TEMP/merged.tsv"
+          fi
+          while IFS=$'\t' read -r branch expected merged; do
+            case "$branch" in feat/*|feature/*|docs/*|fix/*|refactor/*|release/*|test/standalone-x64-33) ;; *) continue ;; esac
+            git check-ref-format "refs/heads/$branch"
+            grep -Fxq -- "$branch" "$RUNNER_TEMP/open.txt" && continue
+            git merge-base --is-ancestor "$merged" origin/main || continue
+            actual=$(git rev-parse --verify "refs/remotes/origin/$branch" 2>/dev/null || true)
+            [[ "$actual" == "$expected" ]] || continue
+            git push --force-with-lease="refs/heads/$branch:$expected" origin ":refs/heads/$branch"
+            echo "Removed $branch at $expected"
+          done < "$RUNNER_TEMP/merged.tsv"
