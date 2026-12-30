@@ -682,6 +682,124 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-tray") {
     ExitApp(1)
 }
 
+; Injected ONLY into the 19-file legacy channel after release verification.
+; Both .33 restart paths reach this entry before hotkeys or profile loading.
+if !A_IsCompiled && !FileExist(A_ScriptDir "\.testing-channel") && !DirExist(A_ScriptDir "\.git")
+    && !UpdateInstallerRunning(A_ScriptDir "\.mousemacro-update.lock")
+    && (!A_Args.Length || A_Args[1] = "--after-auto-update") {
+    try LegacyHandoff()
+    catch as migrationError {
+        ; Leave the source app usable if offline or if validation failed.
+        try FileAppend("Portable migration: " migrationError.Message "`n", A_ScriptDir "\MouseMacro.errors.log", "UTF-8")
+        try TrayTip("MouseMacro.exe", "Не удалось перейти на EXE. Старая версия доступна. / Could not migrate. The script remains available.", 0x34)
+    }
+}
+
+LegacyHash(path) {
+    bytes := FileRead(path, "RAW"), buf := Buffer(32), size := 32
+    if !DllCall("Crypt32\CryptHashCertificate2", "Str", "SHA256", "UInt", 0, "Ptr", 0,
+        "Ptr", bytes, "UInt", bytes.Size, "Ptr", buf, "UInt*", &size) || size != 32
+        throw Error("Hash failed")
+    out := ""
+    Loop 32
+        out .= Format("{:02x}", NumGet(buf, A_Index - 1, "UChar"))
+    return out
+}
+
+LegacyHandoff() {
+    version := "0.1.0-preview.34", pin := "6ebfaa7c7913910a1d435aadddafae0fa756e5c51ba14dd5391900e348509dc1"
+    target := A_ScriptDir "\MouseMacro.exe"
+    backup := A_ScriptDir "\Backups\Portable-" A_Now "-" ProcessExist()
+    tmp := target "." ProcessExist() ".part"
+    if FileExist(target) && LegacyHash(target) != pin
+        throw Error("Existing MouseMacro.exe left untouched")
+    if !FileExist(target) {
+        try {
+            Download("https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v" version "/MouseMacro.exe", tmp)
+            if LegacyHash(tmp) != pin
+                throw Error("Invalid portable release checksum")
+            FileMove(tmp, target)
+        } finally {
+            if FileExist(tmp)
+                try FileDelete(tmp)
+        }
+    }
+    DirCreate(backup "\data")
+    for name in ["MouseMacro.profiles.ini", "MouseMacro.settings.ini", "MouseMacro.ini"] {
+        if FileExist(A_ScriptDir "\" name)
+            FileCopy(A_ScriptDir "\" name, backup "\data\" name)
+    }
+    event := DllCall("CreateEventW", "Ptr", 0, "Int", 1, "Int", 0, "Str",
+        "Local\MouseMacro.Portable.Update." ProcessExist(), "Ptr")
+    if !event || A_LastError = 183
+        throw Error("Cannot monitor EXE startup")
+    try {
+        if LegacyHash(target) != pin
+            throw Error("Portable executable changed")
+        Run('"' target '" --migrate ' ProcessExist(), A_ScriptDir,, &child)
+        Loop 450 {
+            if !DllCall("WaitForSingleObject", "Ptr", event, "UInt", 100) {
+                try LegacyArchive(backup)
+                ExitApp()
+            }
+            if !ProcessExist(child)
+                throw Error("EXE exited before UI acknowledgement")
+        }
+        ; Do not arm a second set of shortcuts if the child is still starting.
+        if ProcessExist(child)
+            ExitApp()
+        throw Error("No response from EXE")
+    } finally DllCall("CloseHandle", "Ptr", event)
+}
+
+LegacyArchive(backup) {
+    ; Preserve old shortcuts. Archive only files from this exact channel build.
+    ; Unknown files, custom library files and user data stay in place.
+    hashes := Map("Start_MouseMacro.ahk", "bb403564399bbb1730f0bb64e365328fd7df424ba80460013c6922d914952ef2",
+        "web\index.html", "d8ac33bb8e53525e5aa973519bce65540c7588c9d33cb1e5825c2b9caf4f8512",
+        "README.txt", "1677e5a181c1d3ab114e379096fb7ceaf8c66f39482a42c2d3309ee46e9bd87d",
+        "TEST_REPORT.txt", "eea19ffd3984ae06420e8ba61cff7279040b20c1282562d7cb42307f10a90355",
+        "Update_MouseMacro.cmd", "9932dd426af6c13ff6c74855aef7c8dd0c1631c82af9e8817018af82b7c6cc22",
+        "Update_MouseMacro.ps1", "e2232a1def6e1d444053386799e0d80b76e302cbc32bf7c35aa80a177000c5d4",
+        "VERSION.txt", "64833f497680d73f38f48cd8362b6a8a5eb3b5e6868a1aa0d72c805dd68a912a",
+        "src\LegacyGui.ahk", "c1c986accc691e25e731f8b4e7b277534b73c96314e8dcb6a2b8a8bf763b117c",
+        "src\Recording.ahk", "2c0a151600789e8cfb7161b315649b2a2834da7f12e830d2c52dab046f3c2e33",
+        "src\MacroEditor.ahk", "57aad72696ac40f7e91611e427fdc46c52b7e4c393df3f1b4984c4db0aa71754",
+        "src\Playback.ahk", "e2f9407a408d8a32fa18db1d6dc1203b0efe8cc0733c7ef0a41400f415828fa9",
+        "src\Storage.ahk", "9b7b71772d54c7e99f663d7399d69700e1d109a232b467208e7b814881bdc5d4",
+        "src\WebViewHost.ahk", "b63ac5ac7313da00ed472c47425c51aa4370233c46950648a5372adedec70bf9",
+        "src\WebActions.ahk", "a1409c98886ffacfbc5871200e1ab2e496e4007b53e0b73d06c3ffeff6fed631",
+        "web\styles.css", "81c11f005e417bb1c72d2c9355e57888cdebba4bbfa3e6b98d180e4380535d7b",
+        "web\app.js", "438e9840e00c33667079fa2d8ab1b2701cba62d3919165142bbdca2dc921cc03",
+        "src\Profiles.ahk", "04ae497a2ac4bf88274ee9454e851d88788789e96339d6ddc6ddd5b145e8bc14",
+        "src\Hotkeys.ahk", "12a8c9288cd21cd05a9ad89d0927b21bbf27f62912e42edf7c366a2b84e7bb00")
+    hashes["MouseMacro_WebView.ahk"] := LegacyHash(A_ScriptFullPath)
+    for name in ["Start_MouseMacro.ahk", "MouseMacro_WebView.ahk"] {
+        path := A_ScriptDir "\" name
+        if !FileExist(path) || LegacyHash(path) != hashes[name]
+            return
+        FileCopy(path, backup "\" name)
+        tmp := path "." ProcessExist() ".tmp"
+        try {
+            FileAppend('#Requires AutoHotkey v2.0`nRun(Chr(34) A_ScriptDir "\MouseMacro.exe" Chr(34), A_ScriptDir)`n', tmp, "UTF-8")
+            FileMove(tmp, path, true)
+        } finally {
+            if FileExist(tmp)
+                try FileDelete(tmp)
+        }
+    }
+    for name, hash in hashes {
+        if name = "Start_MouseMacro.ahk" || name = "MouseMacro_WebView.ahk"
+            continue
+        path := A_ScriptDir "\" name
+        if FileExist(path) && LegacyHash(path) = hash {
+            SplitPath(backup "\" name,, &folder)
+            DirCreate(folder)
+            FileMove(path, backup "\" name)
+        }
+    }
+}
+
 ErrorLogPath := A_ScriptDir "\MouseMacro.errors.log"
 ; Remove only the obsolete temporary diagnostic file from older test builds.
 try FileDelete(A_ScriptDir "\MouseMacro.notifications.log")

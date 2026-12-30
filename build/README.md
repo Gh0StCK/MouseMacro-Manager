@@ -1,0 +1,9 @@
+# Portable Windows build
+
+The Windows workflow uses the official AutoHotkey 2.0.32 x64 binary and Ahk2Exe with compression disabled. The WebViewToo revision, x64 loader and input file hashes are checked during the build. The interface is embedded in the EXE. WebView2 Runtime must be installed on Windows.
+
+For development, use a separate source checkout and run `Start_MouseMacro.ahk` with AutoHotkey v2 x64. To build the distributable on Windows, follow the dependency steps in [the workflow](../.github/workflows/validate-ahk.yml), set `RUNNER_TEMP` to an empty working directory and `GITHUB_OUTPUT` to a text file. Run `python -X utf8 -u build/build.py` with Git and Node available in a disposable Windows session. Tests launch the app, use synthetic profiles, exercise both legacy restart paths and stage two isolated builds against a loopback feed. Only the standalone production EXE is exported.
+
+The publish job runs on a successful main push explicitly marked for an EXE release. After verifying the release asset, generate the transition package in a fresh directory with `python build/channel.py SHA256 OUTPUT_DIR` at the release commit. Overlay the three generated files on the same release tree for the `updates` branch. Verify the resulting archive against its manifest before advancing that branch. Keep the 19 legacy paths available for old updaters. The portable client reads `portable.json` over HTTPS and downloads a versioned asset from this repository's GitHub Releases. It checks the SHA-256 digest before running a replacement. Checksums do not provide independent publisher authentication.
+
+The [AutoHotkey runtime](https://github.com/AutoHotkey/AutoHotkey/tree/v2.0.32) is distributed with matching source under GPL v2. [WebViewToo](https://github.com/The-CoDingman/WebViewToo/tree/53fc321984d1ad9665038950f5ef4cedd1face35) is MIT licensed. Third-party notices are embedded in the binary.
