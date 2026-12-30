@@ -1,7 +1,7 @@
 name: Validate AutoHotkey v2
 on:
   push:
-    branches: [main, updates]
+    branches: [main, updates, test/standalone-x64-33]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -129,3 +129,27 @@ jobs:
           if (!$p.WaitForExit(20000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; throw 'Native tray test timed out' }
           Get-Content -LiteralPath $out,$err | ForEach-Object { Write-Host $_ }
           if ($p.ExitCode -ne 0) { throw "Native tray test failed: $($p.ExitCode)" }
+
+      - name: Build and launch isolated standalone EXE on Windows x64
+        if: github.event_name == 'push' && github.ref == 'refs/heads/test/standalone-x64-33'
+        id: standalone
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/AutoHotkey/Ahk2Exe/releases/download/Ahk2Exe1.1.37.02a2/Ahk2Exe1.1.37.02a2.zip'
+          $archive = Join-Path $env:RUNNER_TEMP 'compiler.zip'
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne 'C29B8C3A5124850D79FC9E66E2CA79677C377D7F31631AD3022BA159C5D9E3BE') {
+            throw 'Unexpected Ahk2Exe compiler archive'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $env:RUNNER_TEMP 'compiler')
+          python -X utf8 -u tests/standalone/build.py
+
+      - name: Keep the verified test binary for retrieval
+        if: steps.standalone.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: MouseMacro-Standalone-Test-x64
+          path: ${{ steps.standalone.outputs.exe }}
+          retention-days: 1
+          if-no-files-found: error
