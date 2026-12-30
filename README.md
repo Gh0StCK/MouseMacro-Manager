@@ -11,11 +11,11 @@ MouseMacro is a local mouse and keyboard macro recorder and manager for Windows.
 ## Download
 
 <p>
-  <a href="https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip"><img src="docs/assets/download-en.png" alt="Download MouseMacro (ZIP)" width="182" height="42"></a>&nbsp;
+  <a href="https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v0.1.0-preview.34/MouseMacro.exe"><img src="docs/assets/download-en.svg" alt="Download EXE · Windows x64" width="182" height="42"></a>&nbsp;
   <a href="https://github.com/sponsors/Gh0StCK"><img src="docs/assets/sponsor-button.svg" alt="Sponsor on GitHub" width="182" height="42"></a>
 </p>
 
-Current public preview: `0.1.0-preview.33` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
+Current public preview: `0.1.0-preview.34` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
 
 **Interface languages:** English and Russian (Русский). Switch languages in application settings (gear icon).
 
@@ -33,10 +33,10 @@ Current public preview: `0.1.0-preview.33` · [Changelog](CHANGELOG.md) · [User
 
 ## Getting started
 
-**Requirements:** Windows, [AutoHotkey v2 (64-bit)](https://github.com/AutoHotkey/AutoHotkey/releases) and [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
+Windows 10/11 x64 with [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). AutoHotkey is built in. This preview is unsigned.
 
-1. [Download the ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) and extract it into a separate folder.
-2. Run `Start_MouseMacro.ahk`. On the first launch, allow the download of the pinned [WebViewToo](https://github.com/The-CoDingman/WebViewToo) library if prompted.
+1. Save [MouseMacro.exe](https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v0.1.0-preview.34/MouseMacro.exe) in a folder you can write to.
+2. Run it directly. The app keeps settings, profiles and the `MouseMacro.WebView2` cache in that folder.
 3. In the application you want to automate, press **Ctrl+Alt+R** and choose a hotkey for the new macro.
 4. Perform the actions you want to record, then press **Ctrl+Alt+R** again to save.
 5. Press your assigned hotkey to replay the macro.
@@ -65,7 +65,9 @@ MouseMacro follows the keys you assign and cannot see whether chat is open. If y
 
 ## Updates and local data
 
-MouseMacro checks for updates once at startup. To check manually, open application settings (gear icon) or run `Update_MouseMacro.cmd`. Installation requires confirmation by default. If you enable **Install updates automatically**, MouseMacro installs the update found at startup once active operations finish, then restarts. Updates from the `updates` branch preserve your profiles and macros.
+Use **Settings → Check for updates** or the single startup check. Installation requires confirmation unless you enable automatic installation. When idle, the app verifies the new EXE against the SHA-256 digest in the portable channel, keeps the previous executable until the interface loads and restores it if the new process exits before opening.
+
+**Upgrading from preview.33** — use the existing updater. Keep AutoHotkey installed until the transition finishes. The update opens the same profiles and settings, saves a copy in `Backups` and keeps launchers for old shortcuts. Start `MouseMacro.exe` directly from then on. If a download fails, the script can still run. To move to another PC, close the app and copy the folder.
 
 Before upgrading, back up `MouseMacro.profiles.ini` and `MouseMacro.settings.ini` (and `MouseMacro.ini` if migrating from an older version). Preview.19 cannot read new keyboard records created by preview.20 or later. Versions before preview.31 may reject profiles containing newly permitted bindings such as F9; restore a compatible backup before downgrading.
 
@@ -83,7 +85,7 @@ Automated Windows checks do not replace hands-on testing of input hooks, playbac
 - [Changelog](CHANGELOG.md)
 - [Automated checks](https://github.com/Gh0StCK/MouseMacro-Manager/actions)
 
-Built with AutoHotkey v2 and WebView2. The external WebViewToo library has its own MIT license.
+For source development, use AutoHotkey v2 x64 and `Start_MouseMacro.ahk`. WebViewToo is MIT-licensed. The EXE bundles [AutoHotkey v2.0.32](https://github.com/AutoHotkey/AutoHotkey/tree/v2.0.32) (GPL v2). See [build instructions](build/README.md).
 
 ## License
 

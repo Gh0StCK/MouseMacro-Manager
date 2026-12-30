@@ -11,11 +11,11 @@ MouseMacro — локальная программа для записи, ред
 ## Скачать
 
 <p>
-  <a href="https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip"><img src="docs/assets/download-ru.png" alt="Скачать MouseMacro (ZIP)" width="182" height="42"></a>&nbsp;
+  <a href="https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v0.1.0-preview.34/MouseMacro.exe"><img src="docs/assets/download-ru.svg" alt="Скачать EXE · Windows x64" width="182" height="42"></a>&nbsp;
   <a href="https://github.com/sponsors/Gh0StCK"><img src="docs/assets/sponsor-button.svg" alt="Поддержать проект на GitHub" width="182" height="42"></a>
 </p>
 
-Текущая предварительная версия: `0.1.0-preview.33` · [История версий](CHANGELOG.md) · [Руководство пользователя](README.txt)
+Текущая предварительная версия: `0.1.0-preview.34` · [История версий](CHANGELOG.md) · [Руководство пользователя](README.txt)
 
 **Языки интерфейса:** русский и английский (English). Язык меняется в настройках программы (шестерёнка).
 
@@ -33,10 +33,10 @@ MouseMacro — локальная программа для записи, ред
 
 ## Начало работы
 
-**Требования:** Windows, [AutoHotkey v2 (64-bit)](https://github.com/AutoHotkey/AutoHotkey/releases) и [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
+Для Windows 10/11 x64 с [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). AutoHotkey уже встроен. У этой предварительной версии нет цифровой подписи.
 
-1. [Скачайте ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) и распакуйте архив в отдельную папку.
-2. Запустите `Start_MouseMacro.ahk`. При первом запуске разрешите скачивание закреплённой версии библиотеки [WebViewToo](https://github.com/The-CoDingman/WebViewToo), если программа её запросит.
+1. Сохраните [MouseMacro.exe](https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v0.1.0-preview.34/MouseMacro.exe) в отдельной папке с правом записи.
+2. Запустите файл. Программа сохранит настройки, профили и папку кэша `MouseMacro.WebView2` рядом с EXE.
 3. В приложении, где нужно автоматизировать действия, нажмите **Ctrl+Alt+R** и выберите горячую клавишу нового макроса.
 4. Выполните нужные действия, затем снова нажмите **Ctrl+Alt+R** для сохранения.
 5. Нажмите назначенную горячую клавишу для воспроизведения макроса.
@@ -67,7 +67,9 @@ MouseMacro отслеживает назначенные клавиши и не 
 
 ## Обновления и локальные данные
 
-MouseMacro один раз проверяет обновления при запуске. Для ручной проверки откройте настройки программы (шестерёнка) или запустите `Update_MouseMacro.cmd`. По умолчанию установка требует подтверждения. Если включить **«Устанавливать обновления автоматически»**, программа установит найденное при запуске обновление, когда завершатся активные операции, и перезапустится. Обновления из ветки `updates` сохраняют ваши профили и макросы.
+При запуске программа проверяет обновления один раз. Для ручной проверки откройте **«Настройки → Проверить обновления»**. Автоматическая установка выключена по умолчанию. Программа проверяет SHA-256 нового EXE и хранит предыдущий до загрузки интерфейса. Если новая версия завершится раньше, программа попытается вернуть предыдущую.
+
+**Переход с preview.33** — воспользуйтесь обычным обновлением. Оставьте AutoHotkey до завершения перехода. Профили и настройки подхватятся из той же папки, их копии сохранятся в `Backups`. Старые ярлыки продолжат работать через AHK. В дальнейшем открывайте `MouseMacro.exe` напрямую. Если загрузка не удалась, можно запустить старый скрипт. Для переноса закройте программу и скопируйте всю папку.
 
 Перед обновлением сделайте резервные копии `MouseMacro.profiles.ini` и `MouseMacro.settings.ini` (а при переходе со старых версий — ещё и `MouseMacro.ini`). Версия preview.19 не читает новые клавиатурные записи из preview.20 и последующих версий. Версии до preview.31 могут не открыть профили с новыми разрешёнными привязками (например, F9); перед откатом восстановите совместимую резервную копию.
 
@@ -85,7 +87,7 @@ MouseMacro находится на стадии предварительных �
 - [История версий](CHANGELOG.md)
 - [Автоматические проверки](https://github.com/Gh0StCK/MouseMacro-Manager/actions)
 
-Программа создана на AutoHotkey v2 и WebView2. Внешняя библиотека WebViewToo имеет собственную лицензию MIT.
+Для запуска исходников используйте AutoHotkey v2 x64 и `Start_MouseMacro.ahk`. Библиотека WebViewToo распространяется по лицензии MIT. В EXE встроен [AutoHotkey v2.0.32](https://github.com/AutoHotkey/AutoHotkey/tree/v2.0.32) (GPL v2). [Сборка](build/README.md).
 
 ## Лицензия
 

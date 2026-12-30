@@ -1,4 +1,4 @@
-name: Validate AutoHotkey v2
+name: Windows checks and portable release
 on:
   push:
     branches: [main, updates]
@@ -6,13 +6,19 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.standalone.outputs.digest }}
+      version: ${{ steps.standalone.outputs.version }}
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Download official AutoHotkey v2 portable
         shell: pwsh
@@ -129,3 +135,107 @@ jobs:
           if (!$p.WaitForExit(20000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; throw 'Native tray test timed out' }
           Get-Content -LiteralPath $out,$err | ForEach-Object { Write-Host $_ }
           if ($p.ExitCode -ne 0) { throw "Native tray test failed: $($p.ExitCode)" }
+
+      - name: Build Windows x64, verify migration and run update tests
+        if: github.ref != 'refs/heads/updates'
+        id: standalone
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/AutoHotkey/Ahk2Exe/releases/download/Ahk2Exe1.1.37.02a2/Ahk2Exe1.1.37.02a2.zip'
+          $archive = Join-Path $env:RUNNER_TEMP 'compiler.zip'
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne 'C29B8C3A5124850D79FC9E66E2CA79677C377D7F31631AD3022BA159C5D9E3BE') {
+            throw 'Unexpected Ahk2Exe compiler archive'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $env:RUNNER_TEMP 'compiler')
+          python -X utf8 -u build/build.py
+
+      - name: Store the verified executable
+        if: steps.standalone.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: MouseMacro-x64
+          path: ${{ steps.standalone.outputs.exe }}
+          retention-days: 3
+          if-no-files-found: error
+
+  publish:
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release MouseMacro Manager ') && contains(github.event.head_commit.message, '[exe]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: MouseMacro-x64
+      - name: Publish and verify the tested build and matching sources
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          EXPECTED: ${{ needs.validate.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^0\.1\.0-preview\.[0-9]+$ ]]
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          echo "$EXPECTED  MouseMacro.exe" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          curl --fail --location --retry 3 'https://codeload.github.com/AutoHotkey/AutoHotkey/zip/refs/tags/v2.0.32' -o AutoHotkey-v2.0.32-source.zip
+          unzip -tq AutoHotkey-v2.0.32-source.zip
+          sha256sum AutoHotkey-v2.0.32-source.zip >> SHA256SUMS.txt
+          cat >notes.md <<'NOTES'
+          **Windows x64** · [Скачать MouseMacro.exe / Download MouseMacro.exe](https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/vVERSION/MouseMacro.exe)
+
+          Сохраните EXE в отдельной папке и запустите. AutoHotkey встроен. Для интерфейса нужен Microsoft Edge WebView2 Runtime. Профили, настройки и кэш остаются рядом с программой. Сборка без цифровой подписи.
+
+          Если вы пользуетесь preview.33, обновитесь из настроек программы. Сохраните AutoHotkey до завершения перехода. После этого запускайте MouseMacro.exe напрямую.
+
+          Save the EXE in a writable folder and run it. AutoHotkey is built in. Microsoft Edge WebView2 Runtime is required. This preview is unsigned. Existing preview.33 installations can migrate through Settings. Keep AutoHotkey until the transition completes.
+
+          [Changes](https://github.com/Gh0StCK/MouseMacro-Manager/blob/vVERSION/CHANGELOG.md) · [Руководство](https://github.com/Gh0StCK/MouseMacro-Manager/blob/vVERSION/README.txt) · [English guide](https://github.com/Gh0StCK/MouseMacro-Manager/blob/vVERSION/docs/user-guide.en.md)
+          NOTES
+          sed -i "s/vVERSION/v$VERSION/g" notes.md
+          gh release create "v$VERSION" MouseMacro.exe SHA256SUMS.txt AutoHotkey-v2.0.32-source.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "MouseMacro Manager $VERSION · Windows x64" --notes-file notes.md
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir verify
+          cd verify
+          sha256sum --check SHA256SUMS.txt
+          echo "$EXPECTED  MouseMacro.exe" | sha256sum --check -
+
+  tidy-merged:
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/updates' && contains(github.event.head_commit.message, '[prune-merged]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Remove only merged branch tips that have not moved
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&base=main&per_page=100" | jq -r --arg repo "$GITHUB_REPOSITORY" '.[] | select(.merged_at and .head.repo.full_name == $repo) | [.head.ref,.head.sha,.merge_commit_sha] | @tsv' > "$RUNNER_TEMP/merged.tsv"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '.[].head.ref' > "$RUNNER_TEMP/open.txt"
+          if git merge-base --is-ancestor 5c70da35a24c7ec7a439df2501c743bf9dd54577 origin/main; then
+            printf 'test/standalone-x64-33\t%s\t%s\n' 5c70da35a24c7ec7a439df2501c743bf9dd54577 5c70da35a24c7ec7a439df2501c743bf9dd54577 >> "$RUNNER_TEMP/merged.tsv"
+          fi
+          while IFS=$'\t' read -r branch expected merged; do
+            case "$branch" in feat/*|feature/*|docs/*|fix/*|refactor/*|release/*|test/standalone-x64-33) ;; *) continue ;; esac
+            git check-ref-format "refs/heads/$branch"
+            grep -Fxq -- "$branch" "$RUNNER_TEMP/open.txt" && continue
+            git merge-base --is-ancestor "$merged" origin/main || continue
+            actual=$(git rev-parse --verify "refs/remotes/origin/$branch" 2>/dev/null || true)
+            [[ "$actual" == "$expected" ]] || continue
+            git push --force-with-lease="refs/heads/$branch:$expected" origin ":refs/heads/$branch"
+            echo "Removed $branch at $expected"
+          done < "$RUNNER_TEMP/merged.tsv"
