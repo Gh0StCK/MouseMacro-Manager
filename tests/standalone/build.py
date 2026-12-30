@@ -45,14 +45,13 @@ def stage(dest):
     s = cut(s, "; An updater-initiated restart", "#HotIf IsRecording")
     s = s[:s.index("; Only on the disposable Windows runner.")]
     s = cut(s, "; Remove only the obsolete temporary", "OnError(LogUnhandledAppError)")
-    s = s.replace("A_ScriptDir", "AppDataRoot")
-    s = edit(s, "global IniPath :=", """try {
-    global AppDataRoot := StandaloneStart()
+    s = edit(s, "ErrorLogPath := A_ScriptDir", """try {
+    StandaloneStart()
 } catch as err {
     MsgBox("Не удалось запустить MouseMacro. " err.Message, "MouseMacro — EXE Test", "Icon!")
     ExitApp(1)
 }
-global IniPath :=""")
+ErrorLogPath := A_ScriptDir""")
     s = edit(s, "AutoUpdate := ReadAutoUpdate(InterfaceSettingsPath)", "AutoUpdate := false")
     app["MouseMacro_WebView.ahk"] = s
     s = app["src/LegacyGui.ahk"]
@@ -66,8 +65,8 @@ global IniPath :=""")
     s = s[:s.index("NormalizeAppVersion(version) {")]
     s = cut(s, '    WebGui := WebViewGui(', '    ; WebView2 is ONLY')
     s = edit(s, '    global WebGui, StartMinimized\n    ; WebView2 is ONLY',
-             r'''    global WebGui, StartMinimized, AppDataRoot
-    opts := {DataDir: AppDataRoot "\MouseMacro-Test.WebView2\Browser", DllPath: AppDataRoot "\MouseMacro-Test.WebView2\WebView2Loader.dll"}
+             r'''    global WebGui, StartMinimized
+    opts := {DataDir: A_ScriptDir "\MouseMacro-Test.WebView2\Browser", DllPath: A_ScriptDir "\MouseMacro-Test.WebView2\WebView2Loader.dll"}
     WebGui := WebViewGui("+Resize MinSize850x480", "MouseMacro",, opts)
     ; WebView2 is ONLY''')
     s = edit(s, '    WebGui.BrowseFolder(A_ScriptDir "\\web")\n', '')

@@ -72,12 +72,13 @@ def move_after_exit(folder, moved):
     print("Portable directory released and renamed after %.2f s" % (time.perf_counter()-start))
 
 
-def launch(exe, cwd, duplicate=False, approve=False, wait=0, expected_dialog=None):
+def launch(exe, cwd, duplicate=False, approve=False, wait=0, expected_dialog=None, offline=True):
     start = time.perf_counter()
     env = os.environ.copy()
     # No PATH lookup of AHK or external web content. The UI is local.
     env["PATH"] = os.environ["SystemRoot"] + r"\System32"
-    env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = '--host-resolver-rules="MAP * ~NOTFOUND" --disable-background-networking'
+    if offline:
+        env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = '--host-resolver-rules="MAP * ~NOTFOUND" --disable-background-networking'
     proc = subprocess.Popen([exe], cwd=cwd, env=env)
     try:
         submitted = False
@@ -89,9 +90,15 @@ def launch(exe, cwd, duplicate=False, approve=False, wait=0, expected_dialog=Non
                 if kind == "#32770":
                     msg = dialog_text(hwnd)
                     if expected_dialog and expected_dialog in msg:
-                        U.PostMessageW(w.HWND(hwnd), 0x111, 1, 0)
-                        assert proc.wait(timeout=10) != 0
-                        return
+                        print("Verified the read-only directory warning before UI startup.")
+                        for _ in range(50):
+                            if proc.poll() is not None:
+                                assert proc.returncode != 0
+                                return
+                            if any(h == hwnd for h,_,_ in windows(proc.pid)):
+                                U.PostMessageW(w.HWND(hwnd), 0x10, 0, 0)
+                            time.sleep(.1)
+                        raise RuntimeError("Still open: " + repr([(k,t,dialog_text(h)) for h,k,t in windows(proc.pid)]))
                     if approve and "Скопировать" in msg:
                         if not submitted:
                             U.PostMessageW(w.HWND(hwnd), 0x111, 6, 0)
@@ -149,6 +156,28 @@ def run(target, dll):
     # Exercise an existing non-empty profile file, without firing a macro.
     text = profile.read_text(encoding="utf-16").replace("ProfileCount=1", "ProfileCount=2").replace("NextProfileId=2", "NextProfileId=3")
     text += '\n[Profile2]\nId=2\nEnabled=1\nName="Проверка"\nExePath="C:\\Games\\Test.exe"\n'
+    text = text.replace("SchemaVersion=2","SchemaVersion=3").replace("MacroCount=0","MacroCount=2").replace("NextMacroId=1","NextMacroId=3")
+    text += """
+[Macro1]
+Id=1
+ProfileId=2
+Enabled=1
+Name="Вложенный без клавиши"
+Hotkey=""
+Repeat=1
+StepCount=1
+Step1="S|0|WheelUp|12|23"
+
+[Macro2]
+Id=2
+ProfileId=2
+Enabled=0
+Name="Отдельный отключённый макрос"
+Hotkey="+1"
+Repeat=1
+StepCount=1
+Step1="M|0|1|2"
+"""
     profile.write_text(text, encoding="utf-16")
     settings.write_text("[Storage]\nProfilesMigrated=1\n[Interface]\nLanguage=en\nAutoUpdate=1\n", encoding="utf-16")
     files = [exe, profile, settings, loader]
@@ -163,7 +192,7 @@ def run(target, dll):
     moved = lab/"Перенесено"
     move_after_exit(folder, moved)
     print("Test cache MiB", round(sum(p.stat().st_size for p in (moved/cache.name).rglob("*") if p.is_file()) / 1048576, 2))
-    launch(moved/exe.name, cwd)
+    launch(moved/exe.name, cwd, offline=False)
     assert all((moved/p.relative_to(folder)).read_bytes() == old[0] for p,old in zip(files,baseline))
     # An explicit copy must not overwrite neighbouring files or repeat later.
     classic = lab/"Classic folder"

@@ -108,7 +108,6 @@ StandaloneStart() {
             }
         }
     }
-    return root
 }
 
 AppVersion() {
