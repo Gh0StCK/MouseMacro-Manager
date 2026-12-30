@@ -11,11 +11,11 @@ MouseMacro is a local mouse and keyboard macro recorder and manager for Windows.
 ## Download
 
 <p>
-  <a href="https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v0.1.0-preview.34/MouseMacro.exe"><img src="docs/assets/download-en.svg" alt="Download EXE · Windows x64" width="182" height="42"></a>&nbsp;
+  <a href="https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v0.1.0-preview.35/MouseMacro.exe"><img src="docs/assets/download-en.svg" alt="Download EXE · Windows x64" width="182" height="42"></a>&nbsp;
   <a href="https://github.com/sponsors/Gh0StCK"><img src="docs/assets/sponsor-button.svg" alt="Sponsor on GitHub" width="182" height="42"></a>
 </p>
 
-Current public preview: `0.1.0-preview.34` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
+Current public preview: `0.1.0-preview.35` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
 
 **Interface languages:** English and Russian (Русский). Switch languages in application settings (gear icon).
 
@@ -35,7 +35,7 @@ Current public preview: `0.1.0-preview.34` · [Changelog](CHANGELOG.md) · [User
 
 Windows 10/11 x64 with [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). AutoHotkey is built in. This preview is unsigned.
 
-1. Save [MouseMacro.exe](https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v0.1.0-preview.34/MouseMacro.exe) in a folder you can write to.
+1. Save [MouseMacro.exe](https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v0.1.0-preview.35/MouseMacro.exe) in a folder you can write to.
 2. Run it directly. The app keeps settings, profiles and the `MouseMacro.WebView2` cache in that folder.
 3. In the application you want to automate, press **Ctrl+Alt+R** and choose a hotkey for the new macro.
 4. Perform the actions you want to record, then press **Ctrl+Alt+R** again to save.
@@ -66,6 +66,8 @@ MouseMacro follows the keys you assign and cannot see whether chat is open. If y
 ## Updates and local data
 
 Use **Settings → Check for updates** or the single startup check. Installation requires confirmation unless you enable automatic installation. When idle, the app verifies the new EXE against the SHA-256 digest in the portable channel, keeps the previous executable until the interface loads and restores it if the new process exits before opening.
+
+If preview.34 lost your automatic update preference, select it again in Settings after updating and click Save.
 
 **Upgrading from preview.33** — use the existing updater. Keep AutoHotkey installed until the transition finishes. The update opens the same profiles and settings, saves a copy in `Backups` and keeps launchers for old shortcuts. Start `MouseMacro.exe` directly from then on. If a download fails, the script can still run. To move to another PC, close the app and copy the folder.
 

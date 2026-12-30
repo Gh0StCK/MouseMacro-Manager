@@ -11,11 +11,11 @@ MouseMacro — локальная программа для записи, ред
 ## Скачать
 
 <p>
-  <a href="https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v0.1.0-preview.34/MouseMacro.exe"><img src="docs/assets/download-ru.svg" alt="Скачать EXE · Windows x64" width="182" height="42"></a>&nbsp;
+  <a href="https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v0.1.0-preview.35/MouseMacro.exe"><img src="docs/assets/download-ru.svg" alt="Скачать EXE · Windows x64" width="182" height="42"></a>&nbsp;
   <a href="https://github.com/sponsors/Gh0StCK"><img src="docs/assets/sponsor-button.svg" alt="Поддержать проект на GitHub" width="182" height="42"></a>
 </p>
 
-Текущая предварительная версия: `0.1.0-preview.34` · [История версий](CHANGELOG.md) · [Руководство пользователя](README.txt)
+Текущая предварительная версия: `0.1.0-preview.35` · [История версий](CHANGELOG.md) · [Руководство пользователя](README.txt)
 
 **Языки интерфейса:** русский и английский (English). Язык меняется в настройках программы (шестерёнка).
 
@@ -35,7 +35,7 @@ MouseMacro — локальная программа для записи, ред
 
 Для Windows 10/11 x64 с [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). AutoHotkey уже встроен. У этой предварительной версии нет цифровой подписи.
 
-1. Сохраните [MouseMacro.exe](https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v0.1.0-preview.34/MouseMacro.exe) в отдельной папке с правом записи.
+1. Сохраните [MouseMacro.exe](https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v0.1.0-preview.35/MouseMacro.exe) в отдельной папке с правом записи.
 2. Запустите файл. Программа сохранит настройки, профили и папку кэша `MouseMacro.WebView2` рядом с EXE.
 3. В приложении, где нужно автоматизировать действия, нажмите **Ctrl+Alt+R** и выберите горячую клавишу нового макроса.
 4. Выполните нужные действия, затем снова нажмите **Ctrl+Alt+R** для сохранения.
@@ -68,6 +68,8 @@ MouseMacro отслеживает назначенные клавиши и не 
 ## Обновления и локальные данные
 
 При запуске программа проверяет обновления один раз. Для ручной проверки откройте **«Настройки → Проверить обновления»**. Автоматическая установка выключена по умолчанию. Программа проверяет SHA-256 нового EXE и хранит предыдущий до загрузки интерфейса. Если новая версия завершится раньше, программа попытается вернуть предыдущую.
+
+Если в preview.34 сбросилась галочка «Устанавливать обновления автоматически», после обновления выберите нужное значение ещё раз и нажмите «Сохранить».
 
 **Переход с preview.33** — воспользуйтесь обычным обновлением. Оставьте AutoHotkey до завершения перехода. Профили и настройки подхватятся из той же папки, их копии сохранятся в `Backups`. Старые ярлыки продолжат работать через AHK. В дальнейшем открывайте `MouseMacro.exe` напрямую. Если загрузка не удалась, можно запустить старый скрипт. Для переноса закройте программу и скопируйте всю папку.
 

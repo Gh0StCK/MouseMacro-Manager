@@ -189,9 +189,13 @@ jobs:
           cat >notes.md <<'NOTES'
           **Windows x64** · [Скачать MouseMacro.exe / Download MouseMacro.exe](https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/vVERSION/MouseMacro.exe)
 
+          Если в preview.34 сбросилась галочка «Устанавливать обновления автоматически», после обновления выберите нужное значение ещё раз и нажмите «Сохранить».
+
           Сохраните EXE в отдельной папке и запустите. AutoHotkey встроен. Для интерфейса нужен Microsoft Edge WebView2 Runtime. Профили, настройки и кэш остаются рядом с программой. Сборка без цифровой подписи.
 
           Если вы пользуетесь preview.33, обновитесь из настроек программы. Сохраните AutoHotkey до завершения перехода. После этого запускайте MouseMacro.exe напрямую.
+
+          If preview.34 lost your automatic update preference, select it again in Settings after updating and click Save.
 
           Save the EXE in a writable folder and run it. AutoHotkey is built in. Microsoft Edge WebView2 Runtime is required. This preview is unsigned. Existing preview.33 installations can migrate through Settings. Keep AutoHotkey until the transition completes.
 

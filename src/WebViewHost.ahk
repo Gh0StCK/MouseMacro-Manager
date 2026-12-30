@@ -102,7 +102,9 @@ SetAppSettings(startValue, noticeValue, autoValue, language := "", updateValue :
         return WebReport(UiText("Сначала заверши текущую операцию.", "Finish the current operation first."), "warning")
     if (!(startValue ~= "^[01]$") || !(noticeValue ~= "^[01]$") || !(autoValue ~= "^[01]$") || !(updateValue ~= "^[01]$"))
         throw ValueError("Invalid interface preferences")
-    minimized := Integer(startValue), notifications := Integer(noticeValue), autoRecord := Integer(autoValue), autoUpdate := Integer(updateValue)
+    minimized := Integer(startValue), notifications := Integer(noticeValue), autoRecord := Integer(autoValue)
+    ; AHK names are case-insensitive. Keep the draft separate until the INI write succeeds.
+    requestedAutoUpdate := Integer(updateValue)
     if language = ""
         language := AppLanguage
     if (language != "ru" && language != "en")
@@ -115,13 +117,13 @@ SetAppSettings(startValue, noticeValue, autoValue, language := "", updateValue :
                 if cfg.keys.Has(control)
                     throw ValueError(UiText("Совпадение с защитой ввода.", "Typing protection shortcut conflict."))
     }
-    if (minimized != StartMinimized || notifications != ProfileNotifications || autoRecord != AutoRecordProfile || autoUpdate != AutoUpdate || language != AppLanguage || keysChanged) {
+    if (minimized != StartMinimized || notifications != ProfileNotifications || autoRecord != AutoRecordProfile || requestedAutoUpdate != AutoUpdate || language != AppLanguage || keysChanged) {
         ; Stage new variants first. The context predicate keeps them dormant
         ; until the settings are saved; failures leave the prior controls active.
         try {
             if keysChanged
                 PrepareServiceHotkeys(keys)
-            WriteAppSettings(InterfaceSettingsPath, minimized, notifications, autoRecord, language, autoUpdate, keys)
+            WriteAppSettings(InterfaceSettingsPath, minimized, notifications, autoRecord, language, requestedAutoUpdate, keys)
         } catch as err {
             PruneServiceHotkeys(ServiceKeys)
             throw err
@@ -137,7 +139,7 @@ SetAppSettings(startValue, noticeValue, autoValue, language := "", updateValue :
         StartMinimized := minimized
         ProfileNotifications := notifications
         AutoRecordProfile := autoRecord
-        AutoUpdate := autoUpdate
+        AutoUpdate := requestedAutoUpdate
         if language != AppLanguage {
             AppLanguage := language
             try SetupTray()

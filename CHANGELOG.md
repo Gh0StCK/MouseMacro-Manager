@@ -2,6 +2,11 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.35 — 2026-12-30
+
+- Fixed saving the automatic update preference when it was the only setting changed. Enabling or disabling it now survives a restart. If preview.34 lost your choice, set it once more in Settings after updating.
+- Added a Windows check that changes only this checkbox, restarts the EXE, checks both states and verifies Cancel leaves the saved choice intact.
+
 ## 0.1.0-preview.34 — 2026-12-30
 
 - Download a single Windows x64 EXE with AutoHotkey and the web interface built in. WebView2 Runtime is required.

@@ -63,6 +63,16 @@ def instrument(path, version, port, pin):
             case "lab":
                 LabTrace(String(a))''')
     patch("app.js","  call('standaloneLoaded');",'''  call('standaloneLoaded');
+  if(['pref-toggle','pref-cancel'].includes(S.ciCase)){
+   setTimeout(()=>{
+    document.querySelector('[data-action="settings"]').click();
+    const box=document.querySelector('#auto-update');
+    const before=Number(box.checked);
+    box.click();
+    document.querySelector(S.ciCase==='pref-toggle'?'#modal-ok':'#modal-cancel').click();
+    call('lab','preference-before='+before);
+   },250);
+  }
   if(['manual','cancel'].includes(S.ciCase) && S.version==='0.1.0-preview.331'){
    setTimeout(()=>{
     document.querySelector('[data-action="settings"]').click();
@@ -208,6 +218,47 @@ def exercise(server, folder, original, candidate, profile, case):
         time.sleep(.6)
 
 
+def check_preference(folder, original, profile):
+    """Use one real settings file across launches. Never seed the expected toggle."""
+    from smoke import U, windows, w
+    folder.mkdir()
+    exe=folder/"MouseMacro.exe"
+    exe.write_bytes(original)
+    ini=folder/"MouseMacro.profiles.ini"
+    ini.write_bytes(profile)
+    settings=folder/"MouseMacro.settings.ini"
+    saved=("[Storage]\nProfilesMigrated=1\n[Interface]\nOtherSetting=keep\nLanguage=en\n"
+           "StartMinimized=0\nProfileNotifications=0\nAutoRecordProfile=0\nControlStop=^f8\n")
+    settings.write_text(saved,encoding="utf-16")
+    log=folder/TRACE
+    for case,before,after in (("pref-toggle",0,1),("pref-toggle",1,0),("pref-cancel",0,0)):
+        log.unlink(missing_ok=True)
+        proc=subprocess.Popen([exe],cwd=folder,env=dict(os.environ,MM_CI_CASE=case))
+        try:
+            until=time.monotonic()+25
+            while time.monotonic()<until and proc.poll() is None:
+                trace=log.read_text(encoding="utf-8") if log.exists() else ""
+                if "preference-before=" in trace:
+                    assert f"preference-before={before}" in trace,trace
+                    break
+                time.sleep(.1)
+            else:
+                raise RuntimeError("Settings dialog did not complete: "+case)
+            for hwnd,kind,_ in windows(proc.pid):
+                if kind=="AutoHotkeyGUI":
+                    U.PostMessageW(w.HWND(hwnd),0x10,0,0)
+            assert proc.wait(timeout=12)==0
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+        lines=settings.read_text(encoding="utf-16").splitlines()
+        assert [x for x in lines if x.startswith("AutoUpdate=")]==[f"AutoUpdate={after}"],(case,lines)
+        assert all(x in lines for x in saved.splitlines()),lines
+        assert ini.read_bytes()==profile
+        print("PASS preference",case,before,after,flush=True)
+
+
 def run_updates(built, engine, compiler, profile):
     lab = Path(tempfile.mkdtemp(prefix="Update lab ",dir=os.environ["RUNNER_TEMP"]))
     folder=lab/"Проверка обновлений"
@@ -221,6 +272,8 @@ def run_updates(built, engine, compiler, profile):
         print("Lab A",hashlib.sha256(original).hexdigest(),"B",pin)
         Thread(target=server.serve_forever,daemon=True).start()
         try:
+            server.version=A
+            check_preference(lab/"Настройки",original,profile)
             for case in ("manual","auto","rollback","corrupt","cancel","notify","latest","busy"):
                 exercise(server,folder,original,candidate,profile,case)
         finally:
