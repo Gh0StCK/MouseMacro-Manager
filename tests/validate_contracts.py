@@ -171,11 +171,12 @@ check("context := AutoRecordProfile ? WindowContext(RecordingSourceHwnd)" in ahk
       and 'id="auto-record-profile"' in js,
       "Automatic recording destination and opt-out missing")
 
-check("StartPickerDiagnostics()" in ahk and "StopPickerDiagnostics()" in ahk
-      and "WebGui.Control.MoveFocus(0)" in ahk and "PickerProbeKey(" in ahk
-      and 'case "pickerTrace":' in ahk and "pickerTrace('dom_key'" in js
-      and "'#key-preview').focus()" in js,
-      "Picker focus and temporary scoped diagnostics missing")
+check('StartPickerDiagnostics(String(b) = "initial")' in ahk
+      and "if initialOpen\n        SetTimer(FocusHotkeyPicker, -1)" in ahk
+      and "WebGui.Control.MoveFocus(0)" in ahk and "PickerProbeKey(" not in ahk
+      and 'case "pickerTrace":' not in ahk and "pickerTrace(" not in js
+      and "'#key-preview').focus()" in js and js.count("call('picker','on','initial')")==1,
+      "Native focus must be one-shot and picker key logging must stay disabled")
 
 # Every HTML-to-AHK bridge call must be handled by the command dispatcher.
 calls = set(re.findall(r"\bcall\(\s*['\"]([A-Za-z]\w*)['\"]", js))
@@ -393,12 +394,18 @@ check("if needsRepair" in launcher and 'Update_MouseMacro.cmd' in launcher,
 for module in modules:
     if module != "Hotkeys.ahk":
         check(not re.search(r"\bHotkey\(", (root / "src" / module).read_text(encoding="utf-8-sig")), "Direct registration outside Hotkeys: " + module)
+resolver = (root / "src/Hotkeys.ahk").read_text(encoding="utf-8-sig")
+check(all(tag not in ahk+js+(root / "Start_MouseMacro.ahk").read_text(encoding="utf-8-sig") for tag in
+          ("CHAT-TEST.txt", "ChatTest v2", "GuardObserve(", "GuardReport(", "guard-observe", "guard_totals")),
+      "Test launcher, typing observation or telemetry present in public code")
+check('listener.KeyOpt(keys, "N")' in resolver and 'listener.KeyOpt("{All}", "NI")' not in resolver
+      and 'GuardBlocks(context, hotkey)' in resolver and 'GuardAtForeground()' in playback,
+      "Only selected typing controls should notify the guard, which must gate both dispatch and playback")
 check("PrepareProfileHotkeys(index)" in ahk and "ProfileHotkeyAllowed(hotkey)" in ahk,
       "Contextual hotkey runtime missing")
 # Profile foundation regression tests remain active.
 check('title="Редактируемый профиль. Активный зависит от приложения."' in html,
       "Editor scope is not explained")
-resolver = (root / "src/Hotkeys.ahk").read_text(encoding="utf-8-sig")
 check("selectedProfileId" not in resolver and "SelectedProfileId" not in resolver,
       "Editor selection leaked into runtime hotkey index")
 check("ResolveForegroundProfile(ProfileHotkeyIndex, context.path, unmatched)" in ahk,

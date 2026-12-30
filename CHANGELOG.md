@@ -2,6 +2,13 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.33 — 2026-12-30
+
+- Add optional typing protection per application. Configure start and finish shortcuts, restore defaults or reset protection from the tray. Enter toggles protection and Esc ends it by default.
+- Suspend Common and application macro triggers and recording starts in protected windows. Cancel queued playback and stop active playback when typing begins.
+- Limit guard callbacks to configured keys. Keep protection settings from compatible test profiles without typing observations or automatic switching.
+- Request native focus once when opening the hotkey picker and remove temporary key tracing.
+
 ## 0.1.0-preview.32 — 2026-12-23
 
 - Limit middle and side button capture to the active editor under the pointer while assigning a hotkey. Suspend capture on focus loss and clear stale capture on dismissal, replacement or hiding.

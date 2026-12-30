@@ -38,7 +38,9 @@ PlayById(id, target := "") {
         return
     }
 
-    if !ProfileWindowActive(target)
+    ; Common macros intentionally have no target, so check the real foreground
+    ; immediately before committing a start, including a delayed one.
+    if !ProfileWindowActive(target) || GuardAtForeground()
         return
     MouseGetPos(&startX, &startY)
     IsPlaying := true
@@ -336,6 +338,10 @@ PlaybackScopeTarget(profileId, target) {
 
 PlaybackShouldStop(target) {
     global StopRequested, PlaybackStopCause
+    if !StopRequested && GuardAtForeground() {
+        PlaybackStopCause := "typing_guard"
+        StopRequested := true
+    }
     if !StopRequested && !ProfileWindowActive(target) {
         PlaybackStopCause := "focus_lost"
         StopRequested := true
@@ -441,6 +447,10 @@ PlayPendingAfterRelease(*) {
     id := PendingPlaybackId
     if !id {
         SetTimer(PlayPendingAfterRelease, 0)
+        return
+    }
+    if GuardAtForeground() {
+        CancelPendingPlayback()
         return
     }
     if (IsRecording || IsPlaying || PickerOpen || EditorModalOpen || MacrosPaused || !ProfileWindowActive(PendingPlaybackTarget)) {
