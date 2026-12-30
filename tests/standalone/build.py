@@ -28,7 +28,7 @@ def cut(text, start, end):
     return edit(text, text[text.index(start):text.index(end, text.index(start))], "")
 
 
-def stage(dest):
+def stage(dest, update_lab=False):
     # These guarded edits apply only to an ephemeral copy of the exact .33 blobs.
     # No changes to the ordinary executable scripts, ZIP or update channel.
     manifest = json.loads(original("update.json"))
@@ -42,7 +42,8 @@ def stage(dest):
     s = edit(s, "#SingleInstance Force", "#SingleInstance Off\n#Include Standalone.ahk")
     s = cut(s, "; Automated version-check regression", "ErrorLogPath := A_ScriptDir")
     s = cut(s, "if UpdateInstallerRunning(", "try InitServiceHotkeys()")
-    s = cut(s, "; An updater-initiated restart", "#HotIf IsRecording")
+    if not update_lab:
+        s = cut(s, "; An updater-initiated restart", "#HotIf IsRecording")
     s = s[:s.index("; Only on the disposable Windows runner.")]
     s = cut(s, "; Remove only the obsolete temporary", "OnError(LogUnhandledAppError)")
     s = edit(s, "ErrorLogPath := A_ScriptDir", """try {
@@ -52,17 +53,28 @@ def stage(dest):
     ExitApp(1)
 }
 ErrorLogPath := A_ScriptDir""")
-    s = edit(s, "AutoUpdate := ReadAutoUpdate(InterfaceSettingsPath)", "AutoUpdate := false")
+    if not update_lab:
+        s = edit(s, "AutoUpdate := ReadAutoUpdate(InterfaceSettingsPath)", "AutoUpdate := false")
     app["MouseMacro_WebView.ahk"] = s
     s = app["src/LegacyGui.ahk"]
-    s = cut(s, "    updateLabel :=", '    A_TrayMenu.Add(UiText("Сбросить')
-    s = edit(s, "    A_TrayMenu.Add(updateLabel, CheckUpdatesFromTray)\n", "")
-    s = cut(s, "    if AvailableUpdateVersion !=", "\n}")
+    if not update_lab:
+        s = cut(s, "    updateLabel :=", '    A_TrayMenu.Add(UiText("Сбросить')
+        s = edit(s, "    A_TrayMenu.Add(updateLabel, CheckUpdatesFromTray)\n", "")
+        s = cut(s, "    if AvailableUpdateVersion !=", "\n}")
     s = edit(s, 'A_IconTip := "MouseMacro"', 'A_IconTip := "MouseMacro — EXE Test"')
     s = cut(s, "; Use native WinRT", "PauseMacrosFromTray(*) {")
-    app["src/LegacyGui.ahk"] = cut(s, "CheckUpdatesFromTray(*) {", "ExitManager(*) {")
+    app["src/LegacyGui.ahk"] = cut(s, "InstallAppIcon(gui," if update_lab else "CheckUpdatesFromTray(*) {", "ExitManager(*) {")
     s = app["src/WebViewHost.ahk"]
-    s = s[:s.index("NormalizeAppVersion(version) {")]
+    if update_lab:
+        s = cut(s, "AppVersion() {", "AppUpdateState(available, installed) {")
+        s = s[:s.index('ApplyAppUpdate(automaticVersion := "") {')]
+        s = cut(s, '    if FileExist(A_ScriptDir "\\.testing-channel") {', '    ; A manual request')
+        s = s.replace('FileExist(A_ScriptDir "\\.testing-channel")', 'false')
+        s = edit(s, '"https://raw.githubusercontent.com/Gh0StCK/MouseMacro-Manager/updates/update.json"', 'PortableFeed() "/update.json"')
+        s = edit(s, 'req.SetRequestHeader("Cache-Control", "no-cache")', 'req.Option[6] := false\n        req.SetRequestHeader("Cache-Control", "no-cache")')
+        s = edit(s, '"updates"', '"standalone-lab"')
+    else:
+        s = s[:s.index("NormalizeAppVersion(version) {")]
     s = cut(s, '    WebGui := WebViewGui(', '    ; WebView2 is ONLY')
     s = edit(s, '    global WebGui, StartMinimized\n    ; WebView2 is ONLY',
              r'''    global WebGui, StartMinimized
@@ -71,7 +83,7 @@ ErrorLogPath := A_ScriptDir""")
     ; WebView2 is ONLY''')
     s = edit(s, '    WebGui.BrowseFolder(A_ScriptDir "\\web")\n', '')
     app["src/WebViewHost.ahk"] = s
-    s = cut(app["src/WebActions.ahk"], '            case "checkUpdate":', '            case "ready":')
+    s = app["src/WebActions.ahk"] if update_lab else cut(app["src/WebActions.ahk"], '            case "checkUpdate":', '            case "ready":')
     app["src/WebActions.ahk"] = edit(s, '            case "ready":',
         '''            case "standaloneLoaded":
                 WebGui.Title := "MouseMacro — EXE Test"
@@ -80,9 +92,10 @@ ErrorLogPath := A_ScriptDir""")
     app["src/Hotkeys.ahk"] = s[:s.index("TestChatGuard() {")]
     # No updater in this test build. Keep the same setAppSettings protocol.
     s = app["web/app.js"]
-    start = s.index('<label class="setting-check"><input id="auto-update"')
-    s = edit(s, s[start:s.index('</button>', start)+9], '<input id="auto-update" type="hidden">')
-    s = cut(s, " $('#settings-update').onclick=", "\n}\n// A linked call")
+    if not update_lab:
+        start = s.index('<label class="setting-check"><input id="auto-update"')
+        s = edit(s, s[start:s.index('</button>', start)+9], '<input id="auto-update" type="hidden">')
+        s = cut(s, " $('#settings-update').onclick=", "\n}\n// A linked call")
     s = edit(s, "function acceptWebState(d){", "let standaloneReady=false;\nfunction acceptWebState(d){")
     s = edit(s, ' render();\n return true;\n}\nif(host){', ''' render();
  if(!standaloneReady && full && getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()){
@@ -135,7 +148,9 @@ def build():
     assert (build_dir/"app.js").read_bytes() in data and (build_dir/"styles.css").read_bytes() in data
     print("EXE bytes", len(data), "SHA256", hashlib.sha256(data).hexdigest(), flush=True)
     from smoke import run
-    run(target, dll)
+    profile = run(target, dll)
+    from test_updates import run_updates
+    run_updates(build_dir, base, compiler, profile)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         print("exe=" + str(target), file=output)
 

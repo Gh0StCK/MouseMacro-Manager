@@ -224,3 +224,4 @@ Step1="M|0|1|2"
     finally:
         subprocess.run(["icacls", locked, "/remove:d", "*S-1-1-0"], check=True)
     print("PASS: single EXE, offline UI, single instance, local profiles, warm reuse, loader repair, move, import and read-only handling.")
+    return baseline[1][0]
