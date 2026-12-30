@@ -707,7 +707,7 @@ LegacyHash(path) {
 }
 
 LegacyHandoff() {
-    version := "0.1.0-preview.34", pin := "6ebfaa7c7913910a1d435aadddafae0fa756e5c51ba14dd5391900e348509dc1"
+    version := "0.1.0-preview.35", pin := "98faab032d5715fcbd395f19a4b4e9bb7bb0f7304696fe86761dfd003e32e652"
     target := A_ScriptDir "\MouseMacro.exe"
     backup := A_ScriptDir "\Backups\Portable-" A_Now "-" ProcessExist()
     tmp := target "." ProcessExist() ".part"
@@ -757,17 +757,17 @@ LegacyArchive(backup) {
     ; Unknown files, custom library files and user data stay in place.
     hashes := Map("Start_MouseMacro.ahk", "bb403564399bbb1730f0bb64e365328fd7df424ba80460013c6922d914952ef2",
         "web\index.html", "d8ac33bb8e53525e5aa973519bce65540c7588c9d33cb1e5825c2b9caf4f8512",
-        "README.txt", "1677e5a181c1d3ab114e379096fb7ceaf8c66f39482a42c2d3309ee46e9bd87d",
-        "TEST_REPORT.txt", "eea19ffd3984ae06420e8ba61cff7279040b20c1282562d7cb42307f10a90355",
+        "README.txt", "25b2641c4d9bddb0ca24aaca6ffd56aacd196bc54c003513b41c5905a21abf4c",
+        "TEST_REPORT.txt", "ffe7257ba942752e05ef3a3ed97dd999a912a778a1637d3cbfe5990d7eadc0a4",
         "Update_MouseMacro.cmd", "9932dd426af6c13ff6c74855aef7c8dd0c1631c82af9e8817018af82b7c6cc22",
         "Update_MouseMacro.ps1", "e2232a1def6e1d444053386799e0d80b76e302cbc32bf7c35aa80a177000c5d4",
-        "VERSION.txt", "64833f497680d73f38f48cd8362b6a8a5eb3b5e6868a1aa0d72c805dd68a912a",
+        "VERSION.txt", "1b124dd23e89c83f70594888ada68ba75a10e3dfcf7088ce047a40a08e2a19c6",
         "src\LegacyGui.ahk", "c1c986accc691e25e731f8b4e7b277534b73c96314e8dcb6a2b8a8bf763b117c",
         "src\Recording.ahk", "2c0a151600789e8cfb7161b315649b2a2834da7f12e830d2c52dab046f3c2e33",
         "src\MacroEditor.ahk", "57aad72696ac40f7e91611e427fdc46c52b7e4c393df3f1b4984c4db0aa71754",
         "src\Playback.ahk", "e2f9407a408d8a32fa18db1d6dc1203b0efe8cc0733c7ef0a41400f415828fa9",
         "src\Storage.ahk", "9b7b71772d54c7e99f663d7399d69700e1d109a232b467208e7b814881bdc5d4",
-        "src\WebViewHost.ahk", "b63ac5ac7313da00ed472c47425c51aa4370233c46950648a5372adedec70bf9",
+        "src\WebViewHost.ahk", "2e4dc3c9777e498ddc8b016cf21561919e5ac73a4912ce9fc40081578e3ad47f",
         "src\WebActions.ahk", "a1409c98886ffacfbc5871200e1ab2e496e4007b53e0b73d06c3ffeff6fed631",
         "web\styles.css", "81c11f005e417bb1c72d2c9355e57888cdebba4bbfa3e6b98d180e4380535d7b",
         "web\app.js", "438e9840e00c33667079fa2d8ab1b2701cba62d3919165142bbdca2dc921cc03",
