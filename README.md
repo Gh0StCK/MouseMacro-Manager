@@ -15,7 +15,7 @@ MouseMacro is a local mouse and keyboard macro recorder and manager for Windows.
   <a href="https://github.com/sponsors/Gh0StCK"><img src="docs/assets/sponsor-button.svg" alt="Sponsor on GitHub" width="182" height="42"></a>
 </p>
 
-Current public preview: `0.1.0-preview.32` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
+Current public preview: `0.1.0-preview.33` · [Changelog](CHANGELOG.md) · [User guide (English)](docs/user-guide.en.md)
 
 **Interface languages:** English and Russian (Русский). Switch languages in application settings (gear icon).
 
@@ -27,6 +27,7 @@ Current public preview: `0.1.0-preview.32` · [Changelog](CHANGELOG.md) · [User
 - **Edit macros step by step.** Repeated actions fold into expandable groups with a count. Change actions and delays, reorder, duplicate or delete steps, edit several delays together and undo step edits.
 - **Run macros with hotkeys.** Assign a keyboard shortcut or a supported mouse button, set repeat counts and stop playback with the configurable stop shortcut (Ctrl+F9 by default).
 - **Application profiles.** Automatically activate the profile of the focused application, assign different hotkeys to different apps, use shared macros and copy or move macros across profiles.
+- **Typing protection.** In **Manage profiles → Change name and settings**, enable typing protection for the application. By default, Enter pauses macro triggers and recording shortcuts in that window. Press Enter again or Esc to resume. Customize both lists or reset the active protection from the tray.
 - **Keyboard layout support.** Optionally reproduce keyboard events using their recorded, available Windows input layouts.
 - **Work in the background.** Minimize to the system tray, temporarily pause all macros, and optionally receive notifications when an application profile activates.
 - **Local data and updates.** Macros and profiles are stored on your computer. Built-in updates verify application files using SHA-256.

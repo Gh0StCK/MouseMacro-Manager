@@ -40,6 +40,7 @@ global RecordingInput := ""
 global RecordingHeldKeys := Map()
 global PlaybackHeldKeys := Map()
 global MacrosPaused := false
+global Guard := {hook: "", keys: "", sessions: Map(), held: Map()}
 global ProfileHotkeyIndex := ""
 global RegisteredProfileKeys := Map()
 global ServiceKeys := DefaultServiceKeys()
@@ -62,8 +63,6 @@ global PlaybackStopCause := ""
 global PendingPlaybackId := 0
 global PendingPlaybackDeadline := 0
 global PickerOpen := false
-global PickerProbe := ""
-global PickerTraceCount := 0
 global LastRecordedAt := 0
 global MouseGuardHook := 0
 global MouseGuardCallback := 0
@@ -512,6 +511,7 @@ if (A_Args.Length > 0 && A_Args[1] = "--test-core") {
             throw Error("Empty macro list retained an invalid selection.")
 
         RunProfileFoundationTests()
+        TestChatGuard()
         RunNestedMacroTests()
         RunServiceHotkeyTests()
 
@@ -792,6 +792,7 @@ TestPickerMouseScope() {
             if PickerOpen || EditorModalOpen || PickerMouseCaptureActive()
                 throw Error("Hidden picker rearmed after tray restore")
         }
+        TestGuardEvents()
         Loop 3 {
             try {
                 StartMouseGuard()
@@ -1153,11 +1154,14 @@ RunProfileFoundationTests() {
             || FileRead(legacy) != original)
             throw Error("Legacy migration changed or lost data")
         state.macros[1].name := ' Macro "quoted" '
+        state.profiles[2].guardSpec := "1|1|enter,t|enter,esc"
         state.macros[1].useLayout := 1
         state.macros[1].events.Push(ParseStep("K|10|13|28|D|04090409"), ParseStep("K|20|13|28|U"),
             ParseStep("K|30|13|284|D"), ParseStep("K|40|13|284|U"))
         WriteProfileStore(state, path)
         saved := OpenProfileStore(path, legacy, settings)
+        if GuardSpec(saved.profiles[2]) != "1|0|enter,t|enter,esc"
+            throw Error("Guard settings lost")
         if (saved.macros[1].name != state.macros[1].name || saved.profiles.Length != 3
             || saved.macros.Length != 3 || !FileExist(path ".bak") || FileRead(legacy) != original)
             throw Error("Profile round-trip or backup failed")
@@ -1189,6 +1193,12 @@ RunProfileFoundationTests() {
             || KeyboardStepLayout(check.macros[1].events[-1]) != "04090409"
             throw Error("Large Unicode profile round-trip failed")
         ; Simulate pre-test.4 schema 2: new fields have compatible defaults.
+        IniDelete(path, "Profile2", "ChatGuard")
+        if ParseGuard(GuardSpec(ReadProfileStore(path).profiles[2])).enabled
+            throw Error("Older INIs must default to unprotected")
+        IniWrite("1|1|enter|enter,esc", path, "Profile2", "ChatGuard")
+        if GuardSpec(ReadProfileStore(path).profiles[2]) != "1|0|enter|enter,esc"
+            throw Error("Test INI must keep protection without observation")
         IniDelete(path, "Settings", "SelectedProfileId")
         for i, profile in state.profiles
             IniDelete(path, "Profile" i, "IncludeCommon")

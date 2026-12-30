@@ -346,6 +346,16 @@ const EN = {
   "Записываются клики, прокрутка и клавиатура. Не вводи пароли во время записи.": "Records clicks, scrolling and keyboard input. Do not enter passwords while recording.",
   "Паузы сохраняются перед следующими шагами.": "Delays are carried over to the next steps.",
   "Шагов к удалению: ": "Steps to delete: ",
+  "Защита при вводе текста":"Typing protection",
+  "Защита ввода активна":"Typing protection active",
+  "Во время ввода горячие клавиши макросов и запуска записи отключены. Одинаковая клавиша в обеих строках переключает защиту. Сброс доступен в трее.":"Typing disables macro hotkeys and the recording shortcut. A key in both rows toggles protection. Reset it from the tray.",
+  "Начало ввода":"Start typing",
+  "Завершение ввода":"Finish typing",
+  "Добавить клавишу":"Add key",
+  "Клавиши защиты имеют приоритет над совпадающими макросами.":"Protection shortcuts override matching macros.",
+  "Защита ввода включена":"Typing protection enabled",
+  "Выбери другую клавишу. Максимум 10 назначений.":"Choose another key. Maximum 10 shortcuts.",
+  "Укажи клавиши для обеих строк без служебных сочетаний.":"Set both rows without using control shortcuts.",
   "Макросов к удалению: ": "Macros to delete: "
 };
 const patternSpecials = String.fromCharCode(92)+'^$.*+?()[]{}|';
@@ -622,6 +632,7 @@ function renderRuntimeStatus(){
   S.updating?['updating','Установка обновления']:
   S.runtimeReady===false?['error','Ошибка регистрации клавиш']:
   S.paused?['paused','Приостановлено']:
+  S.guardCount?['paused','Защита ввода активна']:
   S.pendingPlayback?['waiting','Отпусти клавишу или кнопку']:
   S.checkingUpdate?['checking','Проверка обновлений']:['ready','Готово'];
  $('#lamp').className='state-lamp '+state[0];
@@ -808,6 +819,56 @@ function setProfilePath(path,name=''){
  const nameField=$('#profile-name');
  if(nameField&&!nameField.value.trim())nameField.value=(name||path.split(/[\\/]/).pop()||'').replace(/\.exe$/i,'');
 }
+function guardKeyLabel(key){
+ const base=key.replace(/^[\^!+]+/,'');
+ const label=({enter:'Enter',numpadenter:'Numpad Enter',esc:'Esc',space:'Space',tab:'Tab',backspace:'Backspace'})[base]||base.toUpperCase();
+ return displayKey(key.slice(0,-base.length)+label);
+}
+function guardForm(profile,id){
+ const [on,,begin,end]=(profile?.guardSpec||'0|0|enter|enter,esc').split('|');
+ const keys=[begin,end].map(s=>s.split(',').filter(Boolean));
+ const html=loc`<div class="settings-section"><label class="setting-check"><input type="checkbox" id="guard-on"> Защита при вводе текста</label>
+ <div id="guard-body" hidden>
+ <p class="hint">Во время ввода горячие клавиши макросов и запуска записи отключены. Одинаковая клавиша в обеих строках переключает защиту. Сброс доступен в трее.</p>
+ <div class="guard-row"><span>Начало ввода</span><div id="guard-0"></div></div>
+ <div class="guard-row"><span>Завершение ввода</span><div id="guard-1"></div></div>
+ <p id="guard-conflict" class="hint" hidden>Клавиши защиты имеют приоритет над совпадающими макросами.</p>
+ <button type="button" id="guard-defaults">По умолчанию</button></div></div>`;
+ function draw(){
+  $('#guard-body').hidden=!$('#guard-on').checked;
+  $('#guard-conflict').hidden=!S.macros.some(m=>[1,id].includes(macroProfile(m))&&keys.some(list=>list.includes(canonicalKey(m.key))));
+  keys.forEach((list,i)=>{
+   const row=$('#guard-'+i);
+   row.innerHTML=list.map(k=>'<button type="button">'+esc(guardKeyLabel(k))+' ×</button>').join('')+'<button type="button" aria-label="'+tr('Добавить клавишу')+'">＋</button>';
+   list.forEach((k,j)=>row.children[j].onclick=()=>{list.splice(j,1);draw()});
+   const add=row.lastElementChild;
+   add.onclick=()=>{
+    add.focus();add.textContent=tr('Нажми сочетание…');
+    add.onblur=()=>{add.onkeydown=null;add.textContent='＋'};
+    add.onkeydown=e=>{
+     e.stopPropagation();e.preventDefault();
+     if(e.repeat||e.isComposing)return;
+     const raw=keyName(e);if(!raw)return;
+     const key=canonicalKey(raw);
+     if(!/^\^?!?\+?(enter|numpadenter|esc|space|tab|backspace|[a-z0-9]|f([1-9]|1[0-9]|2[0-4]))$/.test(key)||isServiceHotkey(key)||list.length>=10)
+      return toast(tr('Выбери другую клавишу. Максимум 10 назначений.'));
+     if(!list.includes(key))list.push(key);
+     draw();
+    };
+   };
+  });
+ }
+ return {html,init(){
+  $('#guard-on').checked=on==='1';
+  $('#guard-on').onchange=draw;
+  $('#guard-defaults').onclick=()=>{keys[0]=['enter'];keys[1]=['enter','esc'];draw()};
+  draw();
+ },value(){
+  const enabled=$('#guard-on').checked;
+  if(enabled&&keys.some(list=>!list.length||list.some(isServiceHotkey)))return '';
+  return [enabled?1:0,0,...keys.map(k=>k.join(','))].join('|');
+ }};
+}
 function profileForm(id=0,duplicate=0){
  const original=profileById(id),copy=profileById(duplicate);
  const label=id?'Редактировать профиль':duplicate?'Дублировать профиль':'Новый профиль';
@@ -816,12 +877,16 @@ function profileForm(id=0,duplicate=0){
   '<div class="form-row"><label for="profile-path">'+tr('Путь к программе:')+'</label><div class="fileline"><input id="profile-path" type="text" value="'+esc(original?.exePath||'')+'"><button id="profile-browse">'+tr('Выбрать файл…')+'</button></div></div>'+
   '<div class="form-row"><label for="profile-running">'+tr('Открытые программы:')+'</label><select id="profile-running"><option value="">'+tr('Выбери приложение')+'</option></select></div><p class="hint">'+tr('Для игр выбирай саму игру, а не лаунчер.')+'</p>';
  const commonSetting='<label class="setting-check"><input id="profile-include-common" type="checkbox" '+((original||copy)?.includeCommon!==false?'checked':'')+'> '+tr('Использовать общие макросы')+'</label><p class="hint">'+tr('При конфликте клавиш общий макрос имеет приоритет.')+'</p>';
- openModal(tr(label),body+commonSetting,()=>{
+ const guard=guardForm(original||copy,id);
+ openModal(tr(label),body+commonSetting+guard.html,()=>{
   const n=$('#profile-name').value.trim(),path=$('#profile-path').value.trim();
   if(!n)return toast(tr('Название не может быть пустым'));
   if(!path)return toast(tr('Укажи путь к программе.'));
-  call('profileSave',id,n,path,duplicate,$('#profile-include-common').checked?'1':'0');
+  const spec=guard.value();
+  if(!spec)return toast(tr('Укажи клавиши для обеих строк без служебных сочетаний.'));
+  call('profileSave',id,n,path,duplicate,$('#profile-include-common').checked?'1':'0',spec);
  },{wide:true});
+ guard.init();
  $('#profile-browse').onclick=()=>call('browseProfileExe');
  $('#profile-running').onchange=()=>{
   const selected=$('#profile-running'),option=selected.options[selected.selectedIndex];
@@ -865,7 +930,7 @@ function manageProfilesModal(){
   const path=profile?.exePath||'',enabled=profile?.enabled!==false,app=$('#managed-profile-app');
   app.textContent=id()===1?tr('Все приложения'):tr('Приложение: ')+(path.split(/[\\/]/).pop()||path);
   app.title=path;
-  $('#managed-profile-summary').textContent=tr('Макросов: ')+S.macros.filter(m=>macroProfile(m)===id()).length+' · '+tr(enabled?'Включён':'Отключён');
+  $('#managed-profile-summary').textContent=tr('Макросов: ')+S.macros.filter(m=>macroProfile(m)===id()).length+' · '+tr(enabled?'Включён':'Отключён')+(enabled&&id()!==1&&profile?.guardSpec?.startsWith('1|')?' · '+tr('Защита ввода включена'):'');
   $('#profile-edit').disabled=id()===1;
   $('#profile-delete').disabled=id()===1;
   $('#profile-toggle').textContent=tr(enabled?'Отключить':'Включить');
@@ -1163,8 +1228,6 @@ function keyName(e){
  if(!/^(?:F(?:[1-9]|1[0-9]|2[0-4])|[a-z0-9]|sc(?:0(?:0[CD]|1[AB]|27|28|29|2B|33|34|35|56))|Numpad(?:[0-9]|Add|Sub|Mult|Div|Dot|Enter)|Space|Esc|Up|Down|Left|Right|Delete|Insert|Backspace|PgUp|PgDn|Home|End|Enter|Tab|CapsLock|ScrollLock|Pause|PrintScreen|AppsKey|Volume_(?:Up|Down|Mute)|Media_(?:Play_Pause|Stop|Prev|Next)|Browser_(?:Back|Forward|Refresh|Stop|Search|Favorites|Home))$/.test(k))return '';
  return hotkeyModifiers(e)+k;
 }
-// Public release does not transmit temporary picker traces.
-function pickerTrace(stage,detail=''){}
 // Suspend native capture on Alt+Tab, preserving the unconfirmed selection.
 window.addEventListener('blur',()=>{if(keyPickerActive)call('picker','off')});
 window.addEventListener('focus',()=>{
@@ -1183,18 +1246,16 @@ function keyModal(mode,transfer=null,recordProfileId=0){
  const keyHint=v=>transfer?.taken?.has(canonicalKey(v))?tr('Конфликт с другим выбранным макросом.'):profileKeyHint(v,profileId,skip);
  const conflictText=transfer?.name?'<p><strong>'+esc(transfer.name)+'</strong> · '+tr('Конфликт клавиши: ')+esc(transfer.progress||'')+'</p><p>'+tr('Назначь другую клавишу для этого макроса.')+'</p>':'';
  openModal(cap,(mode==='rekey'?macroIdentityHeader(selectedMacro()):'')+conflictText+loc`<p>Профиль: <strong>${esc(profileName(profileId))}</strong></p><label>Нажми клавишу, сочетание или дополнительную кнопку мыши.</label><div class="key-preview" id="key-preview" tabindex="0">${esc(current?displayKey(current):noKey?tr('Без горячей клавиши'):tr('Выбери клавишу'))}</div><p class="hint">Enter — подтвердить · Esc — отменить</p><p class="hint">Одиночная буква заменяет обычный ввод в активном профиле. ${esc(extra)}</p><p id="profile-key-hint" class="hint">${esc(keyHint(current))}</p><button id="no-hotkey" type="button">Без горячей клавиши</button>`,()=>{
-  pickerTrace('confirm','has_key='+Number(!!current));
-  if(!current&&!noKey){pickerTrace('rejected','reason=empty');return toast(tr('Сначала нажми допустимую клавишу или кнопку.'));}
+  if(!current&&!noKey){return toast(tr('Сначала нажми допустимую клавишу или кнопку.'));}
   if(current&&isProtectedKey(current))return toast(tr('Эта клавиша зарезервирована. Выбери другую.'));
-  if(current&&(profileConflict(current,profileId,skip)||transfer?.taken?.has(canonicalKey(current)))){pickerTrace('rejected','reason=duplicate');return toast(keyHint(current)||tr('Клавиша уже занята в этом профиле.'));}
+  if(current&&(profileConflict(current,profileId,skip)||transfer?.taken?.has(canonicalKey(current)))){return toast(keyHint(current)||tr('Клавиша уже занята в этом профиле.'));}
   closeModal();
   if(transfer?.onConfirm)transfer.onConfirm(current);
   else if(mode==='new')call('startRecording',current,profileId);
   else call(mode,current);
  },{okText:tr(!transfer&&mode==='new'?'Начать запись':'Подтвердить')});
  const setKey=v=>{if(!v||!$('#key-preview'))return;
-  if(isProtectedKey(v)){pickerTrace('rejected','reason=protected combo='+v);return toast(tr('Эта клавиша зарезервирована. Выбери другую.'));}
-  pickerTrace('accepted','combo='+v);
+  if(isProtectedKey(v)){return toast(tr('Эта клавиша зарезервирована. Выбери другую.'));}
   noKey=false;current=v;$('#key-preview').textContent=displayKey(v);$('#profile-key-hint').textContent=keyHint(v);
  };
  $('#no-hotkey').onclick=()=>{noKey=true;current='';$('#key-preview').textContent=tr('Без горячей клавиши');$('#profile-key-hint').textContent='';$('#key-preview').focus();};
@@ -1209,11 +1270,7 @@ function keyModal(mode,transfer=null,recordProfileId=0){
    return;
   }
   const combo=keyName(e);
-  if(!combo){
-   if(!['Control','Alt','Shift','Meta','AltGraph'].includes(e.key))
-    pickerTrace('dom_key','code='+String(e.code||'unknown')+' recognized=0 focus='+Number(document.hasFocus()));
-   return;
-  }
+  if(!combo)return;
   setKey(combo);
  }
  function captureMouse(e){if(!document.hasFocus()||!$('#overlay').classList.contains('visible')||!$('#key-preview'))return;
@@ -1238,8 +1295,7 @@ function keyModal(mode,transfer=null,recordProfileId=0){
  window.__applyCapturedMouseKey=setKey;
  $('#key-preview').focus();
  keyPickerActive=true;
- if(!document.hidden)call('picker','on');
- pickerTrace('opened','focus='+Number(document.hasFocus())+' target='+Number(document.activeElement===$('#key-preview')));
+ if(!document.hidden)call('picker','on','initial');
 }
 
 function delayModal(){const selected=selectedStepGroups().map(g=>g.first);if(!selected.length){toast(tr('Выбери шаги.'));return;}const same=selected.every(s=>s.delay===selected[0].delay);openModal(selected.length===1?tr('Изменить паузу'):tr('Изменить паузы'),macroIdentityHeader(selectedMacro())+loc`<label for="delay-input">Пауза перед ${selected.length===1?tr('шагом №')+displayStepNumber(selected[0].n):selected.length+tr(' выбранными шагами')}</label><div class="inlineform"><input type="number" id="delay-input" min="0" max="600000" value="${same?selected[0].delay:''}" placeholder="${esc(same?tr('мс'):tr('Разные паузы'))}"> мс</div><div class="hint">1000 мс = 1 с.</div>${selected.length>1?'<p class="hint">'+tr('Новая пауза для всех выбранных шагов')+'</p>':''}`,()=>{const raw=$('#delay-input').value.trim();if(!/^\d+$/.test(raw))return toast(tr('Пауза: 0–600 000 мс.'));const val=Number(raw);if(!Number.isInteger(val)||val>600000)return toast(tr('Пауза: 0–600 000 мс.'));call('delay',val,selected.map(s=>s.n).join(','))},{okText:tr('Применить')})}
