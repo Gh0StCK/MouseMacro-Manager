@@ -72,7 +72,7 @@ def move_after_exit(folder, moved):
     print("Portable directory released and renamed after %.2f s" % (time.perf_counter()-start))
 
 
-def launch(exe, cwd, duplicate=False, approve=False, wait=0):
+def launch(exe, cwd, duplicate=False, approve=False, wait=0, expected_dialog=None):
     start = time.perf_counter()
     env = os.environ.copy()
     # No PATH lookup of AHK or external web content. The UI is local.
@@ -88,6 +88,10 @@ def launch(exe, cwd, duplicate=False, approve=False, wait=0):
             for hwnd, kind, title in shown:
                 if kind == "#32770":
                     msg = dialog_text(hwnd)
+                    if expected_dialog and expected_dialog in msg:
+                        U.PostMessageW(w.HWND(hwnd), 0x111, 1, 0)
+                        assert proc.wait(timeout=10) != 0
+                        return
                     if approve and "Скопировать" in msg:
                         if not submitted:
                             U.PostMessageW(w.HWND(hwnd), 0x111, 6, 0)
@@ -160,7 +164,7 @@ def run(target, dll):
     move_after_exit(folder, moved)
     print("Test cache MiB", round(sum(p.stat().st_size for p in (moved/cache.name).rglob("*") if p.is_file()) / 1048576, 2))
     launch(moved/exe.name, cwd)
-    assert all((moved/p.name).read_bytes() == old[0] for p,old in zip(files,baseline))
+    assert all((moved/p.relative_to(folder)).read_bytes() == old[0] for p,old in zip(files,baseline))
     # An explicit copy must not overwrite neighbouring files or repeat later.
     classic = lab/"Classic folder"
     classic.mkdir()
@@ -179,4 +183,15 @@ def run(target, dll):
     assert (classic/"MouseMacro.settings.ini").read_bytes() == b"untouched"
     assert (classic/"MouseMacro_WebView.ahk").read_bytes() == b"untouched"
     assert not list(cwd.iterdir())
-    print("PASS: single EXE, offline UI, single instance, local profiles, warm reuse, loader repair, move and import.")
+    # Isolated runner fixture only. Deny creating files in this single disposable
+    # directory, leaving all children and folders outside the lab untouched.
+    locked = lab/"Read only"
+    locked.mkdir()
+    shutil.copyfile(target, locked/exe.name)
+    subprocess.run(["icacls", locked, "/deny", "*S-1-1-0:(WD,AD)"], check=True)
+    try:
+        launch(locked/exe.name, cwd, expected_dialog="Нет доступа к записи")
+        assert list(locked.iterdir()) == [locked/exe.name]
+    finally:
+        subprocess.run(["icacls", locked, "/remove:d", "*S-1-1-0"], check=True)
+    print("PASS: single EXE, offline UI, single instance, local profiles, warm reuse, loader repair, move, import and read-only handling.")
