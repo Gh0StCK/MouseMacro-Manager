@@ -1,6 +1,33 @@
-; Portable EXE handoff. The isolated Windows test injects a fixed local feed and
-; a build-time pin for the one permitted successor. Never accept a URL, hash,
-; target directory or replacement path from the command line or from web UI.
+; A fixed HTTPS manifest binds each version to one binary. The manifest cannot
+; redirect downloads to another publisher or supply a program path.
+PortableManifest() => "https://raw.githubusercontent.com/Gh0StCK/MouseMacro-Manager/updates/portable.json"
+PortableSource(version) => "https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v" version "/MouseMacro.exe"
+
+PortableRelease(data := "") {
+    static release := ""
+    if data = "" && IsObject(release)
+        return release
+    if data = "" {
+        ; The temporary worker independently checks the channel before handoff.
+        req := ComObject("WinHttp.WinHttpRequest.5.1")
+        req.SetTimeouts(3000, 3000, 4000, 5000)
+        req.Open("GET", PortableManifest(), false)
+        req.Option[6] := false
+        req.SetRequestHeader("Cache-Control", "no-cache")
+        req.Send()
+        if req.Status != 200
+            throw Error("Update metadata unavailable")
+        data := req.ResponseText
+    }
+    if !RegExMatch(data, '^\s*\{\s*"channel"\s*:\s*"portable-x64"\s*,\s*"version"\s*:\s*"(\d+\.\d+\.\d+(?:-preview\.\d+)?)"\s*,\s*"sha256"\s*:\s*"([0-9a-f]{64})"\s*\}\s*$', &m)
+        throw Error("Invalid portable release manifest")
+    release := {version:m[1], sha:m[2]}
+    return release
+}
+
+PortablePin() => PortableRelease().sha
+PortableNextVersion() => PortableRelease().version
+
 PortableDigest(bytes) {
     hash := Buffer(32), size := hash.Size
     if !DllCall("Crypt32\CryptHashCertificate2", "Str", "SHA256", "UInt", 0, "Ptr", 0,
@@ -26,7 +53,7 @@ PortableBytes(req) {
 }
 
 PortableEvent(pid, create := false) {
-    name := "Local\MouseMacro.Test.Update." pid
+    name := "Local\MouseMacro.Portable.Update." pid
     handle := create ? DllCall("CreateEventW", "Ptr", 0, "Int", 1, "Int", 0, "Str", name, "Ptr")
         : DllCall("OpenEventW", "UInt", 2, "Int", 0, "Str", name, "Ptr")
     if !handle || (create && A_LastError = 183)
@@ -44,6 +71,10 @@ PortableSignal(pid) {
 
 ; Called only after rendering the first full snapshot, also when starting hidden.
 PortableReady() {
+    if A_Args.Length = 2 && A_Args[1] = "--migrate" && A_Args[2] ~= "^[1-9][0-9]*$" {
+        PortableSignal(A_Args[2])
+        return
+    }
     if A_Args.Length != 3 || !RegExMatch(A_Args[1], "^--(after-auto-update|auto-update-failed)$")
         || !(A_Args[2] ~= "^[1-9][0-9]*$") || !(A_Args[3] ~= "^[1-9][0-9]*$")
         return
@@ -93,8 +124,7 @@ PortableDownload() {
         if !IsObject(req) {
             req := ComObject("WinHttp.WinHttpRequest.5.1")
             req.SetTimeouts(4000, 4000, 8000, 8000)
-            req.Open("GET", PortableFeed() "/MouseMacro.exe", true)
-            req.Option[6] := false
+            req.Open("GET", PortableSource(PortableNextVersion()), true)
             req.Send()
             started := A_TickCount
         }
@@ -146,12 +176,12 @@ PortableStage(bytes) {
         if PortableDigest(FileRead(worker, "RAW")) != PortableDigest(FileRead(A_ScriptFullPath, "RAW"))
             throw Error("Updater copy mismatch")
         Run('"' worker '" --portable-swap ' id, A_ScriptDir,, &helper)
-        if DllCall("WaitForSingleObject", "Ptr", ready, "UInt", 10000) || !ProcessExist(helper)
+        if DllCall("WaitForSingleObject", "Ptr", ready, "UInt", 20000) || !ProcessExist(helper)
             throw Error("Updater could not prepare")
     } catch as err {
         if wrote
             try FileDelete(pending)
-        if copied
+        if copied && (!IsSet(helper) || !ProcessExist(helper))
             try FileDelete(worker)
         throw err
     } finally DllCall("CloseHandle", "Ptr", ready)
@@ -205,7 +235,8 @@ PortableSwap(parent) {
         throw Error("Update already in progress")
     try {
         old := PortableDigest(FileRead(target, "RAW"))
-        if old != PortableDigest(FileRead(A_ScriptFullPath, "RAW")) || FileExist(backup)
+        if AppUpdateState(PortableNextVersion(), AppVersion()) != "available"
+            || old != PortableDigest(FileRead(A_ScriptFullPath, "RAW")) || FileExist(backup)
             || PortableDigest(FileRead(pending, "RAW")) != PortablePin()
             throw Error("Invalid staging files")
         PortableSignal(parent)
@@ -237,4 +268,4 @@ PortableSwap(parent) {
     } finally DllCall("CloseHandle", "Ptr", lock)
 }
 
-PortableLock() => A_ScriptDir "\.MouseMacro-Test.update.lock"
+PortableLock() => A_ScriptDir "\.MouseMacro.update.lock"

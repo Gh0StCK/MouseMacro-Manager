@@ -20,10 +20,10 @@ This guide describes the detailed behavior of the current public preview. For th
 
 ## Getting started
 
-**Requirements:** Windows, AutoHotkey v2 (64-bit), and Microsoft Edge WebView2 Runtime.
+Windows 10/11 x64 with [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). AutoHotkey is built in. This preview is unsigned.
 
-1. [Download the ZIP](https://github.com/Gh0StCK/MouseMacro-Manager/archive/refs/heads/updates.zip) and extract it into its own folder.
-2. Run `Start_MouseMacro.ahk`. On the first launch it may ask permission to download the pinned [WebViewToo](https://github.com/The-CoDingman/WebViewToo) library from GitHub.
+1. Save [MouseMacro.exe](https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/v0.1.0-preview.34/MouseMacro.exe) in a folder you can write to.
+2. Run it directly. The app keeps settings, profiles and the `MouseMacro.WebView2` cache in that folder.
 3. In the intended application, press **Ctrl+Alt+R**, select a hotkey, record mouse and keyboard actions, then press **Ctrl+Alt+R** again to save.
 4. Use the assigned hotkey to run it. Press **Ctrl+F9** to stop.
 
@@ -31,7 +31,9 @@ Choose Russian or English in application settings (gear icon). The language chan
 
 ## Updates and local data
 
-The public version checks for updates once in the background shortly after startup. If recording, playback or a dialog is active, that single check is deferred until safe. There are no periodic checks or automatic network retries; manual checking remains available. A new release is indicated in the status bar and tray menu, with one quiet notice per version. By default, installation requires confirmation and background checks never open a modal dialog. Enable **Install updates automatically** in application settings to install a new release after the startup check while idle, without confirmation. The app restarts after the attempt and skips another automatic check; a failure is reported without a retry loop. Click the indicator or use **Настройки программы → Проверить обновления** (Application settings → Check for updates), or run `Update_MouseMacro.cmd`. Updates come from the `updates` branch, with checksum verification and backups of replaced application files. Automatic installations also make a local copy of existing macro and settings INI files in the backup directory. The launcher can complete installation of missing modules after upgrading from an older updater.
+Use **Settings → Check for updates** or the single startup check. Installation requires confirmation unless you enable automatic installation. When idle, the app verifies the new EXE against the SHA-256 digest in the portable channel, keeps the previous executable until the interface loads and restores it if the new process exits before opening.
+
+**Upgrading from preview.33** — use the existing updater. Keep AutoHotkey installed until the transition finishes. The update opens the same profiles and settings, saves a copy in `Backups` and keeps launchers for old shortcuts. Start `MouseMacro.exe` directly from then on. If a download fails, the script can still run. To move to another PC, close the app and copy the folder.
 
 Macros and profiles are saved in `MouseMacro.profiles.ini` (schema 2 for ordinary macros; schema 3 when nested calls or unassigned hotkeys are used), with a `.bak` backup. The original `MouseMacro.ini` is preserved on first migration. Back up both data files and `MouseMacro.settings.ini` before upgrading. Older versions do not see changes made to the new profile store. Do not commit these files, their backups, legacy image templates, or `Backups/`.
 
@@ -57,6 +59,7 @@ If a macro still runs in chat, check the active application and its executable p
 
 | Path | Responsibility |
 | --- | --- |
+| `MouseMacro.exe` | Portable Windows release |
 | `Start_MouseMacro.ahk` | Launcher and dependency setup |
 | `MouseMacro_WebView.ahk` | Entry point, shared state and hotkeys |
 | `src/` | Recording, playback, storage, editor and WebView integration |

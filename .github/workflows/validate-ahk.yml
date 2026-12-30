@@ -1,18 +1,24 @@
-name: Validate AutoHotkey v2
+name: Windows checks and portable release
 on:
   push:
-    branches: [main, updates, test/standalone-x64-33]
+    branches: [main, updates]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.standalone.outputs.digest }}
+      version: ${{ steps.standalone.outputs.version }}
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Download official AutoHotkey v2 portable
         shell: pwsh
@@ -130,8 +136,8 @@ jobs:
           Get-Content -LiteralPath $out,$err | ForEach-Object { Write-Host $_ }
           if ($p.ExitCode -ne 0) { throw "Native tray test failed: $($p.ExitCode)" }
 
-      - name: Build and launch isolated standalone EXE on Windows x64
-        if: github.event_name == 'push' && github.ref == 'refs/heads/test/standalone-x64-33'
+      - name: Build Windows x64, verify migration and run update tests
+        if: github.ref != 'refs/heads/updates'
         id: standalone
         shell: pwsh
         run: |
@@ -143,13 +149,59 @@ jobs:
             throw 'Unexpected Ahk2Exe compiler archive'
           }
           Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $env:RUNNER_TEMP 'compiler')
-          python -X utf8 -u tests/standalone/build.py
+          python -X utf8 -u build/build.py
 
-      - name: Keep the verified test binary for retrieval
+      - name: Store the verified executable
         if: steps.standalone.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
-          name: MouseMacro-Standalone-Test-x64
+          name: MouseMacro-x64
           path: ${{ steps.standalone.outputs.exe }}
-          retention-days: 1
+          retention-days: 3
           if-no-files-found: error
+
+  publish:
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release MouseMacro Manager ') && contains(github.event.head_commit.message, '[exe]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: MouseMacro-x64
+      - name: Publish and verify the tested build and matching sources
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          EXPECTED: ${{ needs.validate.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^0\.1\.0-preview\.[0-9]+$ ]]
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          echo "$EXPECTED  MouseMacro.exe" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          curl --fail --location --retry 3 'https://codeload.github.com/AutoHotkey/AutoHotkey/zip/refs/tags/v2.0.32' -o AutoHotkey-v2.0.32-source.zip
+          unzip -tq AutoHotkey-v2.0.32-source.zip
+          sha256sum AutoHotkey-v2.0.32-source.zip >> SHA256SUMS.txt
+          cat >notes.md <<'NOTES'
+          **Windows x64** · [Скачать MouseMacro.exe / Download MouseMacro.exe](https://github.com/Gh0StCK/MouseMacro-Manager/releases/download/vVERSION/MouseMacro.exe)
+
+          Сохраните EXE в отдельной папке и запустите. AutoHotkey встроен. Для интерфейса нужен Microsoft Edge WebView2 Runtime. Профили, настройки и кэш остаются рядом с программой. Сборка без цифровой подписи.
+
+          Если вы пользуетесь preview.33, обновитесь из настроек программы. Сохраните AutoHotkey до завершения перехода. После этого запускайте MouseMacro.exe напрямую.
+
+          Save the EXE in a writable folder and run it. AutoHotkey is built in. Microsoft Edge WebView2 Runtime is required. This preview is unsigned. Existing preview.33 installations can migrate through Settings. Keep AutoHotkey until the transition completes.
+
+          [Changes](https://github.com/Gh0StCK/MouseMacro-Manager/blob/vVERSION/CHANGELOG.md) · [Руководство](https://github.com/Gh0StCK/MouseMacro-Manager/blob/vVERSION/README.txt) · [English guide](https://github.com/Gh0StCK/MouseMacro-Manager/blob/vVERSION/docs/user-guide.en.md)
+          NOTES
+          sed -i "s/vVERSION/v$VERSION/g" notes.md
+          gh release create "v$VERSION" MouseMacro.exe SHA256SUMS.txt AutoHotkey-v2.0.32-source.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "MouseMacro Manager $VERSION · Windows x64" --notes-file notes.md
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir verify
+          cd verify
+          sha256sum --check SHA256SUMS.txt
+          echo "$EXPECTED  MouseMacro.exe" | sha256sum --check -

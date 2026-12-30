@@ -1,4 +1,4 @@
-"""Build only the isolated .33 x64 test, without changing production files."""
+"""Compile the Windows x64 distribution from verified Git blobs."""
 import base64
 import hashlib
 import json
@@ -11,7 +11,9 @@ import tempfile
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[1]
+REPO = HERE.parent
+import sys
+sys.path.insert(0,str(REPO/"tests"/"standalone"))
 REV = "53fc321984d1ad9665038950f5ef4cedd1face35"
 
 
@@ -28,74 +30,69 @@ def cut(text, start, end):
     return edit(text, text[text.index(start):text.index(end, text.index(start))], "")
 
 
-def stage(dest, update_lab=False):
-    # These guarded edits apply only to an ephemeral copy of the exact .33 blobs.
+def stage(dest):
+    # Shape an isolated compiled copy without modifying the source checkout.
     # No changes to the ordinary executable scripts, ZIP or update channel.
     manifest = json.loads(original("update.json"))
-    assert manifest["version"] == "0.1.0-preview.33"
+    version = manifest["version"]
+    assert re.fullmatch(r"0\.1\.0-preview\.\d+",version)
     app = {}
     for name, checksum in manifest["files"].items():
         data = original(name)
         assert hashlib.sha256(data).hexdigest() == checksum
         app[name] = data.decode("utf-8-sig")
     s = app["MouseMacro_WebView.ahk"]
-    s = edit(s, "#SingleInstance Force", "#SingleInstance Off\n#Include Standalone.ahk")
+    s = edit(s, "#SingleInstance Force", "#SingleInstance Off\n#Include Standalone.ahk\n#Include ExeUpdate.ahk")
     s = cut(s, "; Automated version-check regression", "ErrorLogPath := A_ScriptDir")
     s = cut(s, "if UpdateInstallerRunning(", "try InitServiceHotkeys()")
-    if not update_lab:
-        s = cut(s, "; An updater-initiated restart", "#HotIf IsRecording")
+    s = edit(s, 'A_Args[1] = "--after-auto-update"', '(A_Args[1] = "--after-auto-update" || A_Args[1] = "--migrate")')
     s = s[:s.index("; Only on the disposable Windows runner.")]
     s = cut(s, "; Remove only the obsolete temporary", "OnError(LogUnhandledAppError)")
     s = edit(s, "ErrorLogPath := A_ScriptDir", """try {
+    if A_Args.Length = 2 && A_Args[1] = "--portable-swap" {
+        PortableSwap(A_Args[2])
+        ExitApp()
+    }
+    if (!A_Args.Length || !(A_Args[1] ~= "^--(after-auto-update|auto-update-failed)$")) && UpdateInstallerRunning(PortableLock())
+        ExitApp()
     StandaloneStart()
 } catch as err {
-    MsgBox("Не удалось запустить MouseMacro. " err.Message, "MouseMacro — EXE Test", "Icon!")
+    MsgBox("Не удалось запустить MouseMacro. " err.Message, "MouseMacro", "Icon!")
     ExitApp(1)
 }
 ErrorLogPath := A_ScriptDir""")
-    if not update_lab:
-        s = edit(s, "AutoUpdate := ReadAutoUpdate(InterfaceSettingsPath)", "AutoUpdate := false")
     app["MouseMacro_WebView.ahk"] = s
     s = app["src/LegacyGui.ahk"]
-    if not update_lab:
-        s = cut(s, "    updateLabel :=", '    A_TrayMenu.Add(UiText("Сбросить')
-        s = edit(s, "    A_TrayMenu.Add(updateLabel, CheckUpdatesFromTray)\n", "")
-        s = cut(s, "    if AvailableUpdateVersion !=", "\n}")
-    s = edit(s, 'A_IconTip := "MouseMacro"', 'A_IconTip := "MouseMacro — EXE Test"')
     s = cut(s, "; Use native WinRT", "PauseMacrosFromTray(*) {")
-    app["src/LegacyGui.ahk"] = cut(s, "InstallAppIcon(gui," if update_lab else "CheckUpdatesFromTray(*) {", "ExitManager(*) {")
+    app["src/LegacyGui.ahk"] = cut(s, "InstallAppIcon(gui,", "ExitManager(*) {")
     s = app["src/WebViewHost.ahk"]
-    if update_lab:
-        s = cut(s, "AppVersion() {", "AppUpdateState(available, installed) {")
-        s = s[:s.index('ApplyAppUpdate(automaticVersion := "") {')]
-        s = cut(s, '    if FileExist(A_ScriptDir "\\.testing-channel") {', '    ; A manual request')
-        s = s.replace('FileExist(A_ScriptDir "\\.testing-channel")', 'false')
-        s = edit(s, '"https://raw.githubusercontent.com/Gh0StCK/MouseMacro-Manager/updates/update.json"', 'PortableFeed() "/update.json"')
-        s = edit(s, 'req.SetRequestHeader("Cache-Control", "no-cache")', 'req.Option[6] := false\n        req.SetRequestHeader("Cache-Control", "no-cache")')
-        s = edit(s, '"updates"', '"standalone-lab"')
-    else:
-        s = s[:s.index("NormalizeAppVersion(version) {")]
+    s = cut(s, "AppVersion() {", "AppUpdateState(available, installed) {")
+    s = s[:s.index('ApplyAppUpdate(automaticVersion := "") {')]
+    s = cut(s, '    if FileExist(A_ScriptDir "\\.testing-channel") {', '    ; A manual request')
+    s = s.replace('FileExist(A_ScriptDir "\\.testing-channel")', 'false')
+    s = edit(s, '"https://raw.githubusercontent.com/Gh0StCK/MouseMacro-Manager/updates/update.json"', 'PortableManifest()')
+    s = edit(s, 'req.SetRequestHeader("Cache-Control", "no-cache")', 'req.Option[6] := false\n        req.SetRequestHeader("Cache-Control", "no-cache")')
+    s = cut(s, "        if !RegExMatch(data,", "        state := AppUpdateState(")
+    s = edit(s, "        state := AppUpdateState(", "        version := PortableRelease(data).version\n        state := AppUpdateState(")
+    s = edit(s, "    if background && IsObject(UpdateCheckRequest)", "    if AppUpdatePending\n        return\n    if background && IsObject(UpdateCheckRequest)")
+    s = edit(s, "    if AppUpdatePending\n        return\n    if background", "    global AppUpdatePending\n    if AppUpdatePending\n        return\n    if background")
     s = cut(s, '    WebGui := WebViewGui(', '    ; WebView2 is ONLY')
     s = edit(s, '    global WebGui, StartMinimized\n    ; WebView2 is ONLY',
              r'''    global WebGui, StartMinimized
-    opts := {DataDir: A_ScriptDir "\MouseMacro-Test.WebView2\Browser", DllPath: A_ScriptDir "\MouseMacro-Test.WebView2\WebView2Loader.dll"}
+    opts := {DataDir: A_ScriptDir "\MouseMacro.WebView2\Browser", DllPath: A_ScriptDir "\MouseMacro.WebView2\WebView2Loader.dll"}
     WebGui := WebViewGui("+Resize MinSize850x480", "MouseMacro",, opts)
     ; WebView2 is ONLY''')
     s = edit(s, '    WebGui.BrowseFolder(A_ScriptDir "\\web")\n', '')
     app["src/WebViewHost.ahk"] = s
-    s = app["src/WebActions.ahk"] if update_lab else cut(app["src/WebActions.ahk"], '            case "checkUpdate":', '            case "ready":')
+    s = app["src/WebActions.ahk"]
     app["src/WebActions.ahk"] = edit(s, '            case "ready":',
         '''            case "standaloneLoaded":
-                WebGui.Title := "MouseMacro — EXE Test"
+                WebGui.Title := "MouseMacro " AppVersion()
+                PortableReady()
             case "ready":''')
     s = app["src/Hotkeys.ahk"]
     app["src/Hotkeys.ahk"] = s[:s.index("TestChatGuard() {")]
-    # No updater in this test build. Keep the same setAppSettings protocol.
     s = app["web/app.js"]
-    if not update_lab:
-        start = s.index('<label class="setting-check"><input id="auto-update"')
-        s = edit(s, s[start:s.index('</button>', start)+9], '<input id="auto-update" type="hidden">')
-        s = cut(s, " $('#settings-update').onclick=", "\n}\n// A linked call")
     s = edit(s, "function acceptWebState(d){", "let standaloneReady=false;\nfunction acceptWebState(d){")
     s = edit(s, ' render();\n return true;\n}\nif(host){', ''' render();
  if(!standaloneReady && full && getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()){
@@ -112,10 +109,11 @@ if(host){''')
             destfile = dest / destfile.name
         elif not name.startswith("src/") and name != "MouseMacro_WebView.ahk":
             continue
-        text = re.sub(r"MouseMacro\.(?=ini|profiles\.ini|settings\.ini|errors\.log)", "MouseMacro-Test.", text)
         destfile.parent.mkdir(exist_ok=True)
         destfile.write_bytes(text.encode("utf-8-sig" if destfile.suffix in (".ahk", ".html") else "utf-8"))
-    (dest/"Standalone.ahk").write_bytes(b"\xef\xbb\xbf"+(HERE/"Standalone.ahk").read_bytes())
+    standalone = (HERE/"Standalone.ahk").read_text(encoding="utf-8").replace("@VERSION@",version).replace("@FILEVERSION@",version.replace("-preview.","."))
+    (dest/"Standalone.ahk").write_bytes(standalone.encode("utf-8-sig"))
+    (dest/"ExeUpdate.ahk").write_bytes(b"\xef\xbb\xbf"+(HERE/"ExeUpdate.ahk").read_bytes())
     (dest/"app.ico").write_bytes(base64.b64decode(re.search(r'data:image/x-icon;base64,([^"]+)',app["web/index.html"])[1]))
     subprocess.run(["node", "--check", dest/"app.js"], check=True)
 
@@ -137,7 +135,7 @@ def build():
         + b"\nAutoHotkey v2.0.32 - https://github.com/AutoHotkey/AutoHotkey/tree/v2.0.32\n"
         + next((temp/"ahk").rglob("license.txt")).read_bytes())
     compiler = next((temp/"compiler").rglob("Ahk2Exe.exe"))
-    target = build_dir/"MouseMacro-Standalone-Test-x64.exe"
+    target = build_dir/"MouseMacro.exe"
     src = build_dir/"MouseMacro_WebView.ahk"
     subprocess.run([base, "/ErrorStdOut=UTF-8", "/Validate", src], cwd=build_dir, check=True, timeout=30)
     subprocess.run([compiler, "/silent", "verbose", "/in", src, "/out", target, "/base", base,
@@ -149,10 +147,15 @@ def build():
     print("EXE bytes", len(data), "SHA256", hashlib.sha256(data).hexdigest(), flush=True)
     from smoke import run
     profile = run(target, dll)
+    from test_migration import migration_test
+    migration_test(target, profile, base, deps)
     from test_updates import run_updates
     run_updates(build_dir, base, compiler, profile)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        assert target.read_bytes() == data
         print("exe=" + str(target), file=output)
+        print("digest=" + hashlib.sha256(data).hexdigest(), file=output)
+        print("version=" + original("VERSION.txt").decode().strip(), file=output)
 
 
 if __name__ == "__main__":

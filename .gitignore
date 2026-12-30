@@ -19,3 +19,11 @@ Thumbs.db
 
 # Generated from the bundled favicon at startup.
 MouseMacro.ico
+
+# Portable application and per-user update staging
+MouseMacro.exe
+MouseMacro.WebView2/
+.MouseMacro.update.lock
+*.exe.mm-*
+MouseMacro.exe.*.part
+MouseMacro-Test.*

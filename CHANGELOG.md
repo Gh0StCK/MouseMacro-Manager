@@ -2,6 +2,13 @@
 
 Notable changes are listed by preview version. The dates below refer to the recorded GitHub changes.
 
+## 0.1.0-preview.34 — 2026-12-30
+
+- Download a single Windows x64 EXE with AutoHotkey and the web interface built in. WebView2 Runtime is required.
+- Keep profiles, settings and the WebView2 cache next to the executable. Use the existing tray identity without creating a Start menu shortcut.
+- Upgrade from preview.33 through the existing updater. Preserve INI files and back them up before switching.
+- Check once at startup, support manual or opt-in automatic installation and restore the previous EXE if startup exits before the interface is ready.
+
 ## 0.1.0-preview.33 — 2026-12-30
 
 - Add optional typing protection per application. Configure start and finish shortcuts, restore defaults or reset protection from the tray. Enter toggles protection and Esc ends it by default.

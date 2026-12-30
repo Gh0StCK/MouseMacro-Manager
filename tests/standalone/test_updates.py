@@ -10,7 +10,7 @@ import tempfile
 from threading import Thread
 import time
 
-from build import HERE, edit, stage
+from build import HERE, edit, stage, original
 
 A = "0.1.0-preview.33.exe.1"
 B = "0.1.0-preview.33.exe.2"
@@ -25,7 +25,7 @@ class Feed(BaseHTTPRequestHandler):
         server = self.server
         server.requests.append(self.path)
         if self.path == "/update.json":
-            payload = json.dumps(dict(channel="standalone-lab", version=server.version)).encode()
+            payload = json.dumps(dict(channel="portable-x64", version=server.version,sha256=server.pin)).encode()
         elif self.path == "/MouseMacro.exe":
             payload = server.payload
         else:
@@ -44,16 +44,10 @@ def instrument(path, version, port, pin):
     def patch(name, before, after):
         p = path/name
         p.write_bytes(edit(p.read_bytes().decode(),before,after).encode())
-    patch("Standalone.ahk","0.1.0-preview.33 EXE Test",version)
-    patch("Standalone.ahk","SetVersion 0.1.0.33","SetVersion 0.1.0." + ("332" if version==B else "331"))
-    patch("MouseMacro_WebView.ahk", "#Include Standalone.ahk", "#Include Standalone.ahk\n#Include ExeUpdate.ahk")
-    patch("MouseMacro_WebView.ahk", "    StandaloneStart()", r'''    if A_Args.Length = 2 && A_Args[1] = "--portable-swap" {
-        PortableSwap(A_Args[2])
-        ExitApp()
-    }
-    if !A_Args.Length && UpdateInstallerRunning(PortableLock())
-        ExitApp()
-    if A_Args.Length && A_Args[1] = "--after-auto-update" && EnvGet("MM_CI_CASE") = "rollback" {
+    v=original("VERSION.txt").decode().strip()
+    patch("Standalone.ahk",v,version)
+    patch("Standalone.ahk","SetVersion "+v.replace("-preview.","."),"SetVersion 0.1.0." + ("332" if version==B else "331"))
+    patch("MouseMacro_WebView.ahk", "    StandaloneStart()", r'''    if A_Args.Length && A_Args[1] = "--after-auto-update" && EnvGet("MM_CI_CASE") = "rollback" {
         LabTrace("broken-start")
         ExitApp(73)
     }
@@ -63,7 +57,7 @@ def instrument(path, version, port, pin):
     MsgBox("Не удалось запустить MouseMacro.''')
     patch("src/WebViewHost.ahk",'''. ',"version":' WebJsonQuote(AppVersion())''',
           '''. ',"ciCase":' WebJsonQuote(EnvGet("MM_CI_CASE")) . ',"version":' WebJsonQuote(AppVersion())''')
-    patch("src/WebActions.ahk",'WebGui.Title := "MouseMacro — EXE Test"', '''WebGui.Title := "MouseMacro — EXE Test"
+    patch("src/WebActions.ahk",'PortableReady()', '''WebGui.Title := "MouseMacro — EXE Test"
                 LabTrace("ready " (A_Args.Length ? A_Args[1] : "initial"))
                 PortableReady()
             case "lab":
@@ -86,12 +80,12 @@ def instrument(path, version, port, pin):
     document.querySelector('[data-action="settings"]').click();
     call('lab','busy-dialog');
   }''')
-    src = (HERE/"ExeUpdate.ahk").read_text()
-    src += f'''
-PortablePin() => "{pin}"
-PortableNextVersion() => "{B}"
-PortableFeed() => "http://127.0.0.1:{port}"
-'''
+    src = (HERE/"ExeUpdate.ahk").read_text(encoding="utf-8")
+    src = src[:src.index("PortableManifest()")] + f'''
+PortableManifest() => "http://127.0.0.1:{port}/update.json"
+PortableSource(version) => "http://127.0.0.1:{port}/MouseMacro.exe"
+''' + src[src.index("PortableRelease(data :="):]
+    src = edit(src, "    return release\n}", f'    if release.sha != "{pin}"\n        throw Error("Bad lab pin")\n    return release\n}}')
     src += r'''
 LabTrace(message) {
     FileAppend(ProcessExist() " " AppVersion() " " message "`n", A_ScriptDir "\lab.log", "UTF-8-RAW")
@@ -104,7 +98,7 @@ LabTrace(message) {
 def compile_lab(root, built, engine, compiler, version, port, pin):
     folder = root/version
     folder.mkdir()
-    stage(folder, update_lab=True)
+    stage(folder)
     for name in ("WebView2Loader.dll", "Notices.txt"):
         shutil.copyfile(built/name,folder/name)
     shutil.copytree(built/"Lib",folder/"Lib")
@@ -121,8 +115,8 @@ def exercise(server, folder, original, candidate, profile, case):
     from smoke import U, windows, dialog_text, w
     print("Update test:",case,flush=True)
     exe = folder/"MouseMacro Test.exe"
-    ini = folder/"MouseMacro-Test.profiles.ini"
-    settings = folder/"MouseMacro-Test.settings.ini"
+    ini = folder/"MouseMacro.profiles.ini"
+    settings = folder/"MouseMacro.settings.ini"
     if not ini.exists():
         ini.write_bytes(profile)
     if not exe.exists() or exe.read_bytes()!=original:
@@ -133,7 +127,7 @@ def exercise(server, folder, original, candidate, profile, case):
     settings.write_text(cfg,encoding="utf-16")
     log = folder/TRACE
     log.unlink(missing_ok=True)
-    errors = folder/"MouseMacro-Test.errors.log"
+    errors = folder/"MouseMacro.errors.log"
     errors.unlink(missing_ok=True)
     server.requests=[]
     server.version=A if case=="latest" else B
@@ -179,6 +173,8 @@ def exercise(server, folder, original, candidate, profile, case):
         expected=[] if case=="busy" else ["/update.json"]
         if case in ("auto","manual","corrupt","rollback"):
             expected.append("/MouseMacro.exe")
+        if case in ("auto","manual","rollback"):
+            expected.append("/update.json")
         if case=="busy":
             assert "busy-dialog" in output
         if case=="corrupt":
@@ -193,7 +189,7 @@ def exercise(server, folder, original, candidate, profile, case):
             assert line in saved.splitlines(), (line,saved)
         if case=="notify":
             assert "LastNotifiedVersion="+B in saved
-        assert not list(folder.glob("*.mm-*")) and not (folder/".MouseMacro-Test.update.lock").exists()
+        assert not list(folder.glob("*.mm-*")) and not (folder/".MouseMacro.update.lock").exists()
         assert any(k=="AutoHotkeyGUI" for _,k,_ in windows(live))
         print("PASS",case,output.strip().replace("\n"," | "),server.requests,flush=True)
     except Exception:
@@ -219,6 +215,7 @@ def run_updates(built, engine, compiler, profile):
     with ThreadingHTTPServer(("127.0.0.1",0),Feed) as server:
         candidate=compile_lab(lab,built,engine,compiler,B,server.server_port,"")
         pin=hashlib.sha256(candidate).hexdigest()
+        server.pin=pin
         original=compile_lab(lab,built,engine,compiler,A,server.server_port,pin)
         assert candidate!=original
         print("Lab A",hashlib.sha256(original).hexdigest(),"B",pin)
