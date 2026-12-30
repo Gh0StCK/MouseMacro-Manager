@@ -12,8 +12,8 @@ import time
 
 from build import HERE, edit, stage, original
 
-A = "0.1.0-preview.33.exe.1"
-B = "0.1.0-preview.33.exe.2"
+A = "0.1.0-preview.331"
+B = "0.1.0-preview.332"
 TRACE = 'lab.log'
 
 
@@ -46,7 +46,7 @@ def instrument(path, version, port, pin):
         p.write_bytes(edit(p.read_bytes().decode(),before,after).encode())
     v=original("VERSION.txt").decode().strip()
     patch("Standalone.ahk",v,version)
-    patch("Standalone.ahk","SetVersion "+v.replace("-preview.","."),"SetVersion 0.1.0." + ("332" if version==B else "331"))
+    patch("Standalone.ahk","SetVersion "+v.replace("-preview.","."),"SetVersion "+version.replace("-preview.","."))
     patch("MouseMacro_WebView.ahk", "    StandaloneStart()", r'''    if A_Args.Length && A_Args[1] = "--after-auto-update" && EnvGet("MM_CI_CASE") = "rollback" {
         LabTrace("broken-start")
         ExitApp(73)
@@ -63,13 +63,13 @@ def instrument(path, version, port, pin):
             case "lab":
                 LabTrace(String(a))''')
     patch("app.js","  call('standaloneLoaded');",'''  call('standaloneLoaded');
-  if(['manual','cancel'].includes(S.ciCase) && S.version.endsWith('.1')){
+  if(['manual','cancel'].includes(S.ciCase) && S.version==='0.1.0-preview.331'){
    setTimeout(()=>{
     document.querySelector('[data-action="settings"]').click();
     document.querySelector('#settings-update').click();
     const timer=setInterval(()=>{
      const ok=document.querySelector('#modal-ok');
-     if(!ok || ok.style.display==='none' || !document.querySelector('#modal-content').textContent.includes('0.1.0-preview.33.exe.2'))return;
+     if(!ok || ok.style.display==='none' || !document.querySelector('#modal-content').textContent.includes('0.1.0-preview.332'))return;
      clearInterval(timer);
      call('lab','confirm-dialog');
      document.querySelector(S.ciCase==='manual'?'#modal-ok':'#modal-cancel').click();
