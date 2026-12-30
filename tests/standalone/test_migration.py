@@ -89,13 +89,25 @@ def migration_test(target,profile,base,deps):
                 until=time.monotonic()+40
                 native=folder/"MouseMacro.exe"
                 entry=folder/"MouseMacro_WebView.ahk"
+                fallback_pid=None
                 while time.monotonic()<until:
+                    if mode=="bad-hash" and fallback_pid is None and (folder/"MouseMacro.errors.log").exists():
+                        # The manual launcher exits after spawning the script host.
+                        # Follow only its child running our exact fallback script.
+                        raw=subprocess.check_output(["powershell.exe","-NoProfile","-Command",
+                             f'(Get-CimInstance Win32_Process -Filter "ParentProcessId={pid}" | '
+                             'Where-Object { $_.ExecutablePath -eq $env:LAB_AHK -and '
+                             '$_.CommandLine.Contains($env:LAB_ENTRY) }).ProcessId'],
+                             env=dict(env,LAB_ENTRY=str(entry)),timeout=10)
+                        if raw.strip():
+                            fallback_pid=pid=int(raw.strip())
                     for hwnd,kind,name in windows(pid):
                         if kind=="#32770":
                             raise RuntimeError(dialog_text(hwnd))
                     if mode=="bad-hash":
-                        if (folder/"MouseMacro.errors.log").exists() and any(k=="AutoHotkeyGUI" for _,k,_ in windows(pid)):
+                        if fallback_pid and any(k=="AutoHotkeyGUI" for _,k,_ in windows(pid)):
                             assert not native.exists()
+                            assert not list(folder.glob("MouseMacro.exe.*.part"))
                             assert "checksum" in (folder/"MouseMacro.errors.log").read_text(encoding="utf-8-sig")
                             break
                     elif entry.exists() and entry.stat().st_size<512 and native.exists() and not (folder/"VERSION.txt").exists():
