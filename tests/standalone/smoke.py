@@ -35,6 +35,43 @@ def windows(pid):
     return found
 
 
+def dialog_text(hwnd):
+    parts = []
+
+    @CB
+    def child(win, unused):
+        buf = c.create_unicode_buffer(1600)
+        U.SendMessageTimeoutW(w.HWND(win), 13, len(buf), buf, 2, 800, None)
+        if buf.value:
+            parts.append(buf.value)
+        return 1
+    U.EnumChildWindows(w.HWND(hwnd), child, 0)
+    return " ".join(parts)
+
+
+def move_after_exit(folder, moved):
+    # The WebView2 browser exits asynchronously. Observe release of handles,
+    # never force-stop other processes and never skip the actual rename.
+    start = time.perf_counter()
+    reported = False
+    while True:
+        try:
+            folder.rename(moved)
+            break
+        except PermissionError:
+            elapsed = time.perf_counter() - start
+            if elapsed > 25:
+                raise
+            if elapsed > .4 and not reported:
+                reported = True
+                probe = """Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" |
+                    Where-Object { $_.CommandLine -like "*MouseMacro-Test.WebView2*" } |
+                    ForEach-Object { 'test WebView2 PID ' + $_.ProcessId }"""
+                subprocess.run(["powershell.exe","-NoProfile","-Command",probe],timeout=8,check=True)
+            time.sleep(.15)
+    print("Portable directory released and renamed after %.2f s" % (time.perf_counter()-start))
+
+
 def launch(exe, cwd, duplicate=False, approve=False, wait=0):
     start = time.perf_counter()
     env = os.environ.copy()
@@ -50,7 +87,7 @@ def launch(exe, cwd, duplicate=False, approve=False, wait=0):
             shown = windows(proc.pid)
             for hwnd, kind, title in shown:
                 if kind == "#32770":
-                    msg = readstr(U.GetWindowTextW, U.GetDlgItem(w.HWND(hwnd), 65535))
+                    msg = dialog_text(hwnd)
                     if approve and "Скопировать" in msg:
                         if not submitted:
                             U.PostMessageW(w.HWND(hwnd), 0x111, 6, 0)
@@ -83,7 +120,7 @@ def launch(exe, cwd, duplicate=False, approve=False, wait=0):
         if proc.poll() is None:
             proc.kill()
             proc.wait(timeout=5)
-        for log in exe.parent.glob("*.log"):
+        for log in exe.parent.glob("MouseMacro-Test.*.log"):
             print(log.read_text(encoding="utf-8-sig", errors="replace")[-1400:])
             raise AssertionError("Unexpected app error log")
 
@@ -119,15 +156,15 @@ def run(target, dll):
     launch(exe, cwd)
     assert loader.read_bytes() == dll
     # Moving the complete folder must retain profiles and settings.
-    time.sleep(2)
     moved = lab/"Перенесено"
-    folder.rename(moved)
+    move_after_exit(folder, moved)
+    print("Test cache MiB", round(sum(p.stat().st_size for p in (moved/cache.name).rglob("*") if p.is_file()) / 1048576, 2))
     launch(moved/exe.name, cwd)
     assert all((moved/p.name).read_bytes() == old[0] for p,old in zip(files,baseline))
     # An explicit copy must not overwrite neighbouring files or repeat later.
     classic = lab/"Classic folder"
     classic.mkdir()
-    for name in ("MouseMacro_WebView.ahk","MouseMacro.settings.ini","MouseMacro.notifications.log.fixture"):
+    for name in ("MouseMacro_WebView.ahk","MouseMacro.settings.ini","MouseMacro.notifications.log"):
         (classic/name).write_bytes(b"untouched")
     source = classic/"MouseMacro.profiles.ini"
     source.write_bytes(baseline[1][0])
@@ -138,6 +175,7 @@ def run(target, dll):
     launch(classic/exe.name, cwd)
     assert source.read_bytes() == b"changed externally"
     assert (classic/profile.name).read_bytes() == baseline[1][0]
+    assert (classic/"MouseMacro.notifications.log").read_bytes() == b"untouched"
     assert (classic/"MouseMacro.settings.ini").read_bytes() == b"untouched"
     assert (classic/"MouseMacro_WebView.ahk").read_bytes() == b"untouched"
     assert not list(cwd.iterdir())
